@@ -107,6 +107,9 @@ internal static class TypeMapper
             && schema.Properties.Count == 0
             && (schema.AdditionalProperties is not null || schema.AdditionalPropertiesAllowed);
 
+    public static bool IsUnionSchema(OpenApiSchema schema)
+        => schema.OneOf is not null || schema.AnyOf is not null;
+
     /// <summary>
     /// Returns <see langword="true"/> when values of <paramref name="schema"/> may be <c>null</c>:
     /// the schema itself is nullable, or it is a <c>$ref</c> (or chain of them) to a component that is
