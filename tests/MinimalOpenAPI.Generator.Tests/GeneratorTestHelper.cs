@@ -46,6 +46,7 @@ internal static class GeneratorTestHelper
     /// Compiler-visible metadata applied to every OpenAPI file, keyed by metadata name
     /// (e.g. <c>MinimalOpenApiGenerate</c>).
     /// </param>
+    /// <param name="includeJsonUnionReference">Whether the consumer compilation references the System.Text.Json union API.</param>
     public static (GeneratorDriverRunResult Result, Compilation OutputCompilation) RunGenerator(
         string userSource,
         IEnumerable<(string FileName, string Content)> additionalFiles,
@@ -62,7 +63,8 @@ internal static class GeneratorTestHelper
         IEnumerable<MetadataReference>? additionalReferences = null,
         IReadOnlyDictionary<string, string>? globalProperties = null,
         IReadOnlyDictionary<string, string>? itemMetadata = null,
-        IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null)
+        IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null,
+        bool includeJsonUnionReference = false)
     {
         // Create a minimal compilation for the generator
         var references = new List<MetadataReference>
@@ -79,6 +81,8 @@ internal static class GeneratorTestHelper
 
         if (additionalReferences is not null)
             references.AddRange(additionalReferences);
+        if (includeJsonUnionReference)
+            references.Add(MetadataReference.CreateFromFile(typeof(System.Text.Json.Serialization.JsonUnionAttribute).Assembly.Location));
 
         var compilation = CSharpCompilation.Create(
             assemblyName: rootNamespace,

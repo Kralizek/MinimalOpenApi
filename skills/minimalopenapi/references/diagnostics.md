@@ -24,6 +24,7 @@ Run `dotnet build` after modifying the OpenAPI contract or MSBuild metadata. Do 
 | MOA023 | Invalid `MinimalOpenApiType` item: set `Include` to an existing component schema name and `ClrType`; set `OpenApiFile` when several documents are configured; map each schema once per document. |
 | MOA024 | `ClrType` of a `MinimalOpenApiType` cannot be resolved: use the namespace-qualified metadata name (nested types use `+`) of a public, non-generic type in this project or a referenced assembly; disambiguate types declared in several assemblies. |
 | MOA025 | Unsupported schema union: check the schema/operation path, case classification, and whether the union is used in a supported JSON payload. |
+| MOA026 | Missing System.Text.Json union API: add a System.Text.Json 11 or later package reference on .NET 10, or target .NET 11 or later. |
 
 Other MOA diagnostics are documented in the [architecture guide](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md); this quick table intentionally focuses on consumer actions rather than guessing remaining codes. Missing types often mean a failed generator run, a wrong document path or namespace, or a signature changed after regeneration.
 

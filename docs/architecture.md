@@ -721,6 +721,7 @@ The DTO emitter uses System.Text.Json 11 union metadata and either default scala
 | **MOA023** | Error | A `<MinimalOpenApiType>` item is invalid: missing `Include` or `ClrType`, an `OpenApiFile` that matches no `<OpenApi>` item, no `OpenApiFile` while several documents are configured, an `Include` that is not a component schema of the document, or the same schema mapped more than once. Invalid and duplicate items map nothing. |
 | **MOA024** | Error | The `ClrType` of a `<MinimalOpenApiType>` item cannot be resolved: not found, not accessible from the project, declared in several referenced assemblies, or generic. The schema keeps its generated type. |
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
+| **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 
 ---
 
