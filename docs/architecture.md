@@ -686,6 +686,12 @@ types are all unsupported is generated without a body and reports MOA018.
 
 ---
 
+### Schema unions
+
+The JSON and YAML parsers preserve the composition keyword, alternative order and references. `SchemaUnionAnalysis` validates CLR representability and assigns names to inline unions by their component or operation and schema position. The DTO emitter, handler emitter and endpoint mapper resolve the same definitions in each direction. Typical inline names use a `Union` suffix; inline object alternatives are emitted as `Case1`, `Case2`, etc. The `allOf` flattener preserves union schema identity for name resolution and rejects conflicting definitions involving a union rather than dropping the union shape.
+
+The DTO emitter uses System.Text.Json 11 union metadata and either default scalar selection, the structural classifier or an authored-discriminator classifier. The classifier selects a CLR case; it is not a JSON Schema evaluator. HTTP status unions still use ASP.NET Core `Results<>`. The emitter supplies compiler marker polyfills once per consumer compilation when emitting union types for .NET 10; it does not add a runtime JSON package dependency to ordinary consumers.
+
 ## 8. Diagnostics
 
 | Code | Severity | Trigger |
@@ -714,6 +720,7 @@ types are all unsupported is generated without a body and reports MOA018.
 | **MOA022** | Error | The `Generate` metadata of an `<OpenApi>` item is not `Contracts`, `Endpoints`, or both. |
 | **MOA023** | Error | A `<MinimalOpenApiType>` item is invalid: missing `Include` or `ClrType`, an `OpenApiFile` that matches no `<OpenApi>` item, no `OpenApiFile` while several documents are configured, an `Include` that is not a component schema of the document, or the same schema mapped more than once. Invalid and duplicate items map nothing. |
 | **MOA024** | Error | The `ClrType` of a `<MinimalOpenApiType>` item cannot be resolved: not found, not accessible from the project, declared in several referenced assemblies, or generic. The schema keeps its generated type. |
+| **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 
 ---
 
