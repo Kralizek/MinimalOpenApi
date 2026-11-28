@@ -1,0 +1,67 @@
+openapi: "3.0.3"
+info:
+  title: Type reuse sample
+  version: "1.0.0"
+paths:
+  /games/{gameContext}/characters:
+    parameters:
+      - name: gameContext
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/GameContextId" }
+    get:
+      operationId: listCharacters
+      responses:
+        "200":
+          description: The characters of the game context.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Character" }
+    post:
+      operationId: createCharacter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewCharacter" }
+      responses:
+        "201":
+          description: The created character.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Character" }
+components:
+  schemas:
+    # A strongly typed identifier: a string on the wire, a domain type in C#.
+    GameContextId:
+      type: string
+      example: retail
+    # An existing enum whose wire values differ from its member names.
+    Region:
+      type: string
+      enum: [eu, us]
+    # An existing contract whose CLR shape differs from the authored one.
+    Address:
+      type: object
+      required: [street, city]
+      properties:
+        street: { type: string }
+        city: { type: string }
+    NewCharacter:
+      type: object
+      required: [name, region, home]
+      properties:
+        name: { type: string }
+        region: { $ref: "#/components/schemas/Region" }
+        home: { $ref: "#/components/schemas/Address" }
+    Character:
+      type: object
+      required: [id, gameContext, name, region, home]
+      properties:
+        id: { type: integer, format: int32 }
+        gameContext: { $ref: "#/components/schemas/GameContextId" }
+        name: { type: string }
+        region: { $ref: "#/components/schemas/Region" }
+        home: { $ref: "#/components/schemas/Address" }
