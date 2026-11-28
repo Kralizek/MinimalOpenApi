@@ -210,7 +210,7 @@ public class LayerSplitStressTests
     }
 
     [TestCaseSource(nameof(Documents))]
-    public void SplitLayers_MatchSingleProjectGeneration_AndCompileAlike(string name, string content, string readWriteSchemaHandling)
+    public void SplitLayers_MatchSingleProjectGeneration_AndCompile(string name, string content, string readWriteSchemaHandling)
     {
         var fileName = name.Contains('/', StringComparison.Ordinal) ? Path.GetFileName(name) : "openapi.yaml";
         var file = (fileName, content);
@@ -226,13 +226,11 @@ public class LayerSplitStressTests
         Assert.That(Errors(endpoints.Result), Is.Empty);
         var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference);
 
-        // The split compiles exactly when the single project compiles, with the same errors otherwise:
-        // the layering introduces no error of its own.
-        var combinedErrors = CompilerErrors(GeneratorTestHelper.WithFrameworkReferences(combined.Output))
-            .Select(RenameContractsNamespace)
-            .ToList();
+        // Both the single project and the two layers compile.
+        var combinedErrors = CompilerErrors(GeneratorTestHelper.WithFrameworkReferences(combined.Output)).ToList();
         var splitErrors = CompilerErrors(contractsCompilation).Concat(CompilerErrors(endpointsCompilation)).ToList();
-        Assert.That(splitErrors.Order(StringComparer.Ordinal), Is.EqualTo(combinedErrors.Order(StringComparer.Ordinal)));
+        Assert.That(combinedErrors, Is.Empty, "single project");
+        Assert.That(splitErrors, Is.Empty, "Contracts + Endpoints");
 
         // Same files, same text: the single project's output with its contracts namespace renamed.
         var expected = Sources(combined.Result).ToDictionary(s => s.Key, s => RenameContractsNamespace(s.Value));
