@@ -94,7 +94,7 @@ internal static class HandlerBaseGenerator
             handlerResponses,
             contractsNs,
             localResolver,
-            resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Response));
+            resolveReference: directionality.References(SchemaGenerationScope.Response));
         var parameters = BuildHandlerParameters(operation, contractsNs, localResolver, directionality);
 
         var sb = new StringBuilder();
@@ -139,7 +139,7 @@ internal static class HandlerBaseGenerator
         if (nonPathParams.Count > 0)
         {
             AppendParametersRecord(sb, nonPathParams, contractsNs,
-                referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Neutral));
+                directionality.References(SchemaGenerationScope.Neutral));
             sb.AppendLine();
         }
 
@@ -191,7 +191,7 @@ internal static class HandlerBaseGenerator
         // Path parameters first
         foreach (var p in operation.Parameters.Where(p => p.Location == ParameterLocation.Path))
         {
-            list.Add($"{TypeMapper.MapSchema(p.Schema, contractsNamespace: contractsNs, resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Neutral))} {TypeMapper.ToCamelCase(p.Name)}");
+            list.Add($"{TypeMapper.MapSchema(p.Schema, contractsNamespace: contractsNs, resolveReference: directionality.References(SchemaGenerationScope.Neutral))} {TypeMapper.ToCamelCase(p.Name)}");
         }
 
         // Non-path parameters (query, header, cookie) wrapped in Parameters record
@@ -207,7 +207,7 @@ internal static class HandlerBaseGenerator
                 operation.RequestBody!.Schema!,
                 contractsNamespace: contractsNs,
                 resolveInline: localResolver,
-                resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Request));
+                resolveReference: directionality.References(SchemaGenerationScope.Request));
             list.Add($"{bodyType} request");
         }
         else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
@@ -322,7 +322,7 @@ internal static class HandlerBaseGenerator
                 nullable: nullable,
                 contractsNamespace: contractsNamespace,
                 resolveInline: resolveInline,
-                resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, scope));
+                resolveReference: directionality.References(scope));
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"        [global::System.Text.Json.Serialization.JsonPropertyName(\"{propName}\")]");
@@ -486,7 +486,7 @@ internal static class HandlerBaseGenerator
                     propSchema,
                     nullable: nullable,
                     contractsNamespace: contractsNamespace,
-                    resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Neutral));
+                    resolveReference: directionality.References(SchemaGenerationScope.Neutral));
             }
 
             sb.AppendLine($"        [global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"{propName}\")]");
@@ -534,7 +534,7 @@ internal static class HandlerBaseGenerator
     /// (query, header and cookie) so they can be bound via <c>[AsParameters]</c> without
     /// breaking existing handler implementations when new optional parameters are added.
     /// </summary>
-    private static void AppendParametersRecord(StringBuilder sb, List<OpenApiParameter> parameters, string contractsNamespace, Func<string, string>? resolveReference = null)
+    private static void AppendParametersRecord(StringBuilder sb, List<OpenApiParameter> parameters, string contractsNamespace, SchemaReferenceResolver? resolveReference = null)
     {
         sb.AppendLine("    /// <summary>Aggregates all query, header and cookie parameters for this operation.</summary>");
         TypeMapper.AppendGeneratedAttributes(sb, "    ");

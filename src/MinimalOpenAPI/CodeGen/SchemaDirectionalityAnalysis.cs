@@ -141,6 +141,39 @@ internal sealed class SchemaDirectionalityAnalysis
     /// (e.g. <c>BillingInvoiceStatus</c> rather than the raw OpenAPI key
     /// <c>Billing.InvoiceStatus</c>).
     /// </summary>
+    /// <summary>The reference resolver to use when mapping schemas in <paramref name="scope"/>.</summary>
+    public SchemaReferenceResolver References(SchemaGenerationScope scope) => scope switch
+    {
+        SchemaGenerationScope.Request => _requestReferences ??= CreateResolver(SchemaGenerationScope.Request),
+        SchemaGenerationScope.Response => _responseReferences ??= CreateResolver(SchemaGenerationScope.Response),
+        _ => _neutralReferences ??= CreateResolver(SchemaGenerationScope.Neutral),
+    };
+
+    private SchemaReferenceResolver? _neutralReferences;
+    private SchemaReferenceResolver? _requestReferences;
+    private SchemaReferenceResolver? _responseReferences;
+
+    private SchemaReferenceResolver CreateResolver(SchemaGenerationScope scope)
+        => new(referenceName => ResolveSchemaReference(referenceName, scope), ResolveAlias);
+
+    /// <summary>
+    /// The schema of a referenced component that generates no C# type (a named scalar, array or pure
+    /// dictionary), or <see langword="null"/> when it generates one or is unknown.
+    /// </summary>
+    public OpenApiSchema? ResolveAlias(string referenceName)
+    {
+        if (_aliases.TryGetValue(referenceName, out var cached))
+            return cached;
+
+        var alias = _schemas.TryGetValue(referenceName, out var schema) && !DtoGenerator.GeneratesType(referenceName, schema, _schemas)
+            ? schema
+            : null;
+        _aliases[referenceName] = alias;
+        return alias;
+    }
+
+    private readonly Dictionary<string, OpenApiSchema?> _aliases = new(StringComparer.Ordinal);
+
     public string ResolveSchemaReference(string referenceName, SchemaGenerationScope scope)
     {
         var normalizedBase = _schemaNameMap.GetTypeName(referenceName);

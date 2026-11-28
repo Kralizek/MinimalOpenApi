@@ -9,6 +9,37 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// </summary>
 internal static class DtoGenerator
 {
+    /// <summary>
+    /// Whether a component schema generates a C# type: an enum, or a record for object-like schemas.
+    /// Named scalar, array and pure dictionary schemas generate none; references to them map to the
+    /// C# type of their own schema (see <see cref="SchemaReferenceResolver"/>).
+    /// </summary>
+    public static bool GeneratesType(string name, OpenApiSchema schema, IReadOnlyDictionary<string, OpenApiSchema> schemas)
+        => schema.Enum is not null
+            || GeneratesRecord(AllOfSchemaFlattener.Resolve(schema, schemas, name, []), schemas);
+
+    /// <summary>
+    /// Whether a flattened component schema generates a record: object-like schemas do, and so does a
+    /// schema that only references another component generating a type. Scalars, arrays, pure
+    /// dictionaries and references to them do not.
+    /// </summary>
+    private static bool GeneratesRecord(OpenApiSchema resolvedSchema, IReadOnlyDictionary<string, OpenApiSchema> schemas)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = resolvedSchema;
+        while (current.Reference is not null && current.Properties.Count == 0 && current.Type is null)
+        {
+            if (!visited.Add(current.Reference) || !schemas.TryGetValue(current.Reference, out var target))
+                return true; // unresolved or cyclic references keep their previous behaviour
+            if (target.Enum is not null)
+                return true;
+            current = AllOfSchemaFlattener.Resolve(target, schemas, current.Reference, []);
+        }
+
+        return !(current.Type != "object" && current.Reference is null && current.Properties.Count == 0)
+            && !TypeMapper.IsDictionarySchema(current);
+    }
+
     public static DtoGenerationResult Generate(
         Dictionary<string, OpenApiSchema> schemas,
         string rootNamespace,
@@ -59,10 +90,8 @@ internal static class DtoGenerator
             var schema = kvp.Value;
             if (schema.Enum is not null) continue;
             var resolvedSchema = AllOfSchemaFlattener.Resolve(schema, schemas, name, allOfConflicts);
-            if (resolvedSchema.Type != "object" && resolvedSchema.Reference is null && resolvedSchema.Properties.Count == 0)
-                continue;
-            if (TypeMapper.IsDictionarySchema(resolvedSchema))
-                continue; // pure-dictionary schemas map to Dictionary<string, T> at the use site
+            if (!GeneratesRecord(resolvedSchema, schemas))
+                continue; // scalar, array and pure-dictionary schemas map to their C# type at the use site
 
             var normalizedName = schemaNameMap.GetTypeName(name);
             EmitRecordTree(sb, normalizedName, resolvedSchema, schemas, emitted, allOfConflicts, directionality, SchemaGenerationScope.Neutral, topLevelNormalisedNames, generatedSymbolCollisions);
@@ -76,9 +105,7 @@ internal static class DtoGenerator
             if (schema.Enum is not null) continue;
 
             var resolvedSchema = AllOfSchemaFlattener.Resolve(schema, schemas, name, allOfConflicts);
-            if (resolvedSchema.Type != "object" && resolvedSchema.Reference is null && resolvedSchema.Properties.Count == 0)
-                continue;
-            if (TypeMapper.IsDictionarySchema(resolvedSchema))
+            if (!GeneratesRecord(resolvedSchema, schemas))
                 continue;
 
             var normalizedName = schemaNameMap.GetTypeName(name);
@@ -363,7 +390,7 @@ internal static class DtoGenerator
                 propSchema,
                 nullable: nullable,
                 resolveInline: resolveInline,
-                resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, scope));
+                resolveReference: directionality.References(scope));
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"    [JsonPropertyName(\"{propName}\")]");

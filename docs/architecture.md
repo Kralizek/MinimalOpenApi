@@ -513,6 +513,18 @@ nullability counts too, following chains of references, so a required property t
 references a `nullable: true` component is nullable and not `required` in C#. Nullable
 properties are never emitted with the C# `required` modifier.
 
+**Named scalar, array and dictionary components**: only enum and object-like component
+schemas generate C# types. A component that is a scalar (`GameContextId: { type: string }`),
+an array (`TagList: { type: array, ... }`) or a pure dictionary generates none, and a `$ref` to
+it maps to the C# type of the component's own schema (`string`, `string[]`,
+`Dictionary<string, T>`), in the same request/response scope, wherever schemas are mapped:
+properties, parameters, request bodies, typed results, array items, dictionary values and
+multipart fields. A component that only references another component follows the reference.
+`DtoGenerator.GeneratesType` decides which components generate a type, and
+`SchemaReferenceResolver` (handed out per scope by `SchemaDirectionalityAnalysis`) gives
+`MapSchema` either the generated type name or the aliased schema. An alias that contains
+itself (for example an array of itself) maps its recursive part to `JsonElement`.
+
 **Route constraints**: path parameters are given inline ASP.NET Core type
 constraints (e.g. `{id:guid}`, `{page:int}`) to ensure proper route matching
 and automatic 400 responses for invalid values.
