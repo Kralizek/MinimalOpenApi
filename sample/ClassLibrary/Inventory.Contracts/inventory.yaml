@@ -7,7 +7,7 @@ paths:
     get:
       operationId: getStock
       parameters:
-        - { name: sku, in: path, required: true, schema: { type: string } }
+        - { name: sku, in: path, required: true, schema: { $ref: '#/components/schemas/Sku' } }
       responses:
         "200":
           description: The stock level of the product.
@@ -18,9 +18,12 @@ paths:
           description: Unknown product.
 components:
   schemas:
+    Sku:
+      type: string
+      pattern: "^[A-Za-z]+$"
     StockLevel:
       type: object
       required: [sku, quantity]
       properties:
-        sku: { type: string }
+        sku: { $ref: '#/components/schemas/Sku' }
         quantity: { type: integer, format: int32 }

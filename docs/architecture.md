@@ -597,6 +597,25 @@ serializes it through its converters, and no schema-derived validation is emitte
 parameters of a mapped type get no route constraint. Invalid items → MOA023, unresolvable types →
 MOA024.
 
+A mapped component is opaque to the rest of the generator:
+
+- **Directionality**: the readOnly/writeOnly analysis and the request/response scope traversal run
+  over the components with the mapped ones removed. A mapped component has no `Request`/`Response`
+  variants, its readOnly/writeOnly properties do not make the schemas referencing it directional,
+  and the traversal does not look into it. Directional generation of unmapped schemas is otherwise
+  unchanged.
+- **`allOf`**: flattening still inlines the properties of a mapped component into an unmapped
+  composed schema (it does not inherit from the CLR type); a mapped composed schema generates nothing.
+- **Inline descendants**: the inline nested objects and enums of a mapped component are not generated.
+- **Multipart**: a form field referencing a mapped object is bound as the mapped type instead of a
+  nested form record built from the component's properties, and an array of a mapped type is not an
+  unsupported shape (MOA011). The required-fields filter only checks that the field is present.
+- **Generation layers**: mappings belong to the `Contracts` layer. Its `MinimalOpenApiContracts`
+  attribute lists them (`MappedSchemas` / `MappedTypes`), and a project generating only `Endpoints`
+  for the document uses them instead of its own; `<MinimalOpenApiType>` items for an
+  `Endpoints`-only document → MOA023. The document hash is unchanged, because the mappings travel
+  with the contracts.
+
 **Named scalar, array and dictionary components**: only enum and object-like component
 schemas generate C# types. A component that is a scalar (`GameContextId: { type: string }`),
 an array (`TagList: { type: array, ... }`) or a pure dictionary generates none, and a `$ref` to

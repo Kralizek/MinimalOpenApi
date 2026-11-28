@@ -52,6 +52,33 @@ namespace MinimalOpenAPI.IntegrationTests.TypeMapping
             => writer.WriteStringValue(value.Name);
     }
 
+    /// <summary>
+    /// An existing contract for the <c>Address</c> schema whose CLR shape differs from the authored one
+    /// (<c>{ street, city }</c>): the converter owns the wire representation.
+    /// </summary>
+    [JsonConverter(typeof(PostalAddressJsonConverter))]
+    public sealed record PostalAddress(string Line1, string Town);
+
+    public sealed class PostalAddressJsonConverter : JsonConverter<PostalAddress>
+    {
+        public override PostalAddress Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var root = document.RootElement;
+            return root.TryGetProperty("street", out var street) && root.TryGetProperty("city", out var city)
+                ? new PostalAddress(street.GetString()!, city.GetString()!)
+                : throw new JsonException("An address needs a street and a city.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, PostalAddress value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("street", value.Line1);
+            writer.WriteString("city", value.Town);
+            writer.WriteEndObject();
+        }
+    }
+
     /// <summary>An existing enum for the <c>Region</c> enum schema, whose wire values differ from its member names.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<RegionCode>))]
     public enum RegionCode
@@ -81,6 +108,18 @@ namespace MinimalOpenAPI.IntegrationTests
                 Fallback = parameters.Fallback,
             }));
         }
+    }
+
+    public sealed class ReplaceMappedAddressBookEndpoint : ReplaceMappedAddressBookEndpointBase
+    {
+        public override Task<Ok<AddressBook>> HandleAsync(AddressBook request, CancellationToken cancellationToken)
+            => Task.FromResult(TypedResults.Ok(request));
+    }
+
+    public sealed class ListMappedAddressesEndpoint : ListMappedAddressesEndpointBase
+    {
+        public override Task<Ok<PostalAddress[]>> HandleAsync(CancellationToken cancellationToken)
+            => Task.FromResult(TypedResults.Ok(new[] { new PostalAddress("Drottninggatan 1", "Stockholm") }));
     }
 
     /// <summary>
@@ -169,6 +208,62 @@ namespace MinimalOpenAPI.IntegrationTests
 
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(CreateMappedTicketEndpoint.Invocations, Is.EqualTo(before));
+        }
+
+        [Test]
+        public async Task MappedObjects_InPropertiesCollectionsAndDictionaries_UseTheConvertersWireFormat()
+        {
+            const string book = """
+                {
+                  "owner": { "street": "Drottninggatan 1", "city": "Stockholm" },
+                  "previous": [ { "street": "Storgatan 2", "city": "Uppsala" } ],
+                  "byLabel": { "work": { "street": "Kungsgatan 3", "city": "Göteborg" } }
+                }
+                """;
+
+            var response = await _client.PutAsync("/type-mapping-test/address-books",
+                new StringContent(book, System.Text.Encoding.UTF8, "application/json"));
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var root = json.RootElement;
+            Assert.Multiple(() =>
+            {
+                Assert.That(root.GetProperty("owner").GetProperty("street").GetString(), Is.EqualTo("Drottninggatan 1"));
+                Assert.That(root.GetProperty("owner").TryGetProperty("line1", out _), Is.False, "not the CLR type's default shape");
+                Assert.That(root.GetProperty("previous")[0].GetProperty("city").GetString(), Is.EqualTo("Uppsala"), "collection element");
+                Assert.That(root.GetProperty("byLabel").GetProperty("work").GetProperty("city").GetString(), Is.EqualTo("Göteborg"), "dictionary value");
+            });
+        }
+
+        [Test]
+        public async Task MappedObject_AsAnArrayResponse_UsesTheConvertersWireFormat()
+        {
+            using var json = JsonDocument.Parse(await _client.GetStringAsync("/type-mapping-test/addresses"));
+
+            Assert.That(json.RootElement[0].GetProperty("street").GetString(), Is.EqualTo("Drottninggatan 1"));
+        }
+
+        [Test]
+        public void MappedObject_GeneratesNoContractOrDirectionalVariant()
+        {
+            var assembly = typeof(AddressBook).Assembly;
+
+            Assert.Multiple(() =>
+            {
+                foreach (var name in new[] { "Address", "AddressRequest", "AddressResponse" })
+                    Assert.That(assembly.GetType($"MinimalOpenAPI.IntegrationTests.TypeMappings.Contracts.{name}"), Is.Null, name);
+                Assert.That(typeof(AddressBook).GetProperty(nameof(AddressBook.Owner))!.PropertyType, Is.EqualTo(typeof(PostalAddress)));
+            });
+        }
+
+        [Test]
+        public async Task InvalidMappedObject_IsRejectedByItsConverter()
+        {
+            var response = await _client.PutAsync("/type-mapping-test/address-books",
+                new StringContent("""{"owner":{"line1":"x","town":"y"}}""", System.Text.Encoding.UTF8, "application/json"));
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }
 
         [TestCase("""{"context":"unknown","region":"us"}""", TestName = "Unknown context in the body")]

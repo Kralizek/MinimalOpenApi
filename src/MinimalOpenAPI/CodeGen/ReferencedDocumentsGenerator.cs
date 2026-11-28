@@ -80,7 +80,7 @@ internal static class ReferencedDocumentsGenerator
                             && attribute.ConstructorArguments[0].Value is string specName
                             && attribute.ConstructorArguments[1].Value is string contractsNamespace
                             && attribute.ConstructorArguments[2].Value is string documentHash:
-                        contracts.Add(new ReferencedContracts(specName, contractsNamespace, documentHash, assembly.Name));
+                        contracts.Add(new ReferencedContracts(specName, contractsNamespace, documentHash, assembly.Name, EncodeMappedTypes(attribute)));
                         break;
                 }
             }
@@ -141,6 +141,21 @@ internal static class ReferencedDocumentsGenerator
 
         entryPoint = string.Empty;
         return false;
+    }
+
+    /// <summary>Encodes the MappedSchemas / MappedTypes pairs of a contracts attribute as an equatable string.</summary>
+    private static string EncodeMappedTypes(AttributeData attribute)
+    {
+        var schemas = attribute.NamedArguments.FirstOrDefault(n => n.Key == "MappedSchemas").Value;
+        var types = GetTypes(attribute, "MappedTypes").ToList();
+        if (schemas.Kind != TypedConstantKind.Array || schemas.Values.Length != types.Count)
+            return string.Empty;
+
+        return string.Join(
+            ReferencedContracts.EntrySeparator,
+            schemas.Values.Select((schema, i) =>
+                $"{schema.Value}{ReferencedContracts.FieldSeparator}{types[i].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}" +
+                $"{ReferencedContracts.FieldSeparator}{(types[i].IsValueType ? "1" : "0")}"));
     }
 
     private static IEnumerable<INamedTypeSymbol> GetTypes(AttributeData attribute, string propertyName)
@@ -262,9 +277,30 @@ internal sealed record ReferencedImplementation(string BaseTypeName, string Impl
 }
 
 /// <summary>Contract types generated for a document in a referenced assembly.</summary>
-internal sealed record ReferencedContracts(string SpecName, string ContractsNamespace, string DocumentHash, string AssemblyName)
+/// <param name="MappedTypes">The component schemas mapped to existing CLR types, encoded (see <see cref="GetMappedTypes"/>).</param>
+internal sealed record ReferencedContracts(string SpecName, string ContractsNamespace, string DocumentHash, string AssemblyName, string MappedTypes = "")
     : IComparable<ReferencedContracts>
 {
+    internal const string EntrySeparator = "\u001e";
+    internal const string FieldSeparator = "\u001f";
+
+    /// <summary>The component schemas the referenced Contracts layer mapped to existing CLR types.</summary>
+    public IReadOnlyDictionary<string, MappedClrType> GetMappedTypes()
+    {
+        var result = new Dictionary<string, MappedClrType>(StringComparer.Ordinal);
+        if (MappedTypes.Length == 0)
+            return result;
+
+        foreach (var entry in MappedTypes.Split(new[] { EntrySeparator }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var fields = entry.Split(new[] { FieldSeparator }, StringSplitOptions.None);
+            if (fields.Length == 3)
+                result[fields[0]] = new MappedClrType(fields[1], fields[2] == "1");
+        }
+
+        return result;
+    }
+
     public int CompareTo(ReferencedContracts? other)
     {
         if (other is null)

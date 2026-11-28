@@ -69,6 +69,8 @@ expect /catalog/items/0 404 ''
 expect /billing/invoices/2 200 '"total":21' 'X-Billing-Configured: true'
 expect /inventory/stock/abc 200 '"quantity":3' 'X-Inventory-Configured: true'
 expect /inventory/stock/unknown 404 ''
+# Sku is mapped to an existing type with MinimalOpenApiType (#111): invalid values are rejected by binding.
+expect /inventory/stock/abc123 400 ''
 expect /health 200 '"status":"ok"'
 
 # Authored documents copied from the referenced libraries into the publish output (#106);

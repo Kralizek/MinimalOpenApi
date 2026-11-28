@@ -10,7 +10,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../../ClassLibrary/Inventory.Contracts/*.cs" />
     <OpenApi Include="../../ClassLibrary/Inventory.Contracts/inventory.yaml" Namespace="Stock" Generate="Contracts" />
+    <MinimalOpenApiType Include="Sku" ClrType="Inventory.Sku" />
   </ItemGroup>
 
 </Project>

@@ -39,6 +39,7 @@
   <ItemGroup>
     <MinimalOpenApiType Include="GameContextId" ClrType="MinimalOpenAPI.IntegrationTests.TypeMapping.GameContext" />
     <MinimalOpenApiType Include="Region" ClrType="MinimalOpenAPI.IntegrationTests.TypeMapping.RegionCode" />
+    <MinimalOpenApiType Include="Address" ClrType="MinimalOpenAPI.IntegrationTests.TypeMapping.PostalAddress" />
   </ItemGroup>
 
 </Project>

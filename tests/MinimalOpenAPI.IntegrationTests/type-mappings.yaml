@@ -21,8 +21,48 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Ticket" }
+  /type-mapping-test/address-books:
+    put:
+      operationId: replaceMappedAddressBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddressBook" }
+      responses:
+        "200":
+          description: The address book, as bound.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressBook" }
+  /type-mapping-test/addresses:
+    get:
+      operationId: listMappedAddresses
+      responses:
+        "200":
+          description: All addresses.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressList" }
 components:
   schemas:
+    Address:
+      type: object
+      required: [street, city]
+      properties:
+        id: { type: integer, format: int64, readOnly: true }
+        street: { type: string }
+        city: { type: string }
+    AddressList:
+      type: array
+      items: { $ref: "#/components/schemas/Address" }
+    AddressBook:
+      type: object
+      required: [owner]
+      properties:
+        owner: { $ref: "#/components/schemas/Address" }
+        previous: { type: array, items: { $ref: "#/components/schemas/Address" } }
+        byLabel: { type: object, additionalProperties: { $ref: "#/components/schemas/Address" } }
     GameContextId:
       type: string
       example: retail

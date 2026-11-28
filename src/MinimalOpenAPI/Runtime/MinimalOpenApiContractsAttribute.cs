@@ -35,5 +35,15 @@ public sealed class MinimalOpenApiContractsAttribute : Attribute
 
     /// <summary>A hash of the document content and of the settings that shape the contract types.</summary>
     public string DocumentHash { get; }
+
+    /// <summary>
+    /// The component schemas mapped to existing CLR types through <c>&lt;MinimalOpenApiType&gt;</c>, in the
+    /// same order as <see cref="MappedTypes"/>. A project generating only <c>Endpoints</c> for the
+    /// document uses the same mappings.
+    /// </summary>
+    public string[] MappedSchemas { get; set; } = [];
+
+    /// <summary>The existing CLR types of <see cref="MappedSchemas"/>.</summary>
+    public Type[] MappedTypes { get; set; } = [];
 }
 #endif
