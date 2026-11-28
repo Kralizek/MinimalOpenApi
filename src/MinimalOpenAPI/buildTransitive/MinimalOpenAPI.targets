@@ -28,6 +28,10 @@
       <IncludeStatusCodes></IncludeStatusCodes>
       <ExcludeStatusCodes></ExcludeStatusCodes>
     </MinimalOpenApiHandler>
+    <MinimalOpenApiType>
+      <OpenApiFile></OpenApiFile>
+      <ClrType></ClrType>
+    </MinimalOpenApiType>
   </ItemDefinitionGroup>
   <ItemGroup>
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiFile" />
@@ -45,6 +49,10 @@
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiHandlerInclude" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiHandlerIncludeStatusCodes" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiHandlerExcludeStatusCodes" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiType" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiTypeOpenApiFile" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiTypeInclude" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="MinimalOpenApiTypeClrType" />
     <CompilerVisibleProperty Include="RootNamespace" />
     <!-- Libraries defer the missing-handler check (MOA001) to the application that references them. -->
     <CompilerVisibleProperty Include="OutputType" />
@@ -114,6 +122,27 @@
                       Lines=""
                       Overwrite="true"
                       Condition="'@(_MinimalOpenApiHandlerFile)' != ''" />
+    <!--
+      MinimalOpenApiType items (component schema → existing CLR type) are forwarded the same way, as
+      empty intermediate additional files carrying compiler-visible metadata.
+    -->
+    <ItemGroup>
+      <_MinimalOpenApiTypeFile Include="@(MinimalOpenApiType)"
+                               IdentityHash="$([MSBuild]::StableStringHash('%(Identity)|%(OpenApiFile)|%(ClrType)'))"
+                               MinimalOpenApiType="true"
+                               MinimalOpenApiTypeOpenApiFile="%(OpenApiFile)"
+                               MinimalOpenApiTypeInclude="%(Identity)"
+                               MinimalOpenApiTypeClrType="%(ClrType)" />
+      <AdditionalFiles Include="@(_MinimalOpenApiTypeFile->'$(IntermediateOutputPath)MinimalOpenApiType/%(IdentityHash).txt')"
+                       MinimalOpenApiType="%(_MinimalOpenApiTypeFile.MinimalOpenApiType)"
+                       MinimalOpenApiTypeOpenApiFile="%(_MinimalOpenApiTypeFile.MinimalOpenApiTypeOpenApiFile)"
+                       MinimalOpenApiTypeInclude="%(_MinimalOpenApiTypeFile.MinimalOpenApiTypeInclude)"
+                       MinimalOpenApiTypeClrType="%(_MinimalOpenApiTypeFile.MinimalOpenApiTypeClrType)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)MinimalOpenApiType/%(_MinimalOpenApiTypeFile.IdentityHash).txt"
+                      Lines=""
+                      Overwrite="true"
+                      Condition="'@(_MinimalOpenApiTypeFile)' != ''" />
   </Target>
 
   <!-- ── PublishAs validation ─────────────────────────────────────────── -->

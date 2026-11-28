@@ -1,0 +1,39 @@
+openapi: "3.0.3"
+info:
+  title: Type mapping test
+  version: "1"
+paths:
+  /type-mapping-test/{gameContext}/tickets:
+    post:
+      operationId: createMappedTicket
+      parameters:
+        - { name: gameContext, in: path, required: true, schema: { $ref: "#/components/schemas/GameContextId" } }
+        - { name: fallback, in: query, schema: { $ref: "#/components/schemas/GameContextId" } }
+        - { name: X-Origin, in: header, required: true, schema: { $ref: "#/components/schemas/GameContextId" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Ticket" }
+      responses:
+        "200":
+          description: The ticket, as bound.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+components:
+  schemas:
+    GameContextId:
+      type: string
+      example: retail
+    Region:
+      type: string
+      enum: [eu, us]
+    Ticket:
+      type: object
+      required: [context, region]
+      properties:
+        context: { $ref: "#/components/schemas/GameContextId" }
+        region: { $ref: "#/components/schemas/Region" }
+        origin: { $ref: "#/components/schemas/GameContextId" }
+        fallback: { $ref: "#/components/schemas/GameContextId" }

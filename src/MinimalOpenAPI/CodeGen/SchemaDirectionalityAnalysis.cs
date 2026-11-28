@@ -51,7 +51,8 @@ internal sealed class SchemaDirectionalityAnalysis
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
         IReadOnlyList<OpenApiOperation> operations,
         ReadWriteSchemaHandling handling,
-        SchemaNameMap schemaNameMap)
+        SchemaNameMap schemaNameMap,
+        IReadOnlyDictionary<string, MappedClrType>? mappedTypes = null)
     {
         var directionalSchemas = handling == ReadWriteSchemaHandling.Ignore
             ? new HashSet<string>(StringComparer.Ordinal)
@@ -103,8 +104,23 @@ internal sealed class SchemaDirectionalityAnalysis
             directionalSchemas,
             requestScopedSchemas,
             responseScopedSchemas,
-            schemaNameMap);
+            schemaNameMap)
+        {
+            _mappedTypes = mappedTypes ?? new Dictionary<string, MappedClrType>(StringComparer.Ordinal),
+        };
     }
+
+    private IReadOnlyDictionary<string, MappedClrType> _mappedTypes = new Dictionary<string, MappedClrType>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The existing CLR type a component is mapped to through <c>&lt;MinimalOpenApiType&gt;</c>, or
+    /// <see langword="null"/>. Mapped components generate no type of their own.
+    /// </summary>
+    public MappedClrType? ResolveMapped(string schemaName)
+        => _mappedTypes.TryGetValue(schemaName, out var mapped) ? mapped : null;
+
+    /// <summary>Whether a component is mapped to an existing CLR type.</summary>
+    public bool IsMapped(string schemaName) => _mappedTypes.ContainsKey(schemaName);
 
     public bool ShouldFilterProperties(SchemaGenerationScope scope)
         => _handling != ReadWriteSchemaHandling.Ignore && scope != SchemaGenerationScope.Neutral;
@@ -154,7 +170,7 @@ internal sealed class SchemaDirectionalityAnalysis
     private SchemaReferenceResolver? _responseReferences;
 
     private SchemaReferenceResolver CreateResolver(SchemaGenerationScope scope)
-        => new(referenceName => ResolveSchemaReference(referenceName, scope), ResolveAlias);
+        => new(referenceName => ResolveSchemaReference(referenceName, scope), ResolveAlias, ResolveMapped);
 
     /// <summary>
     /// The schema of a referenced component that generates no C# type (a named scalar, array or pure

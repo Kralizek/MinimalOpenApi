@@ -61,7 +61,8 @@ internal static class GeneratorTestHelper
         IReadOnlyList<(string? OpenApiFile, string? Include, string? IncludeStatusCodes, string? ExcludeStatusCodes)>? handlers = null,
         IEnumerable<MetadataReference>? additionalReferences = null,
         IReadOnlyDictionary<string, string>? globalProperties = null,
-        IReadOnlyDictionary<string, string>? itemMetadata = null)
+        IReadOnlyDictionary<string, string>? itemMetadata = null,
+        IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null)
     {
         // Create a minimal compilation for the generator
         var references = new List<MetadataReference>
@@ -92,6 +93,20 @@ internal static class GeneratorTestHelper
             .Concat((handlers ?? []).Select((_, i) => (AdditionalText)new TestAdditionalText($"handler-{i}.txt", "")))
             .ToImmutableArray();
 
+        // <MinimalOpenApiType> items, forwarded by the targets as empty additional files with metadata.
+        var typeTexts = (typeMappings ?? [])
+            .Select((mapping, i) => (Text: (AdditionalText)new TestAdditionalText($"type-{i}.txt", ""), Mapping: mapping))
+            .ToList();
+        var extraMetadata = typeTexts.ToDictionary(
+            t => t.Text,
+            t => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>
+            {
+                ["build_metadata.AdditionalFiles.MinimalOpenApiType"] = "true",
+                ["build_metadata.AdditionalFiles.MinimalOpenApiTypeOpenApiFile"] = t.Mapping.OpenApiFile ?? "",
+                ["build_metadata.AdditionalFiles.MinimalOpenApiTypeInclude"] = t.Mapping.Include ?? "",
+                ["build_metadata.AdditionalFiles.MinimalOpenApiTypeClrType"] = t.Mapping.ClrType ?? "",
+            });
+
         var optionsProvider = new TestAnalyzerConfigOptionsProvider(
             additionalTexts.ToArray(),
             rootNamespace,
@@ -113,11 +128,12 @@ internal static class GeneratorTestHelper
             globalExclusionsByFile,
             handlers,
             globalProperties,
-            itemMetadata);
+            itemMetadata,
+            extraMetadata);
 
         var driver = CSharpGeneratorDriver
             .Create(generator)
-            .AddAdditionalTexts(additionalTexts)
+            .AddAdditionalTexts(additionalTexts.AddRange(typeTexts.Select(t => t.Text)))
             .WithUpdatedAnalyzerConfigOptions(optionsProvider)
             .RunGeneratorsAndUpdateCompilation(
                 compilation,

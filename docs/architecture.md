@@ -575,6 +575,28 @@ nullability counts too, following chains of references, so a required property t
 references a `nullable: true` component is nullable and not `required` in C#. Nullable
 properties are never emitted with the C# `required` modifier.
 
+**Existing CLR types (`<MinimalOpenApiType>`)**: an item maps a named component schema of one
+document to an existing CLR type, given by its metadata name:
+
+```xml
+<MinimalOpenApiType Include="GameContextId" ClrType="ArtisanLogbook.History.GameContext" />
+```
+
+Items are forwarded like `<MinimalOpenApiHandler>` items, as empty intermediate additional files
+with compiler-visible `Include`, `OpenApiFile` and `ClrType` metadata, and are bound to documents
+the same way (`OpenApiFile` matches the `<OpenApi>` item path; optional with a single document).
+`ClrTypeMappingResolver` resolves `ClrType` against the compilation and its references with
+`GetTypesByMetadataName`, keeping accessible types and preferring one declared in the project; the
+result is an equatable pipeline value, so it is recomputed but not regenerated on unrelated edits.
+`SchemaDirectionalityAnalysis` carries the mappings of its document and `SchemaReferenceResolver`
+returns them before anything else, so a `$ref` to a mapped component is the mapped type in every
+scope and everywhere schemas are mapped, with usage-site nullability (`Nullable<T>` for value
+types). Mapped components generate no DTO or enum. MinimalOpenAPI does not check that the type
+matches the schema: ASP.NET Core binds it through its own `TryParse`/`IParsable<T>`, System.Text.Json
+serializes it through its converters, and no schema-derived validation is emitted for it. Path
+parameters of a mapped type get no route constraint. Invalid items → MOA023, unresolvable types →
+MOA024.
+
 **Named scalar, array and dictionary components**: only enum and object-like component
 schemas generate C# types. A component that is a scalar (`GameContextId: { type: string }`),
 an array (`TagList: { type: array, ... }`) or a pure dictionary generates none, and a `$ref` to
@@ -671,6 +693,8 @@ types are all unsupported is generated without a body and reports MOA018.
 | **MOA020** | Error | A document generates only `Endpoints`, but no referenced assembly (or more than one) generates its `Contracts`. |
 | **MOA021** | Error | The referenced `Contracts` of the document were generated from a different version of the document or with a different `ReadWriteSchemaHandling`. |
 | **MOA022** | Error | The `Generate` metadata of an `<OpenApi>` item is not `Contracts`, `Endpoints`, or both. |
+| **MOA023** | Error | A `<MinimalOpenApiType>` item is invalid: missing `Include` or `ClrType`, an `OpenApiFile` that matches no `<OpenApi>` item, no `OpenApiFile` while several documents are configured, an `Include` that is not a component schema of the document, or the same schema mapped more than once. Invalid and duplicate items map nothing. |
+| **MOA024** | Error | The `ClrType` of a `<MinimalOpenApiType>` item cannot be resolved: not found, not accessible from the project, declared in several referenced assemblies, or generic. The schema keeps its generated type. |
 
 ---
 
