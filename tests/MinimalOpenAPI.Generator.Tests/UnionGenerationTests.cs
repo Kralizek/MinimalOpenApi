@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+
 namespace MinimalOpenAPI.Generator.Tests;
 
 [TestFixture]
@@ -487,27 +489,327 @@ public sealed class UnionGenerationTests
         Assert.That(source, Does.Contain("typeof(global::Domain.Money)"));
     }
 
-    [TestCase("Status", "type: string\n      enum: [Active, Closed]", "Domain.Status")]
-    [TestCase("Code", "type: string", "Domain.Shape")]
-    public void Scalar_or_enum_alternative_mapped_with_MinimalOpenApiType_reports_MOA025(string name, string declaration, string clrType)
+    [Test]
+    public void Scalar_alternative_mapped_with_MinimalOpenApiType_reports_MOA025()
     {
-        var spec = $$"""
+        const string spec = """
             openapi: "3.1.0"
             components:
               schemas:
-                {{name}}:
-                  {{declaration}}
+                Code: { type: string }
                 Value:
                   oneOf:
-                    - $ref: '#/components/schemas/{{name}}'
+                    - $ref: '#/components/schemas/Code'
                     - type: boolean
             """;
 
         var (result, _) = GeneratorTestHelper.RunGenerator(DomainTypes, [("openapi.yaml", spec)],
-            typeMappings: [(null, name, clrType)], includeJsonUnionReference: true);
+            typeMappings: [(null, "Code", "Domain.Shape")], includeJsonUnionReference: true);
 
         Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
-            Does.Contain($"alternative '{name}' is mapped to an existing CLR type with <MinimalOpenApiType>"));
+            Does.Contain("alternative 'Code' is mapped to an existing CLR type with <MinimalOpenApiType>; only object and enum alternatives can be mapped"));
+    }
+
+    private const string StatusOrBooleanSpec = """
+        openapi: "3.1.0"
+        components:
+          schemas:
+            Status:
+              type: string
+              enum: [active, closed]
+            Value:
+              oneOf:
+                - $ref: '#/components/schemas/Status'
+                - type: boolean
+        """;
+
+    [Test]
+    public void Enum_alternative_mapped_to_an_enum_without_a_string_converter_reports_MOA025()
+    {
+        var (result, _) = GeneratorTestHelper.RunGenerator(DomainTypes, [("openapi.yaml", StatusOrBooleanSpec)],
+            typeMappings: [(null, "Status", "Domain.Status")], includeJsonUnionReference: true);
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("alternative 'Status' is mapped to 'global::Domain.Status', which must be an enum declaring [JsonConverter(typeof(JsonStringEnumConverter))]"));
+    }
+
+    [TestCase("[JsonConverter(typeof(JsonStringEnumConverter))]")]
+    [TestCase("[JsonConverter(typeof(JsonStringEnumConverter<StringStatus>))]")]
+    [TestCase("[JsonConverter(typeof(StatusConverter))]")]
+    public void Enum_alternative_mapped_to_a_string_enum_uses_the_existing_clr_type(string attribute)
+    {
+        var domain = $$"""
+            using System.Text.Json.Serialization;
+            namespace Domain
+            {
+                {{attribute}}
+                public enum StringStatus { Active, Closed }
+                public sealed class StatusConverter : JsonStringEnumConverter<StringStatus>;
+            }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(domain, [("openapi.yaml", StatusOrBooleanSpec)],
+            typeMappings: [(null, "Status", "Domain.StringStatus")], includeJsonUnionReference: true);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union Value(global::Domain.StringStatus, bool);"));
+        Assert.That(source, Does.Not.Match(@"\benum Status\b"));
+    }
+
+    [Test]
+    public void Endpoints_only_project_accepts_an_enum_alternative_mapped_in_the_referenced_contracts()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            paths:
+              /values:
+                post:
+                  operationId: postValue
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/Value' }
+                  responses:
+                    '204': { description: Accepted }
+            components:
+              schemas:
+                Status:
+                  type: string
+                  enum: [active, closed]
+                Value:
+                  oneOf:
+                    - $ref: '#/components/schemas/Status'
+                    - type: boolean
+            """;
+        const string domain = """
+            using System.Text.Json.Serialization;
+            namespace Domain
+            {
+                [JsonConverter(typeof(JsonStringEnumConverter))]
+                public enum StringStatus { Active, Closed }
+            }
+            """;
+        var runtime = MetadataReference.CreateFromFile(typeof(MinimalOpenAPI.MinimalOpenApiDocumentAttribute).Assembly.Location);
+        var library = new Dictionary<string, string> { ["OutputType"] = "Library" };
+
+        var (contracts, contractsOutput) = GeneratorTestHelper.RunGenerator(domain, [("openapi.yaml", spec)],
+            rootNamespace: "Dto", specNameOverride: "Spec", schemaId: "42", additionalReferences: [runtime], globalProperties: library,
+            itemMetadata: new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Contracts" },
+            typeMappings: [(null, "Status", "Domain.StringStatus")], includeJsonUnionReference: true);
+        Assert.That(contracts.Diagnostics, Is.Empty, "contracts");
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(contracts, "Dtos.g.cs"),
+            Does.Contain("public union Value(global::Domain.StringStatus, bool);"));
+
+        var (endpoints, _) = GeneratorTestHelper.RunGenerator("// no handler", [("openapi.yaml", spec)],
+            rootNamespace: "Api", specNameOverride: "Spec", schemaId: "42", additionalReferences: [runtime, contractsOutput.ToMetadataReference()],
+            globalProperties: library,
+            itemMetadata: new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Endpoints" },
+            includeJsonUnionReference: true);
+
+        Assert.That(endpoints.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, "endpoints");
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(endpoints, "PostValueEndpointBase.g.cs"),
+            Does.Contain("global::Dto.Spec.Contracts.Value"));
+    }
+
+    private const string PetComponents = """
+            Dog:
+              type: object
+              required: [name, breed]
+              properties:
+                name: { type: string }
+                breed: { type: string }
+            Cat:
+              type: object
+              required: [name, lives]
+              properties:
+                name: { type: string }
+                lives: { type: integer }
+            Status:
+              type: string
+              enum: [active, closed]
+        """;
+
+    private static string PetSpec(string alternatives, string? extra = null) => $$"""
+        openapi: "3.1.0"
+        components:
+          schemas:
+        {{PetComponents}}
+            Value:
+              oneOf:
+        {{alternatives}}
+        {{extra ?? string.Empty}}
+        """;
+
+    [TestCase("- type: string", "string")]
+    [TestCase("- type: integer", "int")]
+    [TestCase("- type: boolean", "bool")]
+    [TestCase("- $ref: '#/components/schemas/Status'", "Status")]
+    public void Scalar_or_enum_and_one_object_alternative_emit_a_token_classified_union(string scalar, string scalarType)
+    {
+        var spec = PetSpec($"""
+                    {scalar}
+                    - $ref: '#/components/schemas/Dog'
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain($"public union Value({scalarType}, Dog);"));
+        Assert.That(source, Does.Contain("[global::System.Text.Json.Serialization.JsonUnion]"));
+        Assert.That(source, Does.Not.Contain("JsonUnionTypeStructuralClassifier"));
+    }
+
+    [TestCase("- $ref: '#/components/schemas/Status'", "Status")]
+    [TestCase("- type: string", "string")]
+    public void Scalar_or_enum_and_several_object_alternatives_use_the_structural_classifier(string scalar, string scalarType)
+    {
+        var spec = PetSpec($"""
+                    {scalar}
+                    - $ref: '#/components/schemas/Dog'
+                    - $ref: '#/components/schemas/Cat'
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain($"public union Value({scalarType}, Dog, Cat);"));
+        Assert.That(source, Does.Contain("JsonUnionTypeStructuralClassifier"));
+    }
+
+    [Test]
+    public void Enum_and_boolean_alternatives_emit_a_native_union()
+    {
+        var (result, _) = RunGenerator(StatusOrBooleanSpec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union Value(Status, bool);"));
+    }
+
+    [TestCase("- type: string")]
+    [TestCase("- type: integer")]
+    [TestCase("- type: number")]
+    [TestCase("- $ref: '#/components/schemas/Other'")]
+    public void Enum_alternative_with_a_string_number_or_enum_alternative_reports_MOA025(string other)
+    {
+        var spec = PetSpec($"""
+                    - $ref: '#/components/schemas/Status'
+                    {other}
+            """, """
+                Other:
+                  type: string
+                  enum: [x, y]
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("an enum alternative reads JSON strings and numbers"));
+    }
+
+    [Test]
+    public void Integer_enum_alternative_reports_MOA025()
+    {
+        var spec = PetSpec("""
+                    - $ref: '#/components/schemas/Level'
+                    - $ref: '#/components/schemas/Dog'
+            """, """
+                Level:
+                  type: integer
+                  enum: [1, 2]
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("enum alternative 'Level' must be a string enum"));
+    }
+
+    [Test]
+    public void Inline_enum_alternative_reports_MOA025()
+    {
+        var spec = PetSpec("""
+                    - type: string
+                      enum: [a, b]
+                    - $ref: '#/components/schemas/Dog'
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("inline enum alternatives are not supported; reference an enum component schema instead"));
+    }
+
+    [Test]
+    public void Scalar_alternative_with_a_discriminator_reports_MOA025()
+    {
+        var spec = PetSpec("""
+                    - type: string
+                    - $ref: '#/components/schemas/Dog'
+                    - $ref: '#/components/schemas/Cat'
+                  discriminator:
+                    propertyName: name
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("discriminators are only supported for object alternatives"));
+    }
+
+    [Test]
+    public void Scalar_alternative_with_indistinguishable_objects_reports_MOA025()
+    {
+        var spec = PetSpec("""
+                    - type: boolean
+                    - $ref: '#/components/schemas/Dog'
+                    - $ref: '#/components/schemas/Twin'
+            """, """
+                Twin:
+                  type: object
+                  required: [name, breed]
+                  properties:
+                    name: { type: string }
+                    breed: { type: string }
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("distinct required properties or an authored discriminator mapping"));
+    }
+
+    [Test]
+    public void Inline_scalar_and_object_union_property_emits_a_nested_union()
+    {
+        var spec = PetSpec("""
+                    - type: string
+                    - $ref: '#/components/schemas/Dog'
+            """, """
+                Owner:
+                  type: object
+                  required: [pet]
+                  properties:
+                    pet:
+                      anyOf:
+                        - type: string
+                        - $ref: '#/components/schemas/Dog'
+                        - type: object
+                          required: [id]
+                          properties:
+                            id: { type: integer }
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Match(@"public union OwnerPet\w*\(string, Dog, OwnerPet\w*Case3\);"));
+        Assert.That(source, Does.Contain("JsonUnionTypeStructuralClassifier"));
     }
 
     [Test]

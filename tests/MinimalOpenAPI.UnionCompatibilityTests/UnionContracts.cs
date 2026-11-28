@@ -14,6 +14,14 @@ public sealed record Cat(
     string Name,
     [property: JsonRequired] int Lives);
 
+/// <summary>Existing string enum that <c>MappedSwitch</c> is mapped to with <c>&lt;MinimalOpenApiType&gt;</c>.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum Switch
+{
+    [JsonStringEnumMemberName("on")] On,
+    [JsonStringEnumMemberName("off")] Off,
+}
+
 /// <summary>Existing type that <c>MappedBird</c> is mapped to with <c>&lt;MinimalOpenApiType&gt;</c>.</summary>
 public sealed record Bird(
     [property: JsonRequired] string Name,
