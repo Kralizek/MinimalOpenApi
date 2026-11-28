@@ -7,8 +7,8 @@ The OpenAPI contracts and handlers live in **class libraries**; a separate web h
 |---------|-----|-------|
 | [`Catalog`](Catalog) | `Microsoft.NET.Sdk` + `Microsoft.AspNetCore.App` framework reference, `ImplicitUsings` disabled | A contract library whose `RootNamespace` (`Contracts`) collides with a generated namespace segment. |
 | [`Billing`](Billing) | `Microsoft.NET.Sdk` + framework reference | A second contract library whose `RootNamespace` equals its document `Namespace`, with an endpoint configuration. |
-| [`Inventory.Contracts`](Inventory.Contracts) | `Microsoft.NET.Sdk` + framework reference | `inventory.yaml` with `Generate="Contracts"`: only the DTOs. |
-| [`Inventory.Api`](Inventory.Api) | `Microsoft.NET.Sdk` + framework reference | The same file with `Generate="Endpoints"`: handler and configuration bases, mapping and registration, built on the DTOs of `Inventory.Contracts`. It implements no handler. |
+| [`Inventory.Contracts`](Inventory.Contracts) | `Microsoft.NET.Sdk` + framework reference | `inventory.yaml` with `Generate="Contracts"`: only the DTOs. Its `Sku` schema is mapped to the existing [`Inventory.Sku`](Inventory.Contracts/Sku.cs) value object with `<MinimalOpenApiType>`. |
+| [`Inventory.Api`](Inventory.Api) | `Microsoft.NET.Sdk` + framework reference | The same file with `Generate="Endpoints"`: handler and configuration bases, mapping and registration, built on the DTOs (and type mappings) of `Inventory.Contracts`. It implements no handler. |
 | [`Host`](Host) | `Microsoft.NET.Sdk.Web` | The executable. It declares its own small document, references the libraries, and implements the inventory handler and endpoint configuration ([`Host/Inventory`](Host/Inventory)). |
 
 The host does not reference any library type in `Program.cs`. The generator running in the host

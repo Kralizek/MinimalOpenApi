@@ -610,6 +610,13 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             if (selected?.Document is null)
                 continue; // no document, or one that failed to parse (reported elsewhere)
 
+            if (TryParseGenerationLayers(selected.Generate, out var layers) && !layers.HasFlag(GenerationLayers.Contracts))
+            {
+                Report("MinimalOpenApiType '" + item.Include + "' maps a component of OpenAPI document '" + selected.ItemIdentity +
+                    "', which generates only Endpoints. Declare it in the project that generates the document's Contracts; the endpoints use its mappings.");
+                continue;
+            }
+
             if (!selected.Document.Schemas.ContainsKey(item.Include!))
             {
                 Report("Include '" + item.Include + "' (component schema) was not found in OpenAPI document '" + selected.ItemIdentity + "'.");
@@ -997,24 +1004,30 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         if (schemaNameMap.HasUnnormalisableNames || schemaNameMap.HasCollisions)
             return;
 
+        var contractsNamespace = $"{rootNamespace}.{specName}.Contracts";
+        if (input.Layers.HasFlag(GenerationLayers.Contracts))
+        {
+            spc.AddSource(
+                InfrastructureHintName(specName, "Contracts"),
+                DependencyInjectionRegistrationGenerator.GenerateContractsMarker(specName, contractsNamespace, input.DocumentHash, mappedTypes));
+        }
+        else if (TryResolveReferencedContracts(spc, input, referenced, out var contracts))
+        {
+            // The type mappings belong to the Contracts layer; the endpoints use the same ones.
+            contractsNamespace = contracts.ContractsNamespace;
+            mappedTypes = contracts.GetMappedTypes();
+        }
+        else
+        {
+            return;
+        }
+
         var directionality = SchemaDirectionalityAnalysis.Create(
             doc.Schemas,
             operations,
             input.ReadWriteSchemaHandling,
             schemaNameMap,
             mappedTypes);
-
-        var contractsNamespace = $"{rootNamespace}.{specName}.Contracts";
-        if (input.Layers.HasFlag(GenerationLayers.Contracts))
-        {
-            spc.AddSource(
-                InfrastructureHintName(specName, "Contracts"),
-                DependencyInjectionRegistrationGenerator.GenerateContractsMarker(specName, contractsNamespace, input.DocumentHash));
-        }
-        else if (!TryResolveReferencedContracts(spc, input, referenced, out contractsNamespace))
-        {
-            return;
-        }
 
         // Generate DTOs
         if (input.Layers.HasFlag(GenerationLayers.Contracts) && doc.Schemas.Count > 0)
@@ -1217,7 +1230,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         SourceProductionContext spc,
         OpenApiGenerationInput input,
         ReferencedMetadata referenced,
-        out string contractsNamespace)
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ReferencedContracts? contracts)
     {
         var matches = referenced.Contracts.Where(c => c.DocumentHash == input.DocumentHash).ToList();
         if (matches.Count > 1)
@@ -1229,11 +1242,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
         if (matches.Count == 1)
         {
-            contractsNamespace = matches[0].ContractsNamespace;
+            contracts = matches[0];
             return true;
         }
 
-        contractsNamespace = string.Empty;
+        contracts = null;
         var location = CreateOpenApiLocation(input.Path);
         if (matches.Count == 0 && referenced.Contracts.FirstOrDefault(c => c.SpecName == input.SpecName) is { } stale)
         {

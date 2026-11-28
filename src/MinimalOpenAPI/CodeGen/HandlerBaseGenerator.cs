@@ -417,10 +417,13 @@ internal static class HandlerBaseGenerator
 
             var nestedTypeName = parentTypeName + TypeMapper.ToPascalCase(propName);
 
-            // Resolve the property to an object schema (inline or via $ref).
+            // Resolve the property to an object schema (inline or via $ref). A component mapped to an
+            // existing CLR type is bound as that type, not as a nested form record.
             OpenApiSchema? resolvedSchema = null;
             if (propSchema.Reference is not null)
             {
+                if (directionality.IsMapped(propSchema.Reference))
+                    continue;
                 allSchemas.TryGetValue(propSchema.Reference, out resolvedSchema);
             }
             else if (TypeMapper.IsInlineObject(propSchema))
@@ -475,7 +478,7 @@ internal static class HandlerBaseGenerator
                 // Nested object type — use the generated form-specific record.
                 csharpTypeName = nullable ? $"{nestedFormTypeName}?" : nestedFormTypeName;
             }
-            else if (IsUnsupportedMultipartFormShape(propSchema, allSchemas))
+            else if (IsUnsupportedMultipartFormShape(propSchema, allSchemas, directionality.IsMapped))
             {
                 // Cannot bind via form data — emit a diagnostic entry and skip.
                 unsupportedShapes.Add(new MultipartUnsupportedShape(typeName, propName));
@@ -509,7 +512,8 @@ internal static class HandlerBaseGenerator
     /// </summary>
     internal static bool IsUnsupportedMultipartFormShape(
         OpenApiSchema propSchema,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas)
+        IReadOnlyDictionary<string, OpenApiSchema> allSchemas,
+        Func<string, bool>? isMapped = null)
     {
         // Array of complex objects cannot be bound from form data.
         if (string.Equals(propSchema.Type, "array", StringComparison.OrdinalIgnoreCase)
@@ -519,6 +523,7 @@ internal static class HandlerBaseGenerator
             if (TypeMapper.IsInlineObject(items))
                 return true;
             if (items.Reference is not null
+                && isMapped?.Invoke(items.Reference) != true
                 && allSchemas.TryGetValue(items.Reference, out var refItemSchema)
                 && TypeMapper.IsInlineObject(refItemSchema))
                 return true;

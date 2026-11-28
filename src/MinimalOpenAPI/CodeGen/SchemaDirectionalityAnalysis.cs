@@ -54,9 +54,16 @@ internal sealed class SchemaDirectionalityAnalysis
         SchemaNameMap schemaNameMap,
         IReadOnlyDictionary<string, MappedClrType>? mappedTypes = null)
     {
+        // A component mapped to an existing CLR type is opaque: it has no directional variants, its
+        // readOnly/writeOnly properties do not make the schemas referencing it directional, and the
+        // scope traversal does not look into it.
+        var analysedSchemas = mappedTypes is { Count: > 0 }
+            ? schemas.Where(s => !mappedTypes.ContainsKey(s.Key)).ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal)
+            : schemas;
+
         var directionalSchemas = handling == ReadWriteSchemaHandling.Ignore
             ? new HashSet<string>(StringComparer.Ordinal)
-            : ComputeDirectionalSchemas(schemas);
+            : ComputeDirectionalSchemas(analysedSchemas);
 
         var requestScopedSchemas = new HashSet<string>(StringComparer.Ordinal);
         var responseScopedSchemas = new HashSet<string>(StringComparer.Ordinal);
@@ -79,7 +86,7 @@ internal sealed class SchemaDirectionalityAnalysis
                     requestBodySchema,
                     SchemaGenerationScope.Request,
                     handling,
-                    schemas,
+                    analysedSchemas,
                     directionalSchemas,
                     requestScopedSchemas,
                     responseScopedSchemas);
@@ -90,7 +97,7 @@ internal sealed class SchemaDirectionalityAnalysis
                         response.Schema,
                         SchemaGenerationScope.Response,
                         handling,
-                        schemas,
+                        analysedSchemas,
                         directionalSchemas,
                         requestScopedSchemas,
                         responseScopedSchemas);

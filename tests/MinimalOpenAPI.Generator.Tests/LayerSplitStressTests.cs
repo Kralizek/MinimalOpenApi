@@ -222,7 +222,7 @@ public class LayerSplitStressTests
         var contractsCompilation = GeneratorTestHelper.WithFrameworkReferences(contracts.Output);
         var contractsReference = contractsCompilation.ToMetadataReference();
 
-        var endpoints = Run(EndpointsRoot, file, readWriteSchemaHandling, generate: "Endpoints", contractsReference);
+        var endpoints = Run(EndpointsRoot, file, readWriteSchemaHandling, generate: "Endpoints", references: [contractsReference]);
         Assert.That(Errors(endpoints.Result), Is.Empty);
         var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference);
 
@@ -245,6 +245,63 @@ public class LayerSplitStressTests
         });
     }
 
+    private const string DomainTypes = """
+        namespace Domain
+        {
+            public sealed class GameContext { }
+            public enum RegionCode { Eu, Us, Apac }
+            public sealed record PostalAddress(string Line1, string Town);
+            public sealed class CustomerCollection { }
+            public sealed class AuditInfo { }
+        }
+
+        """;
+
+    private static readonly (string?, string?, string?)[] ShapeMappings =
+    [
+        (null, "GameContextId", "Domain.GameContext"),
+        (null, "Region", "Domain.RegionCode"),
+        (null, "Address", "Domain.PostalAddress"),
+        (null, "CustomerList", "Domain.CustomerCollection"),
+        (null, "Auditable", "Domain.AuditInfo"),
+    ];
+
+    /// <summary>
+    /// With <c>&lt;MinimalOpenApiType&gt;</c> mappings (#111) declared once, in the Contracts project, the
+    /// Endpoints project uses the same types: the split still generates exactly the single project's code.
+    /// </summary>
+    [TestCase("Auto")]
+    [TestCase("Split")]
+    [TestCase("Ignore")]
+    public void SplitLayers_WithTypeMappings_MatchSingleProjectGeneration_AndCompile(string readWriteSchemaHandling)
+    {
+        var file = ("openapi.yaml", ShapesDocument);
+
+        var combined = Run(CombinedRoot, file, readWriteSchemaHandling, generate: null, userSource: DomainTypes, typeMappings: ShapeMappings);
+        Assert.That(Errors(combined.Result), Is.Empty);
+
+        var contracts = Run(ContractsRoot, file, readWriteSchemaHandling, generate: "Contracts", userSource: DomainTypes, typeMappings: ShapeMappings);
+        var contractsCompilation = GeneratorTestHelper.WithFrameworkReferences(contracts.Output);
+        var contractsReference = contractsCompilation.ToMetadataReference();
+
+        var endpoints = Run(EndpointsRoot, file, readWriteSchemaHandling, generate: "Endpoints", references: [contractsReference]);
+        Assert.That(Errors(endpoints.Result), Is.Empty);
+        var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference);
+
+        Assert.That(CompilerErrors(GeneratorTestHelper.WithFrameworkReferences(combined.Output)), Is.Empty, "single project");
+        Assert.That(CompilerErrors(contractsCompilation).Concat(CompilerErrors(endpointsCompilation)), Is.Empty, "Contracts + Endpoints");
+
+        var expected = Sources(combined.Result).ToDictionary(s => s.Key, s => RenameContractsNamespace(s.Value));
+        var actual = Sources(contracts.Result).Concat(Sources(endpoints.Result)).ToDictionary(s => s.Key, s => s.Value);
+        Assert.That(actual.Keys.Order(StringComparer.Ordinal), Is.EqualTo(expected.Keys.Order(StringComparer.Ordinal)));
+        Assert.Multiple(() =>
+        {
+            foreach (var (hint, text) in actual)
+                Assert.That(text, Is.EqualTo(expected[hint]), hint);
+        });
+        Assert.That(expected.Values.Any(v => v.Contains("global::Domain.PostalAddress", StringComparison.Ordinal)), Is.True, "the mappings apply");
+    }
+
     private sealed record Run_(GeneratorDriverRunResult Result, Compilation Output);
 
     private static Run_ Run(
@@ -252,22 +309,25 @@ public class LayerSplitStressTests
         (string FileName, string Content) file,
         string readWriteSchemaHandling,
         string? generate,
-        params MetadataReference[] references)
+        MetadataReference[]? references = null,
+        string userSource = "",
+        IReadOnlyList<(string?, string?, string?)>? typeMappings = null)
     {
         var metadata = new Dictionary<string, string>();
         if (generate is not null)
             metadata["MinimalOpenApiGenerate"] = generate;
 
         var (result, output) = GeneratorTestHelper.RunGenerator(
-            "",
+            userSource,
             [file],
             rootNamespace: rootNamespace,
             specNameOverride: SpecName,
             schemaId: "42",
             readWriteSchemaHandling: readWriteSchemaHandling,
-            additionalReferences: [Runtime, .. references],
+            additionalReferences: [Runtime, .. references ?? []],
             globalProperties: Library,
-            itemMetadata: metadata);
+            itemMetadata: metadata,
+            typeMappings: typeMappings);
         return new Run_(result, output);
     }
 

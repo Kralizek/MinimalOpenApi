@@ -160,7 +160,7 @@ internal static class MultipartRequiredFieldsFilterEmitter
                 continue;
 
             OpenApiSchema? nested = null;
-            if (propertySchema.Reference is not null)
+            if (propertySchema.Reference is not null && !directionality.IsMapped(propertySchema.Reference))
                 allSchemas.TryGetValue(propertySchema.Reference, out nested);
             else if (TypeMapper.IsInlineObject(propertySchema))
                 nested = propertySchema;
@@ -169,7 +169,7 @@ internal static class MultipartRequiredFieldsFilterEmitter
                 nested = null;
 
             // Fields the form record omits (MOA011) cannot be enforced either.
-            if (nested is null && HandlerBaseGenerator.IsUnsupportedMultipartFormShape(propertySchema, allSchemas))
+            if (nested is null && HandlerBaseGenerator.IsUnsupportedMultipartFormShape(propertySchema, allSchemas, directionality.IsMapped))
                 continue;
 
             var isRequired = schema.Required.Contains(entry.Key, StringComparer.OrdinalIgnoreCase);

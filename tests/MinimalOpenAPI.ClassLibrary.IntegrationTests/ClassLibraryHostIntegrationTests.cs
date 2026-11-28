@@ -81,6 +81,15 @@ public class ClassLibraryHostIntegrationTests
     }
 
     [Test]
+    public async Task LayeredDocument_MappedTypeFromTheContractsLibrary_RejectsInvalidRouteValues()
+    {
+        // Sku is mapped to Inventory.Sku in Inventory.Contracts and inherited by Inventory.Api (#111).
+        var response = await _client.GetAsync("/inventory/stock/abc123");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
     public async Task LayeredDocument_HostHandlerResultsAreReturned()
     {
         var response = await _client.GetAsync("/inventory/stock/unknown");

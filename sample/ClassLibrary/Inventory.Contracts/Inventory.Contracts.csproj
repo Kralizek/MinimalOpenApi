@@ -23,6 +23,8 @@
   <ItemGroup>
     <!-- Only the DTOs (Inventory.Stock.Contracts.*): shareable with clients of the API. -->
     <OpenApi Include="inventory.yaml" Namespace="Stock" Generate="Contracts" />
+    <!-- The Sku schema is the existing Inventory.Sku value object; Inventory.Api inherits the mapping. -->
+    <MinimalOpenApiType Include="Sku" ClrType="Inventory.Sku" />
   </ItemGroup>
 
 </Project>
