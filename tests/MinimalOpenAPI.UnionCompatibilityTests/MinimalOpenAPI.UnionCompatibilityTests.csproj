@@ -27,6 +27,8 @@
 
   <ItemGroup>
     <OpenApi Include="union-openapi.yaml" Namespace="Generated" />
+    <!-- A union case mapped to an existing CLR type instead of a generated record. -->
+    <MinimalOpenApiType Include="MappedBird" ClrType="Bird" />
   </ItemGroup>
 
 </Project>

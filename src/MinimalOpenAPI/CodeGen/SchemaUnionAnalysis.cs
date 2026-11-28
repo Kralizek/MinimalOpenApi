@@ -74,6 +74,11 @@ internal sealed class SchemaUnionAnalysis
 
         foreach (var component in document.Schemas)
         {
+            // A component mapped to an existing CLR type (<MinimalOpenApiType>) generates no type of
+            // its own, so a union it declares is the CLR type's concern, not the generator's.
+            if (directionality.IsMapped(component.Key))
+                continue;
+
             var path = $"components/schemas/{component.Key}";
             foreach (var scope in new[] { SchemaGenerationScope.Neutral, SchemaGenerationScope.Request, SchemaGenerationScope.Response })
             {
@@ -266,6 +271,11 @@ internal sealed class SchemaUnionAnalysis
 
                 if (referencedSchema.OneOf is not null || referencedSchema.AnyOf is not null)
                     return Fail("nested union alternatives are not supported", out reason);
+
+                // An object alternative mapped to an existing CLR type is classified by the wire shape
+                // its schema declares. A mapped scalar or enum alternative has no verifiable JSON token kind.
+                if (directionality.IsMapped(reference) && !TypeMapper.IsInlineObject(referencedSchema))
+                    return Fail($"alternative '{reference}' is mapped to an existing CLR type with <MinimalOpenApiType>; only object alternatives can be mapped", out reason);
 
                 if (TypeMapper.IsInlineObject(referencedSchema))
                 {

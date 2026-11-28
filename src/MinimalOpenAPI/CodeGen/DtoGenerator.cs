@@ -266,7 +266,7 @@ internal static class DtoGenerator
 
         var caseTypes = definition.Cases
             .Select(unionCase => unionCase.ComponentReference is { } reference
-                ? directionality.ResolveSchemaReference(reference, scope)
+                ? directionality.ResolveMapped(reference)?.TypeName ?? directionality.ResolveSchemaReference(reference, scope)
                 : unionCase.TypeName)
             .ToArray();
 

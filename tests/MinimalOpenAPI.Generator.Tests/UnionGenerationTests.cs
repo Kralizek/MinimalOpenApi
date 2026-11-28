@@ -408,6 +408,168 @@ public sealed class UnionGenerationTests
             Does.Contain("discriminators are only supported for object alternatives"));
     }
 
+    private const string DomainTypes = """
+        namespace Domain
+        {
+            public sealed record Money(decimal Amount);
+            public enum Status { Active, Closed }
+            public sealed record Shape(string Kind);
+        }
+        """;
+
+    [Test]
+    public void Object_alternative_mapped_with_MinimalOpenApiType_uses_the_existing_clr_type()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Money:
+                  type: object
+                  required: [amount]
+                  properties:
+                    amount: { type: number }
+                Card:
+                  type: object
+                  required: [pan]
+                  properties:
+                    pan: { type: string }
+                Payment:
+                  oneOf:
+                    - $ref: '#/components/schemas/Money'
+                    - $ref: '#/components/schemas/Card'
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(DomainTypes, [("openapi.yaml", spec)],
+            typeMappings: [(null, "Money", "Domain.Money")], includeJsonUnionReference: true);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union Payment(global::Domain.Money, Card);"));
+        Assert.That(source, Does.Contain("JsonUnionTypeStructuralClassifier"));
+        Assert.That(source, Does.Not.Match(@"\brecord Money\b"));
+    }
+
+    [Test]
+    public void Object_alternative_mapped_with_MinimalOpenApiType_is_used_by_the_discriminator_classifier()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Money:
+                  type: object
+                  required: [kind]
+                  properties:
+                    kind: { type: string }
+                Card:
+                  type: object
+                  required: [kind]
+                  properties:
+                    kind: { type: string }
+                Payment:
+                  oneOf:
+                    - $ref: '#/components/schemas/Money'
+                    - $ref: '#/components/schemas/Card'
+                  discriminator:
+                    propertyName: kind
+                    mapping:
+                      money: '#/components/schemas/Money'
+                      card: '#/components/schemas/Card'
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(DomainTypes, [("openapi.yaml", spec)],
+            typeMappings: [(null, "Money", "Domain.Money")], includeJsonUnionReference: true);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union Payment(global::Domain.Money, Card);"));
+        Assert.That(source, Does.Contain("typeof(global::Domain.Money)"));
+    }
+
+    [TestCase("Status", "type: string\n      enum: [Active, Closed]", "Domain.Status")]
+    [TestCase("Code", "type: string", "Domain.Shape")]
+    public void Scalar_or_enum_alternative_mapped_with_MinimalOpenApiType_reports_MOA025(string name, string declaration, string clrType)
+    {
+        var spec = $$"""
+            openapi: "3.1.0"
+            components:
+              schemas:
+                {{name}}:
+                  {{declaration}}
+                Value:
+                  oneOf:
+                    - $ref: '#/components/schemas/{{name}}'
+                    - type: boolean
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(DomainTypes, [("openapi.yaml", spec)],
+            typeMappings: [(null, name, clrType)], includeJsonUnionReference: true);
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain($"alternative '{name}' is mapped to an existing CLR type with <MinimalOpenApiType>"));
+    }
+
+    [Test]
+    public void Union_component_mapped_with_MinimalOpenApiType_generates_no_union_and_needs_no_json_union_support()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Circle:
+                  type: object
+                  required: [radius]
+                  properties:
+                    radius: { type: number }
+                Square:
+                  type: object
+                  required: [side]
+                  properties:
+                    side: { type: number }
+                Shape:
+                  oneOf:
+                    - $ref: '#/components/schemas/Circle'
+                    - $ref: '#/components/schemas/Square'
+                Drawing:
+                  type: object
+                  required: [shape]
+                  properties:
+                    shape: { $ref: '#/components/schemas/Shape' }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(DomainTypes, [("openapi.yaml", spec)],
+            typeMappings: [(null, "Shape", "Domain.Shape")]);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Not.Contain("union "));
+        Assert.That(source, Does.Contain("public required global::Domain.Shape Shape { get; init; }"));
+        Assert.That(result.GeneratedTrees.Any(tree => tree.FilePath.EndsWith("UnionPolyfills.g.cs", StringComparison.Ordinal)), Is.False);
+    }
+
+    [Test]
+    public void Alternative_referencing_a_named_scalar_component_uses_its_clr_type()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Code: { type: string }
+                Value:
+                  oneOf:
+                    - $ref: '#/components/schemas/Code'
+                    - type: boolean
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union Value(string, bool);"));
+        Assert.That(source, Does.Not.Match(@"\b(record|class) Code\b"));
+    }
+
     [TestCase("schema: { $ref: '#/components/schemas/Value' }", "global::TestProject.Openapi.Contracts.Value request")]
     [TestCase("schema: { $ref: '#/components/schemas/Holder' }", "global::TestProject.Openapi.Contracts.Holder request")]
     [TestCase("schema: { $ref: '#/components/schemas/Alias' }", "global::TestProject.Openapi.Contracts.Value request")]
