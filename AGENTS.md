@@ -42,6 +42,7 @@ sample/
   ResponseResults/     ← demonstrates typed result and problem wrapper types
   GeneratedFiles/      ← demonstrates EmitCompilerGeneratedFiles to inspect generated output
   MultipartNested/     ← multipart form fields and nested objects
+  TypeReuse/           ← existing CLR types for component schemas (MinimalOpenApiType) and JSON converters
   ResponseResults/     ← typed response handling and middleware-owned statuses
 docs/
   architecture.md               ← internals, data flow, design decisions, extensibility

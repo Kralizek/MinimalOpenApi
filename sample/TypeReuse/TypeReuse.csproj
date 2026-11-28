@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MinimalOpenAPI.Samples.TypeReuse</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    In the NuGet scenario a consumer would have:
+      <PackageReference Include="MinimalOpenAPI" />
+    and the build/buildTransitive targets would be imported automatically.
+
+    In this project-reference dev scenario we import the targets explicitly.
+  -->
+  <Import Project="../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets" />
+
+  <ItemGroup>
+    <OpenApi Include="openapi.yaml" PublishAs="/openapi/v1.yaml" />
+  </ItemGroup>
+
+  <!--
+    Existing CLR types for named component schemas. MinimalOpenAPI generates no type for these
+    schemas and uses the existing types wherever the schemas are referenced. The types own their wire
+    format: parsing (IParsable<T>) for route, query and header values, JSON converters for bodies.
+  -->
+  <ItemGroup>
+    <MinimalOpenApiType Include="GameContextId" ClrType="MinimalOpenAPI.Samples.TypeReuse.Domain.GameContext" />
+    <MinimalOpenApiType Include="Region" ClrType="MinimalOpenAPI.Samples.TypeReuse.Domain.Realm" />
+    <MinimalOpenApiType Include="Address" ClrType="MinimalOpenAPI.Samples.TypeReuse.Domain.PostalAddress" />
+  </ItemGroup>
+
+</Project>

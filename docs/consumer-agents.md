@@ -143,6 +143,17 @@ Handlers and endpoint configurations may be implemented in the library or in any
 
 `<OpenApi Generate="...">` selects what an item generates: `Contracts` (DTOs only), `Endpoints` (handler and configuration bases, mapping, registration, entry point; the DTOs come from a referenced project generating `Contracts` for the same document), or both (the default). Point both items at the same file. MOA020 means no referenced project generates the contracts, and MOA021 means they were generated from a different version of the document or with a different `ReadWriteSchemaHandling`.
 
+## Reusing existing CLR types
+
+Map a named component schema to an existing type with `<MinimalOpenApiType Include="SchemaName" ClrType="Namespace.Type" />` (add `OpenApiFile` when several documents are configured). Use it for strongly typed identifiers (a string schema mapped to a domain type) and to reuse existing DTOs, enums and value objects instead of generated duplicates.
+
+- The schema generates no type; every reference to it, including parameters, bodies, results, properties, array items and dictionary values, uses the mapped type. Do **not** write adapters between a generated type and the domain type for mapped schemas.
+- The type owns its wire format. Make route, query and header values parseable with `TryParse` / `IParsable<T>`; ASP.NET Core rejects invalid values with 400 before the handler. Enum parameters are parsed by case-sensitive member name, so use a `TryParse` type when the wire values differ. Give JSON-bound types a converter (`[JsonConverter]` or `ConfigureHttpJsonOptions`) that reads and writes the authored representation; `[JsonStringEnumMemberName]` for enum values.
+- No schema-derived validation is emitted for mapped values. Requiredness and nullability still follow the usage site.
+- Do not change the authored contract to match the CLR type; the contract stays authoritative and is published unchanged.
+- With `Generate="Contracts"` / `"Endpoints"`, declare mappings only in the Contracts project.
+- MOA023: fix the item (unknown schema or document, missing metadata, duplicate). MOA024: the `ClrType` is not found, inaccessible, ambiguous or generic.
+
 ## Generated namespaces
 
 Each OpenAPI document gets a namespace segment derived from the file name:
@@ -349,6 +360,7 @@ MinimalOpenAPI 1.1 supports:
 - multipart files and nested form objects;
 - schema publishing and viewer integration;
 - deterministic component-name normalization;
+- reuse of existing CLR types for named component schemas (`<MinimalOpenApiType>`);
 - handler response ownership/filtering and nested result unions;
 - MOA015–MOA017 diagnostics.
 

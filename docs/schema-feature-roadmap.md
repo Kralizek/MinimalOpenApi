@@ -26,6 +26,7 @@ The OpenAPI document is the source of truth. MinimalOpenAPI focuses on features 
 | Arrays | Supported | Including nested arrays and generated inline item types. |
 | String enums | Supported | Generated C# enums use `JsonStringEnumConverter`. |
 | `additionalProperties` | Supported | Maps to `Dictionary<string, T>`; inline object values generate records. |
+| Existing CLR types for named schemas | Supported (unreleased) | `<MinimalOpenApiType>` maps a component schema to an existing type, which then replaces the generated one everywhere; the type owns parsing and JSON serialization. |
 | `allOf` | Supported | Object branches are flattened into one generated shape. Incompatible properties produce `MOA007` and fall back to `JsonElement`. |
 | `oneOf` | Deferred | Requires an explicit polymorphism and discriminator design. |
 | `anyOf` | Deferred | Requires an explicit union representation design. |
