@@ -195,6 +195,7 @@ public class LayerSplitStressTests
         var root = RepositoryRoot();
         var files = Directory.EnumerateFiles(Path.Combine(root, "sample"), "*.*", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests", "MinimalOpenAPI.IntegrationTests"), "*.*", SearchOption.TopDirectoryOnly))
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests", "MinimalOpenAPI.UnionCompatibilityTests"), "*.*", SearchOption.TopDirectoryOnly))
             .Where(f => f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                         && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
@@ -226,11 +227,16 @@ public class LayerSplitStressTests
         Assert.That(Errors(endpoints.Result), Is.Empty);
         var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference);
 
-        // Both the single project and the two layers compile.
-        var combinedErrors = CompilerErrors(GeneratorTestHelper.WithFrameworkReferences(combined.Output)).ToList();
-        var splitErrors = CompilerErrors(contractsCompilation).Concat(CompilerErrors(endpointsCompilation)).ToList();
-        Assert.That(combinedErrors, Is.Empty, "single project");
-        Assert.That(splitErrors, Is.Empty, "Contracts + Endpoints");
+        // Both the single project and the two layers compile. The Roslyn version these tests compile
+        // with predates C# 15 unions, so union documents are compiled by the real SDK instead, in
+        // MinimalOpenAPI.UnionCompatibilityTests; their split output is still compared below.
+        if (!content.Contains("oneOf", StringComparison.Ordinal) && !content.Contains("anyOf", StringComparison.Ordinal))
+        {
+            var combinedErrors = CompilerErrors(GeneratorTestHelper.WithFrameworkReferences(combined.Output)).ToList();
+            var splitErrors = CompilerErrors(contractsCompilation).Concat(CompilerErrors(endpointsCompilation)).ToList();
+            Assert.That(combinedErrors, Is.Empty, "single project");
+            Assert.That(splitErrors, Is.Empty, "Contracts + Endpoints");
+        }
 
         // Same files, same text: the single project's output with its contracts namespace renamed.
         var expected = Sources(combined.Result).ToDictionary(s => s.Key, s => RenameContractsNamespace(s.Value));
@@ -327,7 +333,8 @@ public class LayerSplitStressTests
             additionalReferences: [Runtime, .. references ?? []],
             globalProperties: Library,
             itemMetadata: metadata,
-            typeMappings: typeMappings);
+            typeMappings: typeMappings,
+            includeJsonUnionReference: true);
         return new Run_(result, output);
     }
 
@@ -339,8 +346,9 @@ public class LayerSplitStressTests
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{Path.GetFileName(d.Location.SourceTree?.FilePath)}:{d.Location.GetLineSpan().StartLinePosition}: {d.Id} {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
 
+    // A generator exception surfaces as warning CS8785, which must fail the test like an error.
     private static List<Diagnostic> Errors(GeneratorDriverRunResult result)
-        => result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        => result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8785").ToList();
 
     private static IEnumerable<KeyValuePair<string, string>> Sources(GeneratorDriverRunResult result)
         => result.GeneratedTrees.Select(t => new KeyValuePair<string, string>(Path.GetFileName(t.FilePath), t.ToString()));
