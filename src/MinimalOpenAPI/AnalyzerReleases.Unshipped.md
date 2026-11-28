@@ -7,3 +7,5 @@ MOA019 | MinimalOpenAPI | Error | Unresolved response reference
 MOA020 | MinimalOpenAPI | Error | Missing referenced contracts
 MOA021 | MinimalOpenAPI | Error | Referenced contracts generated from a different document
 MOA022 | MinimalOpenAPI | Error | Invalid Generate value
+MOA023 | MinimalOpenAPI | Error | Invalid type mapping configuration
+MOA024 | MinimalOpenAPI | Error | Unresolved CLR type

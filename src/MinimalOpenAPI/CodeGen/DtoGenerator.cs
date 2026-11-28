@@ -75,6 +75,8 @@ internal static class DtoGenerator
         // First pass: emit top-level enum schemas.
         foreach (var kvp in schemas)
         {
+            if (directionality.IsMapped(kvp.Key))
+                continue; // replaced by an existing CLR type (<MinimalOpenApiType>)
             if (kvp.Value.Enum is not null)
             {
                 var normalizedName = schemaNameMap.GetTypeName(kvp.Key);
@@ -86,6 +88,8 @@ internal static class DtoGenerator
         // and inline-enum dependency emission handled inside EmitRecordTree).
         foreach (var kvp in schemas)
         {
+            if (directionality.IsMapped(kvp.Key))
+                continue; // replaced by an existing CLR type (<MinimalOpenApiType>)
             var name = kvp.Key;
             var schema = kvp.Value;
             if (schema.Enum is not null) continue;
@@ -100,6 +104,8 @@ internal static class DtoGenerator
         // Third pass: emit scoped request/response variants only when required.
         foreach (var kvp in schemas)
         {
+            if (directionality.IsMapped(kvp.Key))
+                continue; // replaced by an existing CLR type (<MinimalOpenApiType>)
             var name = kvp.Key;
             var schema = kvp.Value;
             if (schema.Enum is not null) continue;

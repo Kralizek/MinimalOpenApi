@@ -400,6 +400,8 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 | `MOA020` | `Generate="Endpoints"` but no (or several) referenced projects generate the document's contracts | Reference exactly one project with `Generate="Contracts"` (or the default) for the same file, or add `Contracts`. |
 | `MOA021` | Referenced contracts were generated from a different document version or `ReadWriteSchemaHandling` | Point both items at the same file with the same settings and rebuild. |
 | `MOA022` | Invalid `Generate` value | Use `Contracts`, `Endpoints`, or `Contracts;Endpoints`. |
+| `MOA023` | Invalid `MinimalOpenApiType` item (missing `Include`/`ClrType`, unknown document or component schema, missing `OpenApiFile` with several documents, duplicate) | Fix the item; map each component schema once per document. |
+| `MOA024` | The `ClrType` of a `MinimalOpenApiType` cannot be resolved (not found, inaccessible, ambiguous or generic) | Use the namespace-qualified metadata name of a public, non-generic type the project can see. |
 | `NotImplementedException` at runtime | Missing override or call to base implementation | Override `HandleAsync` and remove the base call. |
 | Duplicate route at startup | Manual and generated mapping both register the operation | Remove the manual mapping. |
 | Library endpoints return 404, or the log warns that `MapMinimalOpenApiEndpoints()` mapped no endpoints | The MinimalOpenAPI generator does not run in the host | Let the package flow to the host (no `PrivateAssets` on its analyzers), or call each document's `<SpecName>MinimalOpenApi.Register()` before `AddMinimalOpenApi()`. |

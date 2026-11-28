@@ -21,6 +21,8 @@ Run `dotnet build` after modifying the OpenAPI contract or MSBuild metadata. Do 
 | MOA020 | `Generate="Endpoints"` without contracts: reference exactly one project that generates `Contracts` for the same document, or add `Contracts` to `Generate`. |
 | MOA021 | Referenced contracts generated from a different version of the document or a different `ReadWriteSchemaHandling`: point both `<OpenApi>` items at the same file with the same settings and rebuild. |
 | MOA022 | Invalid `Generate` value: use `Contracts`, `Endpoints`, or `Contracts;Endpoints`. |
+| MOA023 | Invalid `MinimalOpenApiType` item: set `Include` to an existing component schema name and `ClrType`; set `OpenApiFile` when several documents are configured; map each schema once per document. |
+| MOA024 | `ClrType` of a `MinimalOpenApiType` cannot be resolved: use the namespace-qualified metadata name (nested types use `+`) of a public, non-generic type in this project or a referenced assembly; disambiguate types declared in several assemblies. |
 
 Other MOA diagnostics are documented in the [architecture guide](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md); this quick table intentionally focuses on consumer actions rather than guessing remaining codes. Missing types often mean a failed generator run, a wrong document path or namespace, or a signature changed after regeneration.
 

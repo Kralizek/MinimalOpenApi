@@ -164,6 +164,24 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    /// <summary>A MinimalOpenApiType item is invalid (missing metadata, unknown document or schema, duplicate).</summary>
+    public static readonly DiagnosticDescriptor InvalidTypeMappingConfiguration = new(
+        id: "MOA023",
+        title: "Invalid type mapping configuration",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>The ClrType of a MinimalOpenApiType item cannot be resolved.</summary>
+    public static readonly DiagnosticDescriptor UnresolvedClrType = new(
+        id: "MOA024",
+        title: "Unresolved CLR type",
+        messageFormat: "MinimalOpenApiType '{0}' maps to ClrType '{1}', which {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor InvalidHandlerResponseConfiguration = new(
         id: "MOA015",
         title: "Invalid handler response configuration",

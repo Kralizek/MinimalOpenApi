@@ -38,6 +38,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private const string HandlerIncludeKey = "build_metadata.AdditionalFiles.MinimalOpenApiHandlerInclude";
     private const string HandlerIncludeStatusCodesKey = "build_metadata.AdditionalFiles.MinimalOpenApiHandlerIncludeStatusCodes";
     private const string HandlerExcludeStatusCodesKey = "build_metadata.AdditionalFiles.MinimalOpenApiHandlerExcludeStatusCodes";
+    private const string TypeMetadataKey = "build_metadata.AdditionalFiles.MinimalOpenApiType";
+    private const string TypeOpenApiFileKey = "build_metadata.AdditionalFiles.MinimalOpenApiTypeOpenApiFile";
+    private const string TypeIncludeKey = "build_metadata.AdditionalFiles.MinimalOpenApiTypeInclude";
+    private const string TypeClrTypeKey = "build_metadata.AdditionalFiles.MinimalOpenApiTypeClrType";
     private const string RootNamespaceKey = "build_property.RootNamespace";
     private const string GenerateMetadataKey = "build_metadata.AdditionalFiles.MinimalOpenApiGenerate";
     private const string OutputTypeKey = "build_property.OutputType";
@@ -80,6 +84,26 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 options.TryGetValue(HandlerExcludeStatusCodesKey, out var excludeStatusCodes);
                 return new HandlerCustomization(openApiFile, include, includeStatusCodes, excludeStatusCodes);
             });
+
+        // 1b. <MinimalOpenApiType> items, with ClrType resolved against this compilation and its references.
+        var typeMappings = context.AdditionalTextsProvider
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Where(pair =>
+            {
+                pair.Right.GetOptions(pair.Left).TryGetValue(TypeMetadataKey, out var flag);
+                return string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase);
+            })
+            .Select((pair, _) =>
+            {
+                var options = pair.Right.GetOptions(pair.Left);
+                options.TryGetValue(TypeOpenApiFileKey, out var openApiFile);
+                options.TryGetValue(TypeIncludeKey, out var include);
+                options.TryGetValue(TypeClrTypeKey, out var clrType);
+                return new TypeMappingItem(openApiFile, include, clrType);
+            })
+            .Collect()
+            .Combine(context.CompilationProvider)
+            .Select(static (pair, ct) => ClrTypeMappingResolver.Resolve(pair.Left, pair.Right, ct));
 
         // 2. Get root namespace
         var rootNamespace = context.AnalyzerConfigOptionsProvider
@@ -187,27 +211,32 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(classDeclarations.Collect())
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
-            .Combine(projectKind.Combine(referencedEntryPoints));
+            .Combine(projectKind.Combine(referencedEntryPoints).Combine(typeMappings));
 
         // 6. Generate source files
         context.RegisterSourceOutput(combined, (spc, input) =>
         {
-            var isLibrary = input.Right.Left.IsLibrary;
-            var referenced = input.Right.Right;
+            var isLibrary = input.Right.Left.Left.IsLibrary;
+            var referenced = input.Right.Left.Right;
             var pipeline = input.Left;
             var documents = pipeline.Left.Left.Left;
             var classes = pipeline.Left.Left.Right.ToArray();
             var duplicates = pipeline.Left.Right;
             var resolved = ResolveHandlerResponses(spc, documents, pipeline.Right);
+            var mappedTypes = ResolveTypeMappings(spc, documents, input.Right.Right);
             foreach (var document in documents)
-                GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced);
+            {
+                GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced,
+                    mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : NoMappedTypes);
+            }
         });
     }
 
     private static void GenerateSource(SourceProductionContext spc, GeneratorPipelineInput input,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, List<OpenApiResponse>>> handlerResponses,
         bool isLibrary,
-        ReferencedMetadata referenced)
+        ReferencedMetadata referenced,
+        IReadOnlyDictionary<string, MappedClrType> mappedTypes)
     {
         if (!TryCreateGenerationInput(spc, input, out var generationInput))
             return;
@@ -220,7 +249,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             input.Classes.ToArray(),
             handlerResponses.TryGetValue(generationInput.Path, out var responses) ? responses : new Dictionary<string, List<OpenApiResponse>>(),
             isLibrary,
-            referenced);
+            referenced,
+            mappedTypes);
     }
 
     private static bool TryCreateGenerationInput(
@@ -530,6 +560,100 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             DiagnosticDescriptors.InvalidHandlerResponseConfiguration, Location.None, message));
     }
 
+    private static readonly IReadOnlyDictionary<string, MappedClrType> NoMappedTypes =
+        new Dictionary<string, MappedClrType>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Binds <c>&lt;MinimalOpenApiType&gt;</c> items to their documents and component schemas, reporting
+    /// MOA023 for invalid items and MOA024 for unresolvable CLR types. Returns, per document path, the
+    /// component schemas replaced by existing CLR types. Invalid and duplicate items map nothing, so
+    /// those schemas keep their generated types.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyDictionary<string, MappedClrType>> ResolveTypeMappings(
+        SourceProductionContext spc,
+        ImmutableArray<ParsedOpenApiFile> documents,
+        ResolvedTypeMappings mappings)
+    {
+        var bound = new Dictionary<(string Path, string Schema), List<ResolvedTypeMapping>>();
+        var order = new List<(ParsedOpenApiFile Document, string Schema)>();
+
+        foreach (var mapping in mappings.Items)
+        {
+            var item = mapping.Item;
+            if (string.IsNullOrWhiteSpace(item.Include))
+            {
+                Report("MinimalOpenApiType is missing Include (the component schema name).");
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(item.ClrType))
+            {
+                Report("MinimalOpenApiType '" + item.Include + "' is missing ClrType.");
+                continue;
+            }
+
+            ParsedOpenApiFile? selected = null;
+            if (string.IsNullOrWhiteSpace(item.OpenApiFile))
+            {
+                if (documents.Length == 1)
+                    selected = documents[0];
+                else
+                    Report("MinimalOpenApiType '" + item.Include + "' requires OpenApiFile when multiple OpenAPI files are configured.");
+            }
+            else
+            {
+                selected = documents.FirstOrDefault(d => SameItemPath(d.ItemIdentity, item.OpenApiFile!));
+                if (selected is null)
+                    Report("OpenApiFile '" + item.OpenApiFile + "' of MinimalOpenApiType '" + item.Include + "' does not match a configured <OpenApi> item.");
+            }
+
+            if (selected?.Document is null)
+                continue; // no document, or one that failed to parse (reported elsewhere)
+
+            if (!selected.Document.Schemas.ContainsKey(item.Include!))
+            {
+                Report("Include '" + item.Include + "' (component schema) was not found in OpenAPI document '" + selected.ItemIdentity + "'.");
+                continue;
+            }
+
+            var key = (selected.Path, item.Include!);
+            if (!bound.TryGetValue(key, out var list))
+            {
+                bound[key] = list = [];
+                order.Add((selected, item.Include!));
+            }
+            list.Add(mapping);
+        }
+
+        var result = new Dictionary<string, IReadOnlyDictionary<string, MappedClrType>>(StringComparer.Ordinal);
+        foreach (var (document, schema) in order)
+        {
+            var list = bound[(document.Path, schema)];
+            if (list.Count > 1)
+            {
+                Report("MinimalOpenApiType '" + schema + "' is configured more than once for OpenAPI document '" + document.ItemIdentity + "'.");
+                continue;
+            }
+
+            var mapping = list[0];
+            if (mapping.Type is null)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    DiagnosticDescriptors.UnresolvedClrType, Location.None, schema, mapping.Item.ClrType, mapping.Error));
+                continue;
+            }
+
+            if (!result.TryGetValue(document.Path, out var perDocument))
+                result[document.Path] = perDocument = new Dictionary<string, MappedClrType>(StringComparer.Ordinal);
+            ((Dictionary<string, MappedClrType>)perDocument)[schema] = mapping.Type;
+        }
+
+        return result;
+
+        void Report(string message) => spc.ReportDiagnostic(Diagnostic.Create(
+            DiagnosticDescriptors.InvalidTypeMappingConfiguration, Location.None, message));
+    }
+
     private static bool SameItemPath(string itemIdentity, string selector)
     {
         return string.Equals(NormalizeItemPath(itemIdentity), NormalizeItemPath(selector),
@@ -783,7 +907,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         ClassInfo[] allClasses,
         IReadOnlyDictionary<string, List<OpenApiResponse>> handlerResponses,
         bool isLibrary,
-        ReferencedMetadata referenced)
+        ReferencedMetadata referenced,
+        IReadOnlyDictionary<string, MappedClrType> mappedTypes)
     {
         var doc = input.Document;
         var rootNamespace = input.RootNamespace;
@@ -876,7 +1001,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             doc.Schemas,
             operations,
             input.ReadWriteSchemaHandling,
-            schemaNameMap);
+            schemaNameMap,
+            mappedTypes);
 
         var contractsNamespace = $"{rootNamespace}.{specName}.Contracts";
         if (input.Layers.HasFlag(GenerationLayers.Contracts))

@@ -280,6 +280,11 @@ internal static class TypeMapper
 
         if (schema.Reference is not null)
         {
+            // A component mapped to an existing CLR type (<MinimalOpenApiType>) is that type, in every
+            // scope; usage-site nullability still applies (Nullable<T> for value types).
+            if (resolveReference?.ResolveMapped(schema.Reference) is { } mapped)
+                return nullable ? mapped.TypeName + "?" : mapped.TypeName;
+
             // A named scalar, array or dictionary component generates no type: map its schema instead.
             if (resolveReference?.ResolveAlias(schema.Reference) is { } alias)
             {

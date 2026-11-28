@@ -24,8 +24,21 @@
     <OpenApi Include="filtered-responses.yaml" ExcludeStatusCodesFromHandlers="401" />
     <OpenApi Include="file-responses.yaml" />
     <OpenApi Include="named-aliases.yaml" />
+    <OpenApi Include="type-mappings.yaml" />
     <MinimalOpenApiHandler Include="getFiltered" OpenApiFile="filtered-responses.yaml"
                            IncludeStatusCodes="403" ExcludeStatusCodes="403" />
+  </ItemGroup>
+
+  <!-- Existing CLR types for components of type-mappings.yaml (#111); OpenApiFile comes from the item definition. -->
+  <ItemDefinitionGroup>
+    <MinimalOpenApiType>
+      <OpenApiFile>type-mappings.yaml</OpenApiFile>
+    </MinimalOpenApiType>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <MinimalOpenApiType Include="GameContextId" ClrType="MinimalOpenAPI.IntegrationTests.TypeMapping.GameContext" />
+    <MinimalOpenApiType Include="Region" ClrType="MinimalOpenAPI.IntegrationTests.TypeMapping.RegionCode" />
   </ItemGroup>
 
 </Project>

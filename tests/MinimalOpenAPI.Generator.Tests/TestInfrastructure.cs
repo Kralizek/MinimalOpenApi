@@ -47,6 +47,7 @@ internal sealed class TestAnalyzerConfigOptionsProvider : AnalyzerConfigOptionsP
     private readonly IReadOnlyList<(string? OpenApiFile, string? Include, string? IncludeStatusCodes, string? ExcludeStatusCodes)> _handlers;
     private readonly IReadOnlyDictionary<string, string> _globalProperties;
     private readonly IReadOnlyDictionary<string, string> _itemMetadata;
+    private readonly IReadOnlyDictionary<AdditionalText, IReadOnlyDictionary<string, string>> _extraMetadata;
 
     public TestAnalyzerConfigOptionsProvider(
         AdditionalText[] additionalTexts,
@@ -69,7 +70,8 @@ internal sealed class TestAnalyzerConfigOptionsProvider : AnalyzerConfigOptionsP
         IReadOnlyDictionary<string, string>? globalExclusionsByFile = null,
         IReadOnlyList<(string? OpenApiFile, string? Include, string? IncludeStatusCodes, string? ExcludeStatusCodes)>? handlers = null,
         IReadOnlyDictionary<string, string>? globalProperties = null,
-        IReadOnlyDictionary<string, string>? itemMetadata = null)
+        IReadOnlyDictionary<string, string>? itemMetadata = null,
+        IReadOnlyDictionary<AdditionalText, IReadOnlyDictionary<string, string>>? extraMetadata = null)
     {
         _additionalTexts = additionalTexts;
         _rootNamespace = rootNamespace;
@@ -94,6 +96,7 @@ internal sealed class TestAnalyzerConfigOptionsProvider : AnalyzerConfigOptionsP
         _handlers = handlers ?? [];
         _globalProperties = globalProperties ?? new Dictionary<string, string>();
         _itemMetadata = itemMetadata ?? new Dictionary<string, string>();
+        _extraMetadata = extraMetadata ?? new Dictionary<AdditionalText, IReadOnlyDictionary<string, string>>();
     }
 
     public override AnalyzerConfigOptions GlobalOptions
@@ -112,6 +115,9 @@ internal sealed class TestAnalyzerConfigOptionsProvider : AnalyzerConfigOptionsP
 
     public override AnalyzerConfigOptions GetOptions(AdditionalText textFile)
     {
+        if (_extraMetadata.TryGetValue(textFile, out var extra))
+            return new TestAnalyzerConfigOptions(new Dictionary<string, string>(extra));
+
         var handlerIndex = Array.FindIndex(_additionalTexts, t => ReferenceEquals(t, textFile)) - (_additionalTexts.Length - _handlers.Count);
         if (handlerIndex >= 0)
         {
