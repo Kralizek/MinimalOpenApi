@@ -224,6 +224,50 @@ public sealed class UnionGenerationTests
             Does.Contain("discriminators are only supported for object alternatives"));
     }
 
+    [TestCase("schema: { $ref: '#/components/schemas/Value' }", "global::TestProject.Openapi.Contracts.Value request")]
+    [TestCase("schema: { $ref: '#/components/schemas/Holder' }", "global::TestProject.Openapi.Contracts.Holder request")]
+    [TestCase("schema: { $ref: '#/components/schemas/Alias' }", "global::TestProject.Openapi.Contracts.Value request")]
+    public void Component_union_referenced_by_an_operation_is_used_as_its_generated_type(string body, string parameter)
+    {
+        var spec = $$"""
+            openapi: "3.1.0"
+            paths:
+              /values:
+                post:
+                  operationId: postValue
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        {{body}}
+                  responses:
+                    '204': { description: Accepted }
+            components:
+              schemas:
+                Holder:
+                  type: object
+                  required: [value]
+                  properties:
+                    value: { $ref: '#/components/schemas/Value' }
+                Alias:
+                  $ref: '#/components/schemas/Value'
+                Value:
+                  oneOf:
+                    - type: integer
+                    - type: boolean
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var dtos = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        var handler = GeneratorTestHelper.GetGeneratedSource(result, "PostValueEndpointBase.g.cs");
+
+        Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Id != "MOA001"), Is.Empty);
+        Assert.That(dtos, Does.Contain("public union Value(int, bool);"));
+        Assert.That(dtos, Does.Contain("public required Value Value { get; init; }"));
+        Assert.That(handler, Does.Contain(parameter));
+        Assert.That(dtos, Does.Not.Match(@"(record|union) Alias"));
+    }
+
     private static (Microsoft.CodeAnalysis.GeneratorDriverRunResult Result, Microsoft.CodeAnalysis.Compilation OutputCompilation)
         RunGenerator(string spec, string fileName)
         => GeneratorTestHelper.RunGenerator("// no handler", [(fileName, spec)]);

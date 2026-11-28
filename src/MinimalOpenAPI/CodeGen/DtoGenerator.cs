@@ -10,12 +10,13 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 internal static class DtoGenerator
 {
     /// <summary>
-    /// Whether a component schema generates a C# type: an enum, or a record for object-like schemas.
+    /// Whether a component schema generates a C# type: an enum, a union, or a record for object-like schemas.
     /// Named scalar, array and pure dictionary schemas generate none; references to them map to the
     /// C# type of their own schema (see <see cref="SchemaReferenceResolver"/>).
     /// </summary>
     public static bool GeneratesType(string name, OpenApiSchema schema, IReadOnlyDictionary<string, OpenApiSchema> schemas)
         => schema.Enum is not null
+            || TypeMapper.IsUnionSchema(schema)
             || GeneratesRecord(AllOfSchemaFlattener.Resolve(schema, schemas, name, []), schemas);
 
     /// <summary>
@@ -33,6 +34,9 @@ internal static class DtoGenerator
                 return true; // unresolved or cyclic references keep their previous behaviour
             if (target.Enum is not null)
                 return true;
+            // A reference to a union component is an alias of that union, which generates the type.
+            if (TypeMapper.IsUnionSchema(target))
+                return false;
             current = AllOfSchemaFlattener.Resolve(target, schemas, current.Reference, []);
         }
 
