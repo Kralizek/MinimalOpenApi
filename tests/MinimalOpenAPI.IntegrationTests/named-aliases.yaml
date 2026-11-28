@@ -1,0 +1,86 @@
+openapi: "3.0.3"
+info:
+  title: Named alias test
+  version: "1"
+paths:
+  /alias-test/contexts/{gameContext}/customers:
+    post:
+      operationId: createAliasCustomers
+      parameters:
+        - { name: gameContext, in: path, required: true, schema: { $ref: "#/components/schemas/GameContextId" } }
+        - { name: count, in: query, schema: { $ref: "#/components/schemas/PageSize" } }
+        - { name: X-Tenant, in: header, required: true, schema: { $ref: "#/components/schemas/TenantId" } }
+        - { name: tag, in: query, schema: { $ref: "#/components/schemas/TagList" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Customer" }
+      responses:
+        "200":
+          description: The created customers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerList" }
+  /alias-test/lookups:
+    get:
+      operationId: getAliasLookups
+      responses:
+        "200":
+          description: The address book.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AddressBook" }
+  /alias-test/avatars:
+    post:
+      operationId: uploadAliasAvatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, context]
+              properties:
+                file: { type: string, format: binary }
+                context: { $ref: "#/components/schemas/GameContextId" }
+      responses:
+        "200":
+          description: The upload receipt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AvatarReceipt" }
+components:
+  schemas:
+    GameContextId: { type: string, example: retail }
+    TenantId: { type: string, format: uuid }
+    PageSize: { type: integer, format: int32 }
+    Nickname: { type: string, nullable: true }
+    Tag: { type: string }
+    TagList: { type: array, items: { $ref: "#/components/schemas/Tag" } }
+    Address:
+      type: object
+      required: [city]
+      properties:
+        city: { type: string }
+    AddressBook:
+      type: object
+      additionalProperties: { $ref: "#/components/schemas/Address" }
+    Customer:
+      type: object
+      required: [context, tags, book, nickname]
+      properties:
+        context: { $ref: "#/components/schemas/GameContextId" }
+        tenant: { $ref: "#/components/schemas/TenantId" }
+        tags: { $ref: "#/components/schemas/TagList" }
+        book: { $ref: "#/components/schemas/AddressBook" }
+        nickname: { $ref: "#/components/schemas/Nickname" }
+    CustomerList:
+      type: array
+      items: { $ref: "#/components/schemas/Customer" }
+    AvatarReceipt:
+      type: object
+      required: [context, size]
+      properties:
+        context: { $ref: "#/components/schemas/GameContextId" }
+        size: { type: integer, format: int64 }
