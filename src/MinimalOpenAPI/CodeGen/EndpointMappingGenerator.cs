@@ -201,7 +201,7 @@ internal static class EndpointMappingGenerator
         var parts = new List<string>();
 
         foreach (var p in operation.Parameters.Where(p => p.Location == ParameterLocation.Path))
-            parts.Add($"{TypeMapper.MapSchema(p.Schema, contractsNamespace: contractsNs, resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Neutral))} {TypeMapper.ToCamelCase(p.Name)}");
+            parts.Add($"{TypeMapper.MapSchema(p.Schema, contractsNamespace: contractsNs, resolveReference: directionality.References(SchemaGenerationScope.Neutral))} {TypeMapper.ToCamelCase(p.Name)}");
 
         if (operation.Parameters.Any(p => p.Location != ParameterLocation.Path))
             parts.Add($"[global::Microsoft.AspNetCore.Http.AsParameters] {handlerClass}.Parameters parameters");
@@ -209,7 +209,7 @@ internal static class EndpointMappingGenerator
         if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody))
         {
             parts.Add(
-                $"{TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Request))} request");
+                $"{TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
         }
         else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
@@ -253,7 +253,7 @@ internal static class EndpointMappingGenerator
                 response.Schema,
                 contractsNamespace: contractsNs,
                 resolveInline: inlineResolver,
-                resolveReference: referenceName => directionality.ResolveSchemaReference(referenceName, SchemaGenerationScope.Response));
+                resolveReference: directionality.References(SchemaGenerationScope.Response));
         }
 
         if (TypeMapper.IsProblemResponse(response))

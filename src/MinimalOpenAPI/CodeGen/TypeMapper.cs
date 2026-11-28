@@ -82,7 +82,7 @@ internal static class TypeMapper
         OpenApiSchema schema,
         bool nullable = false,
         string? contractsNamespace = null,
-        Func<string, string>? resolveReference = null)
+        SchemaReferenceResolver? resolveReference = null)
     {
         const string iFormFile = "global::Microsoft.AspNetCore.Http.IFormFile";
         const string iFormFileList = "global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile>";
@@ -257,7 +257,16 @@ internal static class TypeMapper
         bool nullable = false,
         string? contractsNamespace = null,
         InlineSchemaResolver? resolveInline = null,
-        Func<string, string>? resolveReference = null)
+        SchemaReferenceResolver? resolveReference = null)
+        => MapSchema(schema, nullable, contractsNamespace, resolveInline, resolveReference, aliasChain: null);
+
+    private static string MapSchema(
+        OpenApiSchema schema,
+        bool nullable,
+        string? contractsNamespace,
+        InlineSchemaResolver? resolveInline,
+        SchemaReferenceResolver? resolveReference,
+        string? aliasChain)
     {
         // Explicit raw-JSON sentinel: emitted when allOf flattening encounters incompatible
         // property definitions. Map directly to JsonElement rather than falling through to
@@ -271,8 +280,20 @@ internal static class TypeMapper
 
         if (schema.Reference is not null)
         {
+            // A named scalar, array or dictionary component generates no type: map its schema instead.
+            if (resolveReference?.ResolveAlias(schema.Reference) is { } alias)
+            {
+                // An alias that (indirectly) contains itself, e.g. an array of itself, has no finite
+                // C# type: represent the recursive part as raw JSON.
+                var marker = $"|{schema.Reference}|";
+                if (aliasChain is not null && aliasChain.Contains(marker))
+                    return nullable ? "global::System.Text.Json.JsonElement?" : "global::System.Text.Json.JsonElement";
+
+                return MapSchema(alias, nullable, contractsNamespace, resolveInline, resolveReference, (aliasChain ?? "|") + schema.Reference + "|");
+            }
+
             var referenceName = resolveReference is not null
-                ? resolveReference(schema.Reference)
+                ? resolveReference.ResolveTypeName(schema.Reference)
                 : schema.Reference;
             var typeName = contractsNamespace is not null
                 ? $"global::{contractsNamespace}.{referenceName}"
@@ -283,7 +304,7 @@ internal static class TypeMapper
         if (schema.Type?.ToLowerInvariant() == "array")
         {
             var itemType = schema.Items is not null
-                ? MapSchema(schema.Items, contractsNamespace: contractsNamespace, resolveInline: resolveInline, resolveReference: resolveReference)
+                ? MapSchema(schema.Items, false, contractsNamespace, resolveInline, resolveReference, aliasChain)
                 : "object";
             var arrayType = $"{itemType}[]";
             return nullable ? $"{arrayType}?" : arrayType;
@@ -295,7 +316,7 @@ internal static class TypeMapper
         {
             string valueType;
             if (schema.AdditionalProperties is not null)
-                valueType = MapSchema(schema.AdditionalProperties, contractsNamespace: contractsNamespace, resolveInline: resolveInline, resolveReference: resolveReference);
+                valueType = MapSchema(schema.AdditionalProperties, false, contractsNamespace, resolveInline, resolveReference, aliasChain);
             else
                 valueType = "global::System.Text.Json.JsonElement"; // additionalProperties: true — payloads are assumed to be JSON
             var dictType = $"global::System.Collections.Generic.Dictionary<string, {valueType}>";
@@ -344,7 +365,7 @@ internal static class TypeMapper
         OpenApiSchema? schema,
         string? contractsNamespace = null,
         InlineSchemaResolver? resolveInline = null,
-        Func<string, string>? resolveReference = null)
+        SchemaReferenceResolver? resolveReference = null)
     {
         var responseType = schema is not null
             ? MapSchema(schema, contractsNamespace: contractsNamespace, resolveInline: resolveInline, resolveReference: resolveReference)
@@ -365,7 +386,7 @@ internal static class TypeMapper
         OpenApiResponse response,
         string? contractsNamespace = null,
         InlineSchemaResolver? resolveInline = null,
-        Func<string, string>? resolveReference = null)
+        SchemaReferenceResolver? resolveReference = null)
     {
         if (IsProblemResponse(response))
             return GetProblemResultTypeName(response.StatusCode);
@@ -381,7 +402,7 @@ internal static class TypeMapper
         List<OpenApiResponse> responses,
         string? contractsNamespace = null,
         InlineSchemaResolver? resolveInline = null,
-        Func<string, string>? resolveReference = null)
+        SchemaReferenceResolver? resolveReference = null)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var types = responses

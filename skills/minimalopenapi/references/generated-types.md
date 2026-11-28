@@ -64,6 +64,7 @@ Typical mappings:
 - Binary/file responses yield nested `<Status>File` wrappers (for example `OkFile`) built from a `Stream` or `byte[]`. A concrete media type is fixed; a wildcard such as `image/*` requires a matching concrete `contentType` argument.
 - Properties are nullable when they are optional (not in the parent's `required` list) or when their schema, or the component a `$ref` points to, is nullable (`nullable: true` or a 3.1 `"null"` type). Do not add `null!` suppressions for such properties; assign `null` directly.
 - `multipart/form-data` binary strings become `IFormFile`; binary arrays become `IReadOnlyList<IFormFile>`; nested form objects bind via dotted keys. Required form fields and files are enforced with a `400` before the handler runs, and the handler never receives a `null` `Request`, so do not add null checks for required members. Object arrays and dictionaries in forms are unsupported (MOA011).
+- Named scalar, array and dictionary components (`GameContextId: { type: string }`) generate no type: a `$ref` to them uses the underlying C# type (`string`, `T[]`, `Dictionary<string, T>`). Only object and enum components become named types.
 - `additionalProperties` becomes `Dictionary<string, T>`; component keys are normalized to C# identifiers. Keep `$ref` using the original OpenAPI key.
 
 One concrete handler per operation, and at most one concrete `<OperationId>EndpointConfigurationBase` class. Never call base `HandleAsync` (it throws) or manually map the generated operation.
