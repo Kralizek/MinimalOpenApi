@@ -56,11 +56,23 @@ jobs:
 
       - name: Calculate release version
         id: version
-        uses: Kralizek/github-actions/actions/calculate-next-version@v0.4
+        uses: Kralizek/github-actions/actions/calculate-next-version@v0.7
         with:
           bump: ${{ inputs.bump }}
           channel: ${{ inputs.release_channel != 'stable' && inputs.release_channel || '' }}
           minimum-version: 1.0.0
+
+      # Stable releases require a "## <version>" section, added by the release-prep PR.
+      # Prereleases fall back to the base version's section, then to "Unreleased".
+      - name: Extract changelog notes
+        id: changelog
+        uses: Kralizek/github-actions/actions/extract-changelog-section@v0.7
+        with:
+          version: ${{ steps.version.outputs.version }}
+          fallback-versions: |
+            ${{ inputs.release_channel != 'stable' && steps.version.outputs['base-version'] || '' }}
+            ${{ inputs.release_channel != 'stable' && 'Unreleased' || '' }}
+          required: ${{ inputs.release_channel == 'stable' }}
 
       - name: Setup .NET 10 runtime
         uses: actions/setup-dotnet@v5
@@ -68,7 +80,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build and test
-        uses: Kralizek/github-actions/actions/dotnet-build@v0.4
+        uses: Kralizek/github-actions/actions/dotnet-build@v0.7
         env:
           MinVerVersionOverride: ${{ steps.version.outputs.version }}
         with:
@@ -146,26 +158,18 @@ jobs:
           echo "Version bump: ${{ inputs.bump }}"
           echo "Release channel: ${{ inputs.release_channel }}"
           echo "Release notes start tag: ${{ steps.version.outputs['release-notes-start-tag'] }}"
+          echo "Changelog notes: ${{ steps.changelog.outputs.found == 'true' && steps.changelog.outputs.heading || 'none' }}"
 
       - name: Create GitHub release
         if: ${{ !inputs.dry_run }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_NOTES_START_TAG: ${{ steps.version.outputs['release-notes-start-tag'] }}
-        run: |
-          set -euo pipefail
-          git tag "$TAG" HEAD
-          git push origin "$TAG"
-
-          args=("$TAG" --verify-tag --generate-notes --title "$TAG")
-          if [[ "${{ inputs.release_channel }}" != "stable" ]]; then
-            args+=(--prerelease)
-          fi
-          if [[ -n "$RELEASE_NOTES_START_TAG" ]]; then
-            args+=(--notes-start-tag "$RELEASE_NOTES_START_TAG")
-          fi
-          gh release create "${args[@]}"
+        uses: Kralizek/github-actions/actions/ensure-github-release@v0.7
+        with:
+          tag: ${{ steps.version.outputs.tag }}
+          target: ${{ github.sha }}
+          prerelease: ${{ inputs.release_channel != 'stable' }}
+          body-file: ${{ steps.changelog.outputs['notes-file'] }}
+          generate-notes: 'true'
+          release-notes-start-tag: ${{ steps.version.outputs['release-notes-start-tag'] }}
 
       - name: Configure GitHub Packages source
         if: ${{ !inputs.dry_run }}

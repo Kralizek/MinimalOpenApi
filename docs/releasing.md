@@ -39,24 +39,36 @@ NuGet.org publication uses GitHub Actions OIDC through `nuget/login`; no long-li
 Before releasing:
 
 1. Ensure the intended release commit is on `master` and CI is green.
-2. Update `CHANGELOG.md`.
+2. Update `CHANGELOG.md` in a release-prep PR: rename `## Unreleased` to the version the workflow will calculate (for example `## 1.2.0`, without a `v` prefix) and add a new, empty `## Unreleased` section above it.
 3. Move new analyzer diagnostics from `AnalyzerReleases.Unshipped.md` to `AnalyzerReleases.Shipped.md` under the target version when appropriate.
 4. Update README/NuGet README examples, feature-support documentation, and known limitations when needed.
 5. Close or move issues assigned to the release milestone.
 
 Keep an empty `## Unreleased` section at the top of the changelog.
 
+### Release notes
+
+The GitHub Release notes are composed of two parts:
+
+1. the `CHANGELOG.md` section for the released version, extracted by [`extract-changelog-section`](https://github.com/Kralizek/github-actions/tree/master/actions/extract-changelog-section);
+2. GitHub's generated notes (merged pull requests, contributors and the full changelog link), starting from the channel baseline.
+
+For a **stable** release, the `## <version>` section is required. If it is missing or empty, the workflow fails before building or publishing anything. This catches a forgotten release-prep PR and a version bump that does not match the changelog (for example, choosing `patch` when the changelog says `## 1.2.0`).
+
+For a **prerelease** such as `1.2.0-beta.1`, the workflow uses the first non-empty section among `## 1.2.0-beta.1`, `## 1.2.0` and `## Unreleased`. If none is found, the release contains only the generated notes.
+
 ## Release validation
 
 Every workflow-driven release, including a dry run, performs the important release gates before anything is published:
 
-1. shared restore, format verification, build, and tests;
-2. pack `MinimalOpenAPI` with the calculated release version;
-3. run `scripts/validate-package.sh` against the produced package;
-4. run `bash scripts/test-packed-unions.sh` to test generated union endpoints against the exact package on .NET 10 and .NET 11;
-5. restore `sample/SmokeTest/SmokeTest.csproj` using `sample/SmokeTest/nuget.config`, whose `local-artifacts` source points to `../../artifacts`, and require the exact version calculated for this release;
-6. build and publish the smoke-test application;
-7. verify that an authored OpenAPI schema is present below the publish output's `openapi/schemas/` directory.
+1. extract the release's changelog notes (and fail a stable release without a `## <version>` section);
+2. shared restore, format verification, build, and tests;
+3. pack `MinimalOpenAPI` with the calculated release version;
+4. run `scripts/validate-package.sh` against the produced package;
+5. run `bash scripts/test-packed-unions.sh` to test generated union endpoints against the exact package on .NET 10 and .NET 11;
+6. restore `sample/SmokeTest/SmokeTest.csproj` using `sample/SmokeTest/nuget.config`, whose `local-artifacts` source points to `../../artifacts`, and require the exact version calculated for this release;
+7. build and publish the smoke-test application;
+8. verify that an authored OpenAPI schema is present below the publish output's `openapi/schemas/` directory.
 
 The package-layout and downstream-consumption checks are MOA-specific release gates. They intentionally remain in this repository rather than in the shared GitHub Actions.
 
@@ -66,7 +78,7 @@ Use **Actions → Release → Run workflow** and enable `dry_run` to validate a 
 
 Choose the same version bump and release channel you intend to use for the real release.
 
-A dry run calculates the intended version and release-note baseline, builds, tests, packs, validates the package, and runs the downstream-consumption smoke test.
+A dry run calculates the intended version and release-note baseline, extracts the changelog notes, builds, tests, packs, validates the package, and runs the downstream-consumption smoke test. The extracted changelog notes are shown in the job summary, so you can review them before publishing.
 
 A dry run does **not**:
 
@@ -84,14 +96,14 @@ A dry run does **not**:
 5. Run a dry run first when you want to validate the candidate without publishing.
 6. Run the workflow with `dry_run` disabled to publish.
 
-The workflow calculates the prerelease sequence, creates and pushes the immutable version tag, creates a GitHub prerelease with generated release notes, publishes the package, and attaches the package artifacts to the release.
+The workflow calculates the prerelease sequence, creates and pushes the immutable version tag, creates a GitHub prerelease with the changelog notes (when available) followed by generated release notes, publishes the package, and attaches the package artifacts to the release.
 
 Do not create the release tag or GitHub Release manually.
 
 ## Cutting a stable release
 
 1. Confirm the intended release candidate has been validated.
-2. Merge the final release-record and repository-polish changes.
+2. Merge the release-prep PR that renames `## Unreleased` to `## <version>` in `CHANGELOG.md`, together with the final release-record and repository-polish changes.
 3. Confirm required checks pass on `master`.
 4. Open **Actions → Release → Run workflow**.
 5. Select the required version bump and `stable` as the release channel.
@@ -115,7 +127,7 @@ GitHub Packages is configured only when publishing. It is not required as a rest
 ## Post-release checklist
 
 - [ ] Confirm the GitHub Release and NuGet.org package have the expected version.
-- [ ] Confirm the release notes use the intended channel baseline.
+- [ ] Confirm the release notes start with the expected `CHANGELOG.md` section and the generated notes use the intended channel baseline.
 - [ ] Confirm the `.nupkg` and `.snupkg` assets are attached to the GitHub Release.
 - [ ] Confirm symbols and Source Link behavior.
 - [ ] Confirm the NuGet README renders correctly.
