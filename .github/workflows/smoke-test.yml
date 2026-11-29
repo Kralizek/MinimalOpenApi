@@ -35,7 +35,9 @@ jobs:
         run: dotnet build --no-restore --configuration Release --warnaserror
 
       - name: Pack package into artifacts
+        # scripts/test-packed-unions.sh requires exactly one package in artifacts/, so start from an empty folder.
         run: |
+          rm -rf artifacts
           dotnet pack src/MinimalOpenAPI/MinimalOpenAPI.csproj \
             --no-build \
             --configuration Release \
