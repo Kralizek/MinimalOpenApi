@@ -50,6 +50,7 @@ docs/
 .github/
   workflows/                    ← CI (ci.yml) and publish (publish.yml) pipelines
   ISSUE_TEMPLATE/               ← issue templates
+  release-notes/                ← optional hand-written GitHub Release intros, one <version>.md per release
 ```
 
 ---

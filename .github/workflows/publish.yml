@@ -75,6 +75,16 @@ jobs:
           required: ${{ inputs.release_channel == 'stable' }}
           # Keep the changelog's "###" subsections under a heading at the level of "## What's Changed".
           title: '## Changelog'
+          summary: 'false'
+
+      # An optional, hand-written .github/release-notes/<version>.md intro goes above the
+      # changelog notes. The composed notes are previewed in the job summary.
+      - name: Compose release notes
+        id: notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CHANGELOG_NOTES: ${{ steps.changelog.outputs['notes-file'] }}
+        run: bash scripts/compose-release-notes.sh "$VERSION" "$CHANGELOG_NOTES" "$RUNNER_TEMP/release-notes.md"
 
       - name: Setup .NET 10 runtime
         uses: actions/setup-dotnet@v5
@@ -161,6 +171,7 @@ jobs:
           echo "Release channel: ${{ inputs.release_channel }}"
           echo "Release notes start tag: ${{ steps.version.outputs['release-notes-start-tag'] }}"
           echo "Changelog notes: ${{ steps.changelog.outputs.found == 'true' && steps.changelog.outputs.heading || 'none' }}"
+          echo "Release notes intro: ${{ steps.notes.outputs.intro == 'true' && format('.github/release-notes/{0}.md', steps.version.outputs.version) || 'none' }}"
 
       - name: Create GitHub release
         if: ${{ !inputs.dry_run }}
@@ -169,7 +180,7 @@ jobs:
           tag: ${{ steps.version.outputs.tag }}
           target: ${{ github.sha }}
           prerelease: ${{ inputs.release_channel != 'stable' }}
-          body-file: ${{ steps.changelog.outputs['notes-file'] }}
+          body-file: ${{ steps.notes.outputs.file }}
           generate-notes: 'true'
           release-notes-start-tag: ${{ steps.version.outputs['release-notes-start-tag'] }}
 
