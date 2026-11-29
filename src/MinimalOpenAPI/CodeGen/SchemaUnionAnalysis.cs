@@ -278,7 +278,18 @@ internal sealed class SchemaUnionAnalysis
                 // An alternative mapped to an existing CLR type (<MinimalOpenApiType>) is classified by the
                 // wire shape its schema declares. That holds for objects, and for enums whose CLR type
                 // declares a string enum converter; other mapped scalars have no verifiable JSON token kind.
+                // A mapped component can itself be a pure $ref alias: the mapping wins over the alias, and
+                // the alias's target describes the wire shape.
                 var mapped = directionality.ResolveMapped(reference);
+                if (mapped is not null)
+                {
+                    referencedSchema = FollowPureReferences(referencedSchema, schemas);
+                    if (referencedSchema.Nullable)
+                        return Fail($"referenced alternative '{reference}' is nullable", out reason);
+                    if (referencedSchema.OneOf is not null || referencedSchema.AnyOf is not null)
+                        return Fail("nested union alternatives are not supported", out reason);
+                }
+
                 if (mapped is not null && !TypeMapper.IsInlineObject(referencedSchema))
                 {
                     if (referencedSchema.Enum is null)
@@ -295,8 +306,10 @@ internal sealed class SchemaUnionAnalysis
                 }
                 else if (referencedSchema.Enum is not null)
                 {
-                    if (referencedSchema.Type is not null && referencedSchema.Type != "string")
-                        return Fail($"enum alternative '{reference}' must be a string enum", out reason);
+                    // Enum values are kept as text, so `1` and `"1"` look the same: only an explicit
+                    // `type: string` proves the case reads JSON strings.
+                    if (referencedSchema.Type != "string")
+                        return Fail($"enum alternative '{reference}' must be a string enum declaring `type: string`", out reason);
                     cases.Add(new UnionCaseDefinition(mapped?.TypeName ?? schemaNameMap.GetTypeName(reference), null, ScalarKind: EnumKind));
                 }
                 else if (IsScalarType(referencedSchema.Type))
@@ -556,6 +569,30 @@ internal sealed class SchemaUnionAnalysis
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Follows a chain of pure <c>$ref</c> aliases (a schema that only references another component) to
+    /// the schema that describes the wire shape. A schema that is not a pure alias is returned as is.
+    /// </summary>
+    private static OpenApiSchema FollowPureReferences(OpenApiSchema schema, IReadOnlyDictionary<string, OpenApiSchema> schemas)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = schema;
+        while (current.Reference is { } reference
+               && current.Type is null
+               && current.Properties.Count == 0
+               && current.AllOf.Count == 0
+               && current.Items is null
+               && current.AdditionalProperties is null
+               && current.Enum is null
+               && visited.Add(reference)
+               && schemas.TryGetValue(reference, out var target))
+        {
+            current = target;
+        }
+
+        return current;
     }
 
     private static bool Fail(string message, out string reason)
