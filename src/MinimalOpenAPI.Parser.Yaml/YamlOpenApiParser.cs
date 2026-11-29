@@ -128,6 +128,9 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             ReadOnly = GetBool(node, "readOnly"),
             WriteOnly = GetBool(node, "writeOnly"),
             AllOf = ExtractAllOfSchemas(node),
+            OneOf = ExtractCompositionSchemas(node, "oneOf"),
+            AnyOf = ExtractCompositionSchemas(node, "anyOf"),
+            Discriminator = ExtractDiscriminator(node),
             Properties = properties,
             Required = required,
             Items = ExtractItemsSchema(node),
@@ -159,6 +162,51 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         }
 
         return allOf;
+    }
+
+    private static List<OpenApiSchema>? ExtractCompositionSchemas(YamlMappingNode node, string keyword)
+    {
+        if (!node.Children.TryGetValue(new YamlScalarNode(keyword), out var value))
+            return null;
+
+        // The position and number of alternatives are part of the contract, so a malformed entry is
+        // reported instead of skipped: skipping would silently change the union's cases.
+        if (value is not YamlSequenceNode alternatives)
+            throw new FormatException($"'{keyword}' must be an array of schema objects.");
+
+        var schemas = new List<OpenApiSchema>(alternatives.Children.Count);
+        for (var i = 0; i < alternatives.Children.Count; i++)
+        {
+            if (alternatives.Children[i] is not YamlMappingNode schemaNode)
+                throw new FormatException($"'{keyword}' alternative {i + 1} is not a schema object.");
+            schemas.Add(ExtractSchema(schemaNode));
+        }
+
+        return schemas;
+    }
+
+    private static OpenApiDiscriminator? ExtractDiscriminator(YamlMappingNode node)
+    {
+        var discriminatorNode = GetMapping(node, "discriminator");
+        if (discriminatorNode is null)
+            return null;
+
+        var mapping = new Dictionary<string, string>(StringComparer.Ordinal);
+        var mappingNode = GetMapping(discriminatorNode, "mapping");
+        if (mappingNode is not null)
+        {
+            foreach (var entry in mappingNode.Children)
+            {
+                if (entry.Value is YamlScalarNode scalar && scalar.Value is { } reference)
+                    mapping[Scalar(entry.Key)] = reference;
+            }
+        }
+
+        return new OpenApiDiscriminator
+        {
+            PropertyName = GetString(discriminatorNode, "propertyName"),
+            Mapping = mapping
+        };
     }
 
     private static OpenApiSchema? ExtractAdditionalPropertiesSchema(YamlMappingNode node)
