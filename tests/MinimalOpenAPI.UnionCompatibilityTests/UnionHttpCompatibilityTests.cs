@@ -40,6 +40,11 @@ public sealed class UnionHttpCompatibilityTests
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
         _app.MapPost("/generated-event", static (GeneratedEvent payload, HttpContext context) =>
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
+        _app.MapPost("/generated-labels", static (GeneratedLabels payload) => TypedResults.Ok(new
+        {
+            payload,
+            cases = payload.Labels.ToDictionary(label => label.Key, label => label.Value.Value?.GetType().Name),
+        }));
         _app.MapPost("/generated-value", static (GeneratedValue payload, HttpContext context) =>
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
 
@@ -142,6 +147,26 @@ public sealed class UnionHttpCompatibilityTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
     }
+
+    [Test]
+    public async Task GeneratedDictionaryOfUnions_ClassifiesEachValue()
+    {
+        const string json = """{"labels":{"plain":{"text":"urgent"},"styled":{"icon":"fragile"}}}""";
+
+        using var response = await PostJsonAsync("/generated-labels", json);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        Assert.That(JsonNode.DeepEquals(body["payload"], JsonNode.Parse(json)), Is.True, body.ToJsonString());
+        Assert.That(body["cases"]!["plain"]!.GetValue<string>(), Does.EndWith("Case1"));
+        Assert.That(body["cases"]!["styled"]!.GetValue<string>(), Does.EndWith("Case2"));
+    }
+
+    [TestCase("""{"labels":{"bad":42}}""")]
+    [TestCase("""{"labels":{"bad":{"other":"neither case"}}}""")]
+    [TestCase("""{"labels":{"bad":{"text":"both","icon":"cases"}}}""")]
+    public Task GeneratedDictionaryOfUnions_RejectsUnclassifiableValues(string json)
+        => AssertRejectedAsync("/generated-labels", json);
 
     private async Task AssertRoundTripAsync(string route, string json, string expectedCase)
     {

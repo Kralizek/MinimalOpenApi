@@ -41,6 +41,22 @@ paths:
           description: No values
 components:
   schemas:
+    GeneratedLabels:
+      type: object
+      required: [labels]
+      properties:
+        labels:
+          type: object
+          additionalProperties:
+            oneOf:
+              - type: object
+                required: [text]
+                properties:
+                  text: { type: string }
+              - type: object
+                required: [icon]
+                properties:
+                  icon: { type: string }
     GeneratedDog:
       type: object
       required: [name, breed]
