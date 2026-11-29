@@ -56,7 +56,7 @@ jobs:
 
       - name: Calculate release version
         id: version
-        uses: Kralizek/github-actions/actions/calculate-next-version@v0.7
+        uses: Kralizek/github-actions/actions/calculate-next-version@v0.8
         with:
           bump: ${{ inputs.bump }}
           channel: ${{ inputs.release_channel != 'stable' && inputs.release_channel || '' }}
@@ -66,13 +66,15 @@ jobs:
       # Prereleases fall back to the base version's section, then to "Unreleased".
       - name: Extract changelog notes
         id: changelog
-        uses: Kralizek/github-actions/actions/extract-changelog-section@v0.7
+        uses: Kralizek/github-actions/actions/extract-changelog-section@v0.8
         with:
           version: ${{ steps.version.outputs.version }}
           fallback-versions: |
             ${{ inputs.release_channel != 'stable' && steps.version.outputs['base-version'] || '' }}
             ${{ inputs.release_channel != 'stable' && 'Unreleased' || '' }}
           required: ${{ inputs.release_channel == 'stable' }}
+          # Keep the changelog's "###" subsections under a heading at the level of "## What's Changed".
+          title: '## Changelog'
 
       - name: Setup .NET 10 runtime
         uses: actions/setup-dotnet@v5
@@ -80,7 +82,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build and test
-        uses: Kralizek/github-actions/actions/dotnet-build@v0.7
+        uses: Kralizek/github-actions/actions/dotnet-build@v0.8
         env:
           MinVerVersionOverride: ${{ steps.version.outputs.version }}
         with:
@@ -162,7 +164,7 @@ jobs:
 
       - name: Create GitHub release
         if: ${{ !inputs.dry_run }}
-        uses: Kralizek/github-actions/actions/ensure-github-release@v0.7
+        uses: Kralizek/github-actions/actions/ensure-github-release@v0.8
         with:
           tag: ${{ steps.version.outputs.tag }}
           target: ${{ github.sha }}

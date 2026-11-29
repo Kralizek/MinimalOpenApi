@@ -50,7 +50,7 @@ Keep an empty `## Unreleased` section at the top of the changelog.
 
 The GitHub Release notes are composed of two parts:
 
-1. the `CHANGELOG.md` section for the released version, extracted by [`extract-changelog-section`](https://github.com/Kralizek/github-actions/tree/master/actions/extract-changelog-section);
+1. a `## Changelog` heading followed by the `CHANGELOG.md` section for the released version, extracted by [`extract-changelog-section`](https://github.com/Kralizek/github-actions/tree/master/actions/extract-changelog-section);
 2. GitHub's generated notes (merged pull requests, contributors and the full changelog link), starting from the channel baseline.
 
 For a **stable** release, the `## <version>` section is required. If it is missing or empty, the workflow fails before building or publishing anything. This catches a forgotten release-prep PR and a version bump that does not match the changelog (for example, choosing `patch` when the changelog says `## 1.2.0`).
