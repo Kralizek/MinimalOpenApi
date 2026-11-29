@@ -1029,19 +1029,6 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         if (schemaNameMap.HasUnnormalisableNames || schemaNameMap.HasCollisions)
             return false;
 
-        var unionAnalysis = SchemaUnionAnalysis.Create(doc, schemaNameMap);
-        foreach (var unsupported in unionAnalysis.UnsupportedSchemas)
-        {
-            spc.ReportDiagnostic(Diagnostic.Create(
-                DiagnosticDescriptors.UnsupportedUnionSchema,
-                CreateOpenApiLocation(openApiFilePath),
-                unsupported.SchemaPath,
-                unsupported.Reason));
-        }
-
-        if (unionAnalysis.UnsupportedSchemas.Count > 0)
-            return false;
-
         var contractsNamespace = $"{rootNamespace}.{specName}.Contracts";
         if (input.Layers.HasFlag(GenerationLayers.Contracts))
         {
@@ -1067,9 +1054,22 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             schemaNameMap,
             mappedTypes);
 
+        var unionAnalysis = SchemaUnionAnalysis.Create(doc, operations, schemaNameMap, directionality);
+        foreach (var unsupported in unionAnalysis.UnsupportedSchemas)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnsupportedUnionSchema,
+                CreateOpenApiLocation(openApiFilePath),
+                unsupported.SchemaPath,
+                unsupported.Reason));
+        }
+
+        if (unionAnalysis.UnsupportedSchemas.Count > 0)
+            return false;
+
         // Generate DTOs
         var hasUnionTypes = false;
-        if (input.Layers.HasFlag(GenerationLayers.Contracts) && doc.Schemas.Count > 0)
+        if (input.Layers.HasFlag(GenerationLayers.Contracts) && (doc.Schemas.Count > 0 || unionAnalysis.InlineDefinitions.Any()))
         {
             var dtoResult = DtoGenerator.Generate(doc.Schemas, rootNamespace, specName, directionality, schemaNameMap, unionAnalysis);
             hasUnionTypes = dtoResult.HasUnionTypes;
@@ -1120,8 +1120,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             // Generate handler base
             var handlerConflicts = new List<MinimalOpenAPI.Generator.CodeGen.AllOfPropertyConflict>();
             var handlerMultipartShapes = new List<MinimalOpenAPI.Generator.CodeGen.MultipartUnsupportedShape>();
-            var handlerSource = HandlerBaseGenerator.Generate(op, rootNamespace, specName, directionality, doc.Schemas, handlerConflicts, handlerMultipartShapes, contractsNamespace: contractsNamespace, handlerResponses:
-                handlerResponses.TryGetValue(op.OperationId, out var filtered) ? filtered : op.Responses);
+            var handlerSource = HandlerBaseGenerator.Generate(op, rootNamespace, specName, directionality, doc.Schemas, handlerConflicts, handlerMultipartShapes,
+                handlerResponses.TryGetValue(op.OperationId, out var filtered) ? filtered : op.Responses, contractsNamespace, unionAnalysis);
             spc.AddSource(OperationHintName(specName, handlerBase), handlerSource);
 
             foreach (var conflict in handlerConflicts.Distinct())
@@ -1230,7 +1230,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 configurations.Select(c => c.BaseName).ToList()));
 
         // Generate endpoint mapping
-        var mappingSource = EndpointMappingGenerator.Generate(operations, rootNamespace, specName, directionality, doc.Schemas, contractsNamespace);
+        var mappingSource = EndpointMappingGenerator.Generate(operations, rootNamespace, specName, directionality, doc.Schemas, contractsNamespace, unionAnalysis);
         spc.AddSource(InfrastructureHintName(specName, "EndpointMapping"), mappingSource);
 
         return hasUnionTypes;

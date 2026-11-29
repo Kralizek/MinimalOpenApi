@@ -107,7 +107,45 @@ public sealed class UnionGenerationTests
     }
 
     [Test]
-    public void Inline_union_reports_MOA025_instead_of_falling_back_to_object()
+    public void Only_discriminator_enums_keep_their_authored_values_on_the_wire()
+    {
+        // Union classifiers compare the raw discriminator string, so the case record must read and
+        // write the same value. Every other enum keeps master's behaviour (C# member names) until #141.
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                Cat:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [house-cat] }
+                    coat: { type: string, enum: [short-hair] }
+                Dog:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [sea-dog] }
+                Size: { type: string, enum: [x-large] }
+                Pet:
+                  oneOf:
+                    - $ref: '#/components/schemas/Cat'
+                    - $ref: '#/components/schemas/Dog'
+                  discriminator:
+                    propertyName: kind
+                    mapping: { house-cat: '#/components/schemas/Cat', sea-dog: '#/components/schemas/Dog' }
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"house-cat\")]"));
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"sea-dog\")]"));
+        Assert.That(source, Does.Not.Contain("\"short-hair\""));
+        Assert.That(source, Does.Not.Contain("\"x-large\""));
+        Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Id == "MOA025"), Is.False);
+    }
+
+    [Test]
+    public void Inline_union_inside_array_property_generates_a_named_type()
     {
         const string spec = """
             openapi: "3.1.0"
@@ -117,16 +155,126 @@ public sealed class UnionGenerationTests
                   type: object
                   properties:
                     value:
-                      oneOf:
-                        - type: string
-                        - type: integer
+                      type: array
+                      items:
+                        oneOf:
+                          - type: boolean
+                          - type: integer
             """;
 
         var (result, _) = RunGenerator(spec, "openapi.yaml");
 
-        var diagnostic = result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025");
-        Assert.That(diagnostic.GetMessage(), Does.Contain("components/schemas/Container/properties/value"));
-        Assert.That(result.GeneratedTrees.Any(source => source.FilePath.EndsWith("Dtos.g.cs", StringComparison.Ordinal)), Is.False);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union ContainerValueItemUnion(bool, int);"));
+        Assert.That(source, Does.Contain("ContainerValueItemUnion[]? Value"));
+    }
+
+    [Test]
+    public void Parameter_reference_to_union_reports_binding_diagnostic()
+    {
+        const string spec = """
+            openapi: 3.1.0
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - $ref: '#/components/parameters/Term'
+                  responses:
+                    '204': { description: OK }
+            components:
+              parameters:
+                Term:
+                  name: term
+                  in: query
+                  schema:
+                    $ref: '#/components/schemas/Value'
+              schemas:
+                Value:
+                  oneOf:
+                    - type: boolean
+                    - type: integer
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var message = result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage();
+        Assert.That(message, Does.Contain("operations/search/parameters/term").And.Contain("only supported in application/json request and response bodies"));
+    }
+
+    [TestCase("openapi.yaml")]
+    [TestCase("openapi.json")]
+    public void Union_alongside_reference_is_not_discarded(string fileName)
+    {
+        const string spec = """
+            {
+              "openapi": "3.1.0",
+              "components": {
+                "schemas": {
+                  "Target": {"type": "object"},
+                  "Value": {
+                    "$ref": "#/components/schemas/Target",
+                    "oneOf": [{"type": "integer"}, {"type": "boolean"}]
+                  }
+                }
+              }
+            }
+            """;
+
+        var (result, _) = RunGenerator(spec, fileName);
+        var message = result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage();
+        Assert.That(message, Does.Contain("$ref").And.Contain("components/schemas/Value"));
+    }
+
+    [TestCase("Ignore", "EnvelopeValueUnion", "EnvelopeValueUnion")]
+    [TestCase("Auto", "EnvelopeRequestValueUnion", "EnvelopeResponseValueUnion")]
+    [TestCase("Split", "EnvelopeRequestValueUnion", "EnvelopeResponseValueUnion")]
+    public void Inline_union_uses_directional_case_records(string mode, string requestType, string responseType)
+    {
+        const string spec = """
+            openapi: 3.1.0
+            paths:
+              /echo:
+                post:
+                  operationId: echo
+                  requestBody:
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/Envelope' }
+                  responses:
+                    '200':
+                      description: OK
+                      content:
+                        application/json:
+                          schema: { $ref: '#/components/schemas/Envelope' }
+            components:
+              schemas:
+                Envelope:
+                  type: object
+                  properties:
+                    value:
+                      oneOf:
+                        - type: object
+                          required: [name]
+                          properties:
+                            name: { type: string }
+                            id: { type: integer, readOnly: true }
+                        - type: object
+                          required: [code]
+                          properties:
+                            code: { type: integer }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", spec)], readWriteSchemaHandling: mode);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Is.False);
+        foreach (var typeName in new[] { requestType, responseType }.Distinct())
+            Assert.That(source, Does.Contain($"public union {typeName}({typeName}Case1, {typeName}Case2);"));
+
+        var requestCase = source.Split($"public sealed record {requestType}Case1", StringSplitOptions.None)[1].Split('}')[0..2];
+        var responseCase = source.Split($"public sealed record {responseType}Case1", StringSplitOptions.None)[1].Split('}')[0..2];
+        Assert.That(requestCase[1].Contains("Id", StringComparison.Ordinal), Is.EqualTo(mode == "Ignore"));
+        Assert.That(responseCase[1], Does.Contain("Id"));
     }
 
     [Test]
@@ -266,6 +414,92 @@ public sealed class UnionGenerationTests
         Assert.That(dtos, Does.Contain("public required Value Value { get; init; }"));
         Assert.That(handler, Does.Contain(parameter));
         Assert.That(dtos, Does.Not.Match(@"\b(record|union) Alias\b"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Component_named_like_a_discriminator_classifier_reports_MOA014(bool componentFirst)
+    {
+        const string union = """
+                Dog: { type: object, required: [kind], properties: { kind: { type: string } } }
+                Cat: { type: object, required: [kind], properties: { kind: { type: string } } }
+                Pet:
+                  oneOf: [ { $ref: '#/components/schemas/Dog' }, { $ref: '#/components/schemas/Cat' } ]
+                  discriminator: { propertyName: kind, mapping: { dog: '#/components/schemas/Dog', cat: '#/components/schemas/Cat' } }
+            """;
+        const string component = """
+                PetJsonClassifier: { type: object, properties: { note: { type: string } } }
+            """;
+        var schemas = componentFirst ? component + "\n" + union : union + "\n" + component;
+        var spec = $"""
+            openapi: "3.1.0"
+            components:
+              schemas:
+            {schemas}
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA014").GetMessage(), Does.Contain("'PetJsonClassifier'"));
+    }
+
+    [Test]
+    public void Union_in_a_problem_response_reports_MOA025_without_failing_generation()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            paths:
+              /values:
+                get:
+                  operationId: getValue
+                  responses:
+                    '200': { description: OK }
+                    '400':
+                      description: Bad request
+                      content:
+                        application/problem+json:
+                          schema:
+                            oneOf:
+                              - type: string
+                              - type: boolean
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Id), Has.None.EqualTo("CS8785"));
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("operations/getValue/responses/400").And.Contain("only supported in application/json request and response bodies"));
+    }
+
+    [TestCase("Value")]
+    [TestCase("Alias")]
+    [TestCase("AliasOfAlias")]
+    public void AllOf_branch_referencing_a_union_or_its_alias_reports_MOA025(string branch)
+    {
+        var spec = $$"""
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Value:
+                  oneOf:
+                    - type: integer
+                    - type: boolean
+                Alias:
+                  $ref: '#/components/schemas/Value'
+                AliasOfAlias:
+                  $ref: '#/components/schemas/Alias'
+                Holder:
+                  allOf:
+                    - $ref: '#/components/schemas/{{branch}}'
+                    - type: object
+                      properties:
+                        name: { type: string }
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("components/schemas/Holder/allOf[0]").And.Contain("a schema union cannot be an allOf branch"));
     }
 
     private static (Microsoft.CodeAnalysis.GeneratorDriverRunResult Result, Microsoft.CodeAnalysis.Compilation OutputCompilation)

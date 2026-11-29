@@ -15,7 +15,8 @@ internal static class EndpointMappingGenerator
         string specName,
         SchemaDirectionalityAnalysis directionality,
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
-        string? contractsNamespace = null)
+        string? contractsNamespace = null,
+        SchemaUnionAnalysis? unions = null)
     {
         var contractsNs = contractsNamespace ?? $"{rootNamespace}.{specName}.Contracts";
         var sb = new StringBuilder();
@@ -43,7 +44,7 @@ internal static class EndpointMappingGenerator
 
         foreach (var op in operations)
         {
-            GenerateEndpointMapping(sb, op, rootNamespace, specName, contractsNs, directionality, schemas);
+            GenerateEndpointMapping(sb, op, rootNamespace, specName, contractsNs, directionality, schemas, unions);
             sb.AppendLine();
         }
 
@@ -61,7 +62,8 @@ internal static class EndpointMappingGenerator
         string specName,
         string contractsNs,
         SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> schemas)
+        IReadOnlyDictionary<string, OpenApiSchema> schemas,
+        SchemaUnionAnalysis? unions)
     {
         // Fully-qualified name of the handler base class (e.g. "global::NS.Spec.Endpoints.CreateOrderEndpointBase").
         var handlerFqn = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(operation.OperationId)}";
@@ -87,7 +89,10 @@ internal static class EndpointMappingGenerator
             return null;
         };
 
-        var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, inlineResolver);
+        InlineSchemaResolver ResolverFor(SchemaGenerationScope scope)
+            => s => unions?.ResolveInline(s, scope, contractsNs) ?? inlineResolver(s);
+
+        var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, ResolverFor(SchemaGenerationScope.Request));
         var handlerInvocation = BuildHandlerInvocation(operation);
         var httpMethod = TypeMapper.ToPascalCase(operation.HttpMethod.ToLowerInvariant());
         var varName = TypeMapper.ToCamelCase(TypeMapper.HandlerClassName(operation.OperationId));
@@ -135,7 +140,7 @@ internal static class EndpointMappingGenerator
                 continue;
             }
 
-            var responseTypeName = GetMetadataResponseTypeName(response, contractsNs, directionality, inlineResolver);
+            var responseTypeName = GetMetadataResponseTypeName(response, contractsNs, directionality, ResolverFor(SchemaGenerationScope.Response));
             var statusCodeExpression = TypeMapper.GetStatusCodeExpression(response.StatusCode);
             if (responseTypeName is not null && responseTypeName != "object")
             {
