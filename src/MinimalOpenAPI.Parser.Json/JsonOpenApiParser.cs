@@ -176,14 +176,17 @@ public sealed class JsonOpenApiParser : IOpenApiParser
         if (!node.TryGetPropertyValue(keyword, out var value))
             return null;
 
-        var schemas = new List<OpenApiSchema>();
+        // The position and number of alternatives are part of the contract, so a malformed entry is
+        // reported instead of skipped: skipping would silently change the union's cases.
         if (value is not JsonArray alternatives)
-            return schemas;
+            throw new FormatException($"'{keyword}' must be an array of schema objects.");
 
-        foreach (var alternative in alternatives)
+        var schemas = new List<OpenApiSchema>(alternatives.Count);
+        for (var i = 0; i < alternatives.Count; i++)
         {
-            if (alternative?.AsObject() is { } schemaObject)
-                schemas.Add(ExtractSchema(schemaObject));
+            if (alternatives[i] is not JsonObject schemaObject)
+                throw new FormatException($"'{keyword}' alternative {i + 1} is not a schema object.");
+            schemas.Add(ExtractSchema(schemaObject));
         }
 
         return schemas;

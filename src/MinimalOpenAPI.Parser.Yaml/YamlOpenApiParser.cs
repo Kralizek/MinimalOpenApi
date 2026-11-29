@@ -169,14 +169,17 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         if (!node.Children.TryGetValue(new YamlScalarNode(keyword), out var value))
             return null;
 
-        var schemas = new List<OpenApiSchema>();
+        // The position and number of alternatives are part of the contract, so a malformed entry is
+        // reported instead of skipped: skipping would silently change the union's cases.
         if (value is not YamlSequenceNode alternatives)
-            return schemas;
+            throw new FormatException($"'{keyword}' must be an array of schema objects.");
 
-        foreach (var alternative in alternatives.Children)
+        var schemas = new List<OpenApiSchema>(alternatives.Children.Count);
+        for (var i = 0; i < alternatives.Children.Count; i++)
         {
-            if (alternative is YamlMappingNode schemaNode)
-                schemas.Add(ExtractSchema(schemaNode));
+            if (alternatives.Children[i] is not YamlMappingNode schemaNode)
+                throw new FormatException($"'{keyword}' alternative {i + 1} is not a schema object.");
+            schemas.Add(ExtractSchema(schemaNode));
         }
 
         return schemas;
