@@ -141,19 +141,16 @@ public sealed class UnionHttpCompatibilityTests
 
     [TestCase("/status-or-pet", "\"available\"", "PetStatus")]
     [TestCase("/status-or-pet", "\"adopted\"", "PetStatus")]
-    public async Task EnumAndObjectUnion_ClassifiesTheEnumCase(string route, string json, string expectedCase)
-    {
-        using var response = await PostJsonAsync(route, json);
-
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(response.Headers.GetValues("X-Union-Case").Single(), Is.EqualTo(expectedCase));
-    }
+    [TestCase("/status-or-pet", "\"on-hold\"", "PetStatus")]
+    public Task EnumAndObjectUnion_RoundTripsTheAuthoredEnumValue(string route, string json, string expectedCase)
+        => AssertRoundTripAsync(route, json, expectedCase);
 
     [TestCase("/id-or-pet", "42")]
     [TestCase("/id-or-pet", "true")]
     [TestCase("/id-or-pet", """{"name":"Rex"}""")]
     [TestCase("/flag-or-pet", "\"yes\"")]
     [TestCase("/status-or-pet", "\"unknown\"")]
+    [TestCase("/status-or-pet", "\"OnHold\"")]
     [TestCase("/status-or-pet", "true")]
     [TestCase("/status-or-pet", """{"name":"Rex","breed":"Husky","lives":9}""")]
     [TestCase("/switch-or-flag", "\"maybe\"")]

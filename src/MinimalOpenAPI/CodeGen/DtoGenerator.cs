@@ -87,7 +87,7 @@ internal static class DtoGenerator
             if (kvp.Value.Enum is not null)
             {
                 var normalizedName = schemaNameMap.GetTypeName(kvp.Key);
-                GenerateEnum(sb, normalizedName, kvp.Value, emitted);
+                GenerateEnum(sb, normalizedName, kvp.Value, emitted, preserveWireValues: unionAnalysis.IsEnumCase(kvp.Value));
             }
             else if (TypeMapper.IsUnionSchema(kvp.Value))
             {

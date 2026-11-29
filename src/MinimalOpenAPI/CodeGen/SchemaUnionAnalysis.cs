@@ -13,8 +13,16 @@ internal enum UnionClassifierKind
 /// The JSON token category a scalar or enum case reads (<c>string</c>, <c>number</c>, <c>boolean</c>
 /// or <c>enum</c>), or <see langword="null"/> for an object case.
 /// </param>
+/// <param name="EnumSchema">
+/// The component schema of a generated enum case, whose members must keep their authored values
+/// on the wire; <see langword="null"/> for other cases and for mapped enums.
+/// </param>
 internal sealed record UnionCaseDefinition(
-    string TypeName, string? ComponentReference, OpenApiSchema? InlineObject = null, string? ScalarKind = null);
+    string TypeName,
+    string? ComponentReference,
+    OpenApiSchema? InlineObject = null,
+    string? ScalarKind = null,
+    OpenApiSchema? EnumSchema = null);
 
 internal sealed record InlineUnionDefinition(
     string Name, SchemaGenerationScope Scope, SchemaUnionDefinition Definition);
@@ -54,6 +62,14 @@ internal sealed class SchemaUnionAnalysis
             .Where(entry => entry.Definition.DiscriminatorPropertyName is not null)
             .SelectMany(entry => entry.Definition.Cases.Select(item =>
                 (item.ComponentReference!, entry.Definition.DiscriminatorPropertyName!, entry.Scope)));
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="schema"/> is a generated enum used as a
+    /// union alternative. The union reads JSON strings into it, so it must use the authored values.
+    /// </summary>
+    public bool IsEnumCase(OpenApiSchema schema)
+        => _definitions.Values.Concat(_inline.Values.Select(static entry => entry.Definition))
+            .Any(definition => definition.Cases.Any(item => ReferenceEquals(item.EnumSchema, schema)));
 
     public string? ResolveInline(OpenApiSchema schema, SchemaGenerationScope scope, string? contractsNamespace = null)
     {
@@ -310,7 +326,11 @@ internal sealed class SchemaUnionAnalysis
                     // `type: string` proves the case reads JSON strings.
                     if (referencedSchema.Type != "string")
                         return Fail($"enum alternative '{reference}' must be a string enum declaring `type: string`", out reason);
-                    cases.Add(new UnionCaseDefinition(mapped?.TypeName ?? schemaNameMap.GetTypeName(reference), null, ScalarKind: EnumKind));
+                    cases.Add(new UnionCaseDefinition(
+                        mapped?.TypeName ?? schemaNameMap.GetTypeName(reference),
+                        null,
+                        ScalarKind: EnumKind,
+                        EnumSchema: mapped is null ? referencedSchema : null));
                 }
                 else if (IsScalarType(referencedSchema.Type))
                 {

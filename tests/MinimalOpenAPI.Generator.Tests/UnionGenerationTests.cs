@@ -690,6 +690,32 @@ public sealed class UnionGenerationTests
         Assert.That(source, Does.Contain("public union Value(Status, bool);"));
     }
 
+    [Test]
+    public void Enum_alternative_keeps_its_authored_values_while_other_enums_do_not()
+    {
+        // The union reads JSON strings into the enum case, so the case must use the schema's values.
+        // Enums the union does not read keep master's behaviour until #141.
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                State: { type: string, enum: [in-transit] }
+                Size: { type: string, enum: [x-large] }
+                StateOrFlag:
+                  oneOf:
+                    - $ref: '#/components/schemas/State'
+                    - type: boolean
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("public union StateOrFlag(State, bool);"));
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"in-transit\")]"));
+        Assert.That(source, Does.Not.Contain("\"x-large\""));
+    }
+
     [TestCase("- type: string")]
     [TestCase("- type: integer")]
     [TestCase("- type: number")]

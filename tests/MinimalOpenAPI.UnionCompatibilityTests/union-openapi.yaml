@@ -99,7 +99,7 @@ components:
         - $ref: '#/components/schemas/MappedBird'
     PetStatus:
       type: string
-      enum: [available, adopted]
+      enum: [available, adopted, on-hold]
     IdOrPet:
       oneOf:
         - type: string
