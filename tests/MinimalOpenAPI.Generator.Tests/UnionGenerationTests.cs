@@ -107,6 +107,44 @@ public sealed class UnionGenerationTests
     }
 
     [Test]
+    public void Only_discriminator_enums_keep_their_authored_values_on_the_wire()
+    {
+        // Union classifiers compare the raw discriminator string, so the case record must read and
+        // write the same value. Every other enum keeps master's behaviour (C# member names) until #141.
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                Cat:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [house-cat] }
+                    coat: { type: string, enum: [short-hair] }
+                Dog:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [sea-dog] }
+                Size: { type: string, enum: [x-large] }
+                Pet:
+                  oneOf:
+                    - $ref: '#/components/schemas/Cat'
+                    - $ref: '#/components/schemas/Dog'
+                  discriminator:
+                    propertyName: kind
+                    mapping: { house-cat: '#/components/schemas/Cat', sea-dog: '#/components/schemas/Dog' }
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"house-cat\")]"));
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"sea-dog\")]"));
+        Assert.That(source, Does.Not.Contain("\"short-hair\""));
+        Assert.That(source, Does.Not.Contain("\"x-large\""));
+        Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Id == "MOA025"), Is.False);
+    }
+
+    [Test]
     public void Inline_union_inside_array_property_generates_a_named_type()
     {
         const string spec = """
