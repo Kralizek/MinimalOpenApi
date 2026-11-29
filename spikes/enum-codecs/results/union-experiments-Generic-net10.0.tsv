@@ -1,0 +1,40 @@
+# mode=Generic runtime=.NET 10.0.15 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	in-transit	ERR JsonException
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	intransit	OK AliasOverlap:Intransit
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	InTransit	ERR JsonException
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	Intransit	OK AliasOverlap:Intransit
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	INTRANSIT	OK ShipmentState:InTransit
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	IN-TRANSIT	ERR JsonException
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	delivered	OK ShipmentState:Delivered
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	Delivered	OK ShipmentState:Delivered
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	DELIVERED	OK ShipmentState:Delivered
+union-exp	oneOf(ShipmentState, AliasOverlap) tiered	prototype	bogus	ERR JsonException
+union-exp	oneOf(PetStatus, string) JSON-Schema strict	prototype	available	ERR JsonException
+union-exp	(PetStatus, string) prefer enum for authored values	prototype	available	OK PetStatus:Available
+union-exp	(PetStatus, string) prefer enum for all accepted spellings	prototype	available	OK PetStatus:Available
+union-exp	oneOf(PetStatus, string) JSON-Schema strict	prototype	Available	ERR JsonException
+union-exp	(PetStatus, string) prefer enum for authored values	prototype	Available	OK String:"Available"
+union-exp	(PetStatus, string) prefer enum for all accepted spellings	prototype	Available	OK PetStatus:Available
+union-exp	oneOf(PetStatus, string) JSON-Schema strict	prototype	AVAILABLE	ERR JsonException
+union-exp	(PetStatus, string) prefer enum for authored values	prototype	AVAILABLE	OK String:"AVAILABLE"
+union-exp	(PetStatus, string) prefer enum for all accepted spellings	prototype	AVAILABLE	OK PetStatus:Available
+union-exp	oneOf(PetStatus, string) JSON-Schema strict	prototype	on-hold	ERR JsonException
+union-exp	(PetStatus, string) prefer enum for authored values	prototype	on-hold	OK PetStatus:OnHold
+union-exp	(PetStatus, string) prefer enum for all accepted spellings	prototype	on-hold	OK PetStatus:OnHold
+union-exp	oneOf(PetStatus, string) JSON-Schema strict	prototype	OnHold	ERR JsonException
+union-exp	(PetStatus, string) prefer enum for authored values	prototype	OnHold	OK String:"OnHold"
+union-exp	(PetStatus, string) prefer enum for all accepted spellings	prototype	OnHold	OK PetStatus:OnHold
+union-exp	oneOf(PetStatus, string) JSON-Schema strict	prototype	free text	OK String:"free text"
+union-exp	(PetStatus, string) prefer enum for authored values	prototype	free text	OK String:"free text"
+union-exp	(PetStatus, string) prefer enum for all accepted spellings	prototype	free text	OK String:"free text"
+union-exp	(PetStatus, int) generated token classifier	prototype	"on-hold"	OK PetStatus:OnHold
+union-exp	(PetStatus, int) native [JsonUnion]	prototype	"on-hold"	ERR JsonException
+union-exp	(PetStatus, int) generated token classifier	prototype	"OnHold"	OK PetStatus:OnHold
+union-exp	(PetStatus, int) native [JsonUnion]	prototype	"OnHold"	ERR JsonException
+union-exp	(PetStatus, int) generated token classifier	prototype	1	OK Int32:1
+union-exp	(PetStatus, int) native [JsonUnion]	prototype	1	ERR JsonException
+union-exp	(PetStatus, int) generated token classifier	prototype	42	OK Int32:42
+union-exp	(PetStatus, int) native [JsonUnion]	prototype	42	ERR JsonException
+union-exp	(PetStatus, int) generated token classifier	prototype	true	ERR JsonException
+union-exp	(PetStatus, int) native [JsonUnion]	prototype	true	ERR JsonException

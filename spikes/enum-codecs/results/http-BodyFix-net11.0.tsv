@@ -94,6 +94,16 @@ binding	query	moa	delivered 	400
 binding	query-required	moa	delivered 	400
 binding	form	moa	delivered 	200 Delivered
 binding	form-optional	moa	delivered 	200 Delivered
+binding	path	moa	 Delivered	200 Delivered
+binding	query	moa	 Delivered	200 Delivered
+binding	query-required	moa	 Delivered	200 Delivered
+binding	form	moa	 Delivered	200 Delivered
+binding	form-optional	moa	 Delivered	200 Delivered
+binding	path	moa	Delivered 	200 Delivered
+binding	query	moa	Delivered 	200 Delivered
+binding	query-required	moa	Delivered 	200 Delivered
+binding	form	moa	Delivered 	200 Delivered
+binding	form-optional	moa	Delivered 	200 Delivered
 binding	path	moa	InTransit,Delivered	200 Delivered
 binding	query	moa	InTransit,Delivered	200 Delivered
 binding	header	moa	InTransit,Delivered	200 Delivered

@@ -94,7 +94,7 @@ integers and numeric strings are read as ordinals (undefined ones too); writes u
 
 | input | where accepted on master | result |
 |---|---|---|
-| leading/trailing whitespace (`" delivered"`) | JSON (all locations), form | trimmed (`Enum.TryParse` semantics) |
+| leading/trailing whitespace (`" delivered"`, `" Delivered"`) | JSON (all locations), path, query, form | trimmed (`Enum.TryParse` semantics) |
 | comma-separated names (`"InTransit, Delivered"`) | JSON, path, query, header, form | **bitwise OR of ordinals** → `Delivered` |
 | numeric strings for enums with authored numeric values (`NumericCode: ["1","2","10"]`) | JSON, path, query, form | `"1"` → `Value2` (ordinal 1), `"2"` → `Value10`, `"10"` → undefined `10` |
 | case variants that match several members (`AliasOverlap: [in-transit, intransit]`, input `"INTRANSIT"`) | JSON | first declared member (`InTransit`) |
@@ -195,7 +195,7 @@ documents shadowed and ambiguous spellings as comments.
 |---|---|
 | `EnumSpike.Generator.Tests` (codec precedence, collisions, escaping, randomized cross-check vs runtime `OrdinalIgnoreCase`, large enums, normalization) | 21/21 pass on net10.0 and net11.0 |
 | `EnumSpike.Tests` matrix (HTTP, JSON, behaviour, unions, public API) × {Baseline, BodyFix, Generic, Specialized} × {net10.0, net11.0} | all pass; outcomes recorded in `results/` |
-| existing repository tests with the experimental mode **off** | see §12 (`dotnet test` at the repository root) |
+| repository checks with the experimental mode **off** (`dotnet format --verify-no-changes`, `dotnet build --warnaserror`, `dotnet test MinimalOpenApi.slnx`) | all pass on net10.0/net11.0 (Generator.Tests 704/704, UnionCompatibilityTests 58/58, IntegrationTests 41/41, Runtime 17/17, ClassLibrary 11/11, MultipartNested 10/10, TypeReuse 5/5) |
 
 The randomized test generates 72 random enums over an alphabet including `é/É`, `ß`, `ı/İ` and the
 Kelvin sign and checks every authored value, every CLR name and random case variants against an oracle
@@ -272,7 +272,7 @@ non-ASCII casing); with the contract-first rule such a spelling changes member. 
 | authored values and case-insensitive spellings accepted | path, query, header, form | new acceptance (agreed) |
 | ordinals rejected (`0`, `1`, `42`, `-1`) | all | agreed |
 | comma-combined values rejected | all | **non-ordinal break** |
-| whitespace-padded values rejected (form; see `results/http-*` for path/query) | form (+ others) | **non-ordinal break** |
+| whitespace-padded values rejected (`" Delivered"` was accepted) | path, query, form | **non-ordinal break** |
 | empty optional **form** field → 400 (was `null`) | form | **non-ordinal break**; fixable (empty-aware optional adapter) |
 | authored `""` bindable via query (`?e=` → `Empty`) | query | new acceptance |
 | numeric authored strings reinterpreted (`?n=1` → `Value1`) | all | reinterpretation |
@@ -304,8 +304,18 @@ Raw results: `results/bench/<tfm>/results/*.csv|md` (v2, bucketed codecs) and
 Method: BenchmarkDotNet 0.15.8, in-process toolchain, 4 warmup + 12 × 150 ms iterations, Release,
 same machine, run sequentially for .NET 10 then .NET 11 with nothing else running. Errors are 99.9%
 CI half-widths. In-process + short runs were chosen because package restore/evaluation on this machine
-intermittently took 4–40 minutes (network), which made per-benchmark project builds impractical; the
-statistical error columns show the resulting precision. Treat sub-nanosecond differences and the
+intermittently took 4–40 minutes (cause in the correction below), which made per-benchmark project builds impractical; the
+statistical error columns show the resulting precision.
+
+**Correction on the build slowness.** The slowness was not the network. Every generator mode
+of `EnumSpike.Tests` wrote its `bin/<Mode>` and `obj/<Mode>` *inside* the project folder, and the Web
+SDK's default content globs copied the other modes' outputs into each new output, so the tree grew on
+every run (MSBuild nodes reached 9 GB; deleting the tree took 38 minutes). Fixed in
+`Directory.Build.props` (`DefaultItemExcludes`); the full matrix now runs in about 67 s. The benchmark
+project was never affected (separate folders), but the two benchmark runs happened while orphaned
+test processes from that problem might still have been running. The v1/v2 runs saw the same
+conditions and their baseline rows agree within a few percent, but treat absolute numbers as
+indicative. Treat sub-nanosecond differences and the
 end-to-end HTTP numbers (±10–60%) as noise.
 
 Input categories (per size): **Authored** (schema values), **ClrName** (CLR names — the only

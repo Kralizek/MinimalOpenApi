@@ -11,5 +11,11 @@
     <!-- Separate outputs per mode so the modes can be built side by side. -->
     <BaseIntermediateOutputPath>obj\$(EnumCodecMode)\</BaseIntermediateOutputPath>
     <BaseOutputPath>bin\$(EnumCodecMode)\</BaseOutputPath>
+    <!--
+      The default excludes only cover the CURRENT mode's bin/obj. Without this, the Web SDK's
+      content globs pick up the other modes' outputs (deps.json, runtimeconfig, ...) and copy them
+      into this output, which the next build copies again: the tree grows on every run.
+    -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;generated\**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

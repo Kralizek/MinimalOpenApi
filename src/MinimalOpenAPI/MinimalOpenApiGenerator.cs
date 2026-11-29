@@ -248,28 +248,28 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             CodeGen.Experimental.ExperimentalEnumCodecs.Current = mode;
             try
             {
-            var (input, supportsJsonUnions) = pair;
-            var isLibrary = input.Right.Left.Left.IsLibrary;
-            var referenced = input.Right.Left.Right;
-            var pipeline = input.Left;
-            var documents = pipeline.Left.Left.Left;
-            var classes = pipeline.Left.Left.Right.ToArray();
-            var duplicates = pipeline.Left.Right;
-            var resolved = ResolveHandlerResponses(spc, documents, pipeline.Right);
-            var mappedTypes = ResolveTypeMappings(spc, documents, input.Right.Right);
-            var needsUnionPolyfills = false;
-            foreach (var document in documents)
-            {
-                needsUnionPolyfills |= GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced,
-                    mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : NoMappedTypes, supportsJsonUnions);
-            }
+                var (input, supportsJsonUnions) = pair;
+                var isLibrary = input.Right.Left.Left.IsLibrary;
+                var referenced = input.Right.Left.Right;
+                var pipeline = input.Left;
+                var documents = pipeline.Left.Left.Left;
+                var classes = pipeline.Left.Left.Right.ToArray();
+                var duplicates = pipeline.Left.Right;
+                var resolved = ResolveHandlerResponses(spc, documents, pipeline.Right);
+                var mappedTypes = ResolveTypeMappings(spc, documents, input.Right.Right);
+                var needsUnionPolyfills = false;
+                foreach (var document in documents)
+                {
+                    needsUnionPolyfills |= GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced,
+                        mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : NoMappedTypes, supportsJsonUnions);
+                }
 
-            if (needsUnionPolyfills)
-            {
-                spc.AddSource(
-                    "MinimalOpenApi/UnionPolyfills.g.cs",
-                    SourceText.From(UnionPolyfillsSource, System.Text.Encoding.UTF8));
-            }
+                if (needsUnionPolyfills)
+                {
+                    spc.AddSource(
+                        "MinimalOpenApi/UnionPolyfills.g.cs",
+                        SourceText.From(UnionPolyfillsSource, System.Text.Encoding.UTF8));
+                }
             }
             finally
             {

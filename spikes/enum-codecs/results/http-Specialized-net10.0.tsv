@@ -94,6 +94,16 @@ binding	query	moa	delivered 	400
 binding	query-required	moa	delivered 	400
 binding	form	moa	delivered 	200 Delivered
 binding	form-optional	moa	delivered 	200 Delivered
+binding	path	moa	 Delivered	200 Delivered
+binding	query	moa	 Delivered	200 Delivered
+binding	query-required	moa	 Delivered	200 Delivered
+binding	form	moa	 Delivered	200 Delivered
+binding	form-optional	moa	 Delivered	200 Delivered
+binding	path	moa	Delivered 	200 Delivered
+binding	query	moa	Delivered 	200 Delivered
+binding	query-required	moa	Delivered 	200 Delivered
+binding	form	moa	Delivered 	200 Delivered
+binding	form-optional	moa	Delivered 	200 Delivered
 binding	path	moa	InTransit,Delivered	200 Delivered
 binding	query	moa	InTransit,Delivered	200 Delivered
 binding	header	moa	InTransit,Delivered	200 Delivered
@@ -272,6 +282,16 @@ binding	query	A	delivered 	400
 binding	query-required	A	delivered 	400
 binding	form	A	delivered 	400
 binding	form-optional	A	delivered 	400
+binding	path	A	 Delivered	400
+binding	query	A	 Delivered	400
+binding	query-required	A	 Delivered	400
+binding	form	A	 Delivered	400
+binding	form-optional	A	 Delivered	400
+binding	path	A	Delivered 	400
+binding	query	A	Delivered 	400
+binding	query-required	A	Delivered 	400
+binding	form	A	Delivered 	400
+binding	form-optional	A	Delivered 	400
 binding	path	A	InTransit,Delivered	400
 binding	query	A	InTransit,Delivered	400
 binding	header	A	InTransit,Delivered	400
@@ -450,6 +470,16 @@ binding	query	B	delivered 	EXC BadHttpRequestException(400)
 binding	query-required	B	delivered 	EXC BadHttpRequestException(400)
 binding	form	B	delivered 	EXC BadHttpRequestException(400)
 binding	form-optional	B	delivered 	EXC BadHttpRequestException(400)
+binding	path	B	 Delivered	EXC BadHttpRequestException(400)
+binding	query	B	 Delivered	EXC BadHttpRequestException(400)
+binding	query-required	B	 Delivered	EXC BadHttpRequestException(400)
+binding	form	B	 Delivered	EXC BadHttpRequestException(400)
+binding	form-optional	B	 Delivered	EXC BadHttpRequestException(400)
+binding	path	B	Delivered 	EXC BadHttpRequestException(400)
+binding	query	B	Delivered 	EXC BadHttpRequestException(400)
+binding	query-required	B	Delivered 	EXC BadHttpRequestException(400)
+binding	form	B	Delivered 	EXC BadHttpRequestException(400)
+binding	form-optional	B	Delivered 	EXC BadHttpRequestException(400)
 binding	path	B	InTransit,Delivered	EXC BadHttpRequestException(400)
 binding	query	B	InTransit,Delivered	EXC BadHttpRequestException(400)
 binding	header	B	InTransit,Delivered	EXC BadHttpRequestException(400)

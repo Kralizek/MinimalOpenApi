@@ -1,0 +1,10 @@
+# mode=Specialized runtime=.NET 10.0.15 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+union-nested	nested (StatusOrDog, Cat) structural	native	"on-hold"	ERR NotSupportedException
+union-nested	nested (StatusOrDog, Cat) default	native	"on-hold"	ERR JsonException
+union-nested	nested (StatusOrDog, Cat) structural	native	"OnHold"	ERR NotSupportedException
+union-nested	nested (StatusOrDog, Cat) default	native	"OnHold"	ERR JsonException
+union-nested	nested (StatusOrDog, Cat) structural	native	{"name":"rex","breed":"lab"}	ERR NotSupportedException
+union-nested	nested (StatusOrDog, Cat) default	native	{"name":"rex","breed":"lab"}	ERR JsonException
+union-nested	nested (StatusOrDog, Cat) structural	native	{"name":"tom","lives":9}	ERR NotSupportedException
+union-nested	nested (StatusOrDog, Cat) default	native	{"name":"tom","lives":9}	OK Cat:Cat { Name = tom, Lives = 9 }

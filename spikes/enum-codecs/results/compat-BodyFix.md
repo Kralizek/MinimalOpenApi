@@ -6,7 +6,7 @@
 |---|---|---|---|
 | http | moa | now accepted | 4 |
 | http | moa | now rejected | 1 |
-| http | moa | same | 180 |
+| http | moa | same | 190 |
 | http | moa | value/output changed | 1 |
 | json | consumer: Converters.Add(JsonStringEnumConverter()) | same | 16 |
 | json | consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower)) | same | 16 |

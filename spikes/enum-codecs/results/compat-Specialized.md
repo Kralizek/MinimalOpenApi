@@ -5,17 +5,17 @@
 | kind | strategy | class | count |
 |---|---|---|---|
 | http | A | now accepted | 56 |
-| http | A | now rejected | 41 |
+| http | A | now rejected | 51 |
 | http | A | same | 78 |
 | http | A | value/output changed | 3 |
 | http | B | error changed | 40 |
 | http | B | now accepted | 56 |
-| http | B | now rejected | 41 |
+| http | B | now rejected | 51 |
 | http | B | same | 38 |
 | http | B | value/output changed | 3 |
 | http | C | new location | 5 |
 | http | moa | now accepted | 4 |
-| http | moa | same | 180 |
+| http | moa | same | 190 |
 | http | moa | value/output changed | 2 |
 | json | consumer: Converters.Add(JsonStringEnumConverter()) | now rejected | 2 |
 | json | consumer: Converters.Add(JsonStringEnumConverter()) | same | 14 |
@@ -107,6 +107,16 @@
 | now rejected | binding | form-optional | A | ` delivered` | 200 Delivered | 400 |
 | now rejected | binding | form | A | `delivered ` | 200 Delivered | 400 |
 | now rejected | binding | form-optional | A | `delivered ` | 200 Delivered | 400 |
+| now rejected | binding | path | A | ` Delivered` | 200 Delivered | 400 |
+| now rejected | binding | query | A | ` Delivered` | 200 Delivered | 400 |
+| now rejected | binding | query-required | A | ` Delivered` | 200 Delivered | 400 |
+| now rejected | binding | form | A | ` Delivered` | 200 Delivered | 400 |
+| now rejected | binding | form-optional | A | ` Delivered` | 200 Delivered | 400 |
+| now rejected | binding | path | A | `Delivered ` | 200 Delivered | 400 |
+| now rejected | binding | query | A | `Delivered ` | 200 Delivered | 400 |
+| now rejected | binding | query-required | A | `Delivered ` | 200 Delivered | 400 |
+| now rejected | binding | form | A | `Delivered ` | 200 Delivered | 400 |
+| now rejected | binding | form-optional | A | `Delivered ` | 200 Delivered | 400 |
 | now rejected | binding | path | A | `InTransit,Delivered` | 200 Delivered | 400 |
 | now rejected | binding | query | A | `InTransit,Delivered` | 200 Delivered | 400 |
 | now rejected | binding | header | A | `InTransit,Delivered` | 200 Delivered | 400 |
@@ -219,6 +229,16 @@
 | error changed | binding | query-required | B | `delivered ` | 400 | EXC BadHttpRequestException(400) |
 | now rejected | binding | form | B | `delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
 | now rejected | binding | form-optional | B | `delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | path | B | ` Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | query | B | ` Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | query-required | B | ` Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | form | B | ` Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | form-optional | B | ` Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | path | B | `Delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | query | B | `Delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | query-required | B | `Delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | form | B | `Delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
+| now rejected | binding | form-optional | B | `Delivered ` | 200 Delivered | EXC BadHttpRequestException(400) |
 | now rejected | binding | path | B | `InTransit,Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
 | now rejected | binding | query | B | `InTransit,Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |
 | now rejected | binding | header | B | `InTransit,Delivered` | 200 Delivered | EXC BadHttpRequestException(400) |

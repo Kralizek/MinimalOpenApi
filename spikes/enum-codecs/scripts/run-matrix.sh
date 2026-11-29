@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 for mode in Baseline BodyFix Generic Specialized; do
   for tfm in net10.0 net11.0; do
     echo "== $mode / $tfm"
-    dotnet test EnumSpike.Tests --no-restore -c Release -f "$tfm" -p:EnumCodecMode="$mode" --logger "console;verbosity=minimal" 2>&1 \
+    dotnet test EnumSpike.Tests -c Release -f "$tfm" -p:EnumCodecMode="$mode" --logger "console;verbosity=minimal" 2>&1 \
       | grep -E "error|Passed!|Failed!|^\s+Failed " || true
   done
 done

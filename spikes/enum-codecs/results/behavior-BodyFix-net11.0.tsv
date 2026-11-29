@@ -1,0 +1,16 @@
+# mode=BodyFix runtime=.NET 11.0.0 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+behavior	endpoint metadata: produces	moa	probeParams	200:BindingEcho:application/json
+behavior	endpoint metadata: types	moa	probeParams	DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadatax14,ProducesResponseTypeMetadatax2,RouteDiagnosticsMetadata
+behavior	endpoint metadata: IParameterBindingMetadata	moa	probeParams	state:ShipmentState[TryParse]; Q:Nullable`1?; Qs:ShipmentState[]?; N:Nullable`1?; Cs:Nullable`1?; E:Nullable`1?; U:Nullable`1?; D:Nullable`1?; XState:Nullable`1?; XStates:ShipmentState[]?; SessionState:Nullable`1?[TryParse]; Tag:String?; handler:ProbeParamsEndpointBase; ct:CancellationToken
+behavior	ApiExplorer parameters	moa	probeParams	state:Path:ShipmentState!; q:Query:Nullable`1; qs:Query:ShipmentState[]; n:Query:Nullable`1; cs:Query:Nullable`1; e:Query:Nullable`1; u:Query:Nullable`1; d:Query:Nullable`1; X-State:Header:Nullable`1; X-States:Header:ShipmentState[]; SessionState:Query:Nullable`1; tag:Query:String
+behavior	endpoint filter: context.Arguments / GetArgument<Parameters>(1)	moa	probeParams	200 ShipmentState,Parameters,ProbeParamsEndpoint,CancellationToken | GetArgument OK (Delivered, q=InTransit)
+behavior	validation: AddValidation(), tag=ab (minLength 3)	moa	probeParams	200 {"path":"Delivered","query":"null","queries":"[]","numeric":"null","shadow":"null","empty":"null","accented":"null","defaulted":"null","header":"null","headers"…
+behavior	error: invalid path enum [TestServer, no middleware]	moa	probeParams	400
+behavior	error: invalid query enum [TestServer, no middleware]	moa	probeParams	400
+behavior	error: invalid path enum [TestServer, AddProblemDetails + UseExceptionHandler]	moa	probeParams	400
+behavior	error: invalid query enum [TestServer, AddProblemDetails + UseExceptionHandler]	moa	probeParams	400
+behavior	error: invalid path enum [TestServer, ThrowOnBadRequest=true]	moa	probeParams	EXC BadHttpRequestException
+behavior	error: invalid query enum [TestServer, ThrowOnBadRequest=true]	moa	probeParams	EXC BadHttpRequestException
+behavior	error: invalid path enum [Kestrel, no middleware]	moa	probeParams	400
+behavior	error: invalid query enum [Kestrel, no middleware]	moa	probeParams	400

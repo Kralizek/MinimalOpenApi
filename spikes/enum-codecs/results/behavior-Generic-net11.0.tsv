@@ -1,0 +1,59 @@
+# mode=Generic runtime=.NET 11.0.0 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+behavior	endpoint metadata: produces	moa	probeParams	200:BindingEcho:application/json
+behavior	endpoint metadata: types	moa	probeParams	DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadatax14,ProducesResponseTypeMetadatax2,RouteDiagnosticsMetadata
+behavior	endpoint metadata: IParameterBindingMetadata	moa	probeParams	state:ShipmentState[TryParse]; Q:Nullable`1?; Qs:ShipmentState[]?; N:Nullable`1?; Cs:Nullable`1?; E:Nullable`1?; U:Nullable`1?; D:Nullable`1?; XState:Nullable`1?; XStates:ShipmentState[]?; SessionState:Nullable`1?[TryParse]; Tag:String?; handler:ProbeParamsEndpointBase; ct:CancellationToken
+behavior	ApiExplorer parameters	moa	probeParams	state:Path:ShipmentState!; q:Query:Nullable`1; qs:Query:ShipmentState[]; n:Query:Nullable`1; cs:Query:Nullable`1; e:Query:Nullable`1; u:Query:Nullable`1; d:Query:Nullable`1; X-State:Header:Nullable`1; X-States:Header:ShipmentState[]; SessionState:Query:Nullable`1; tag:Query:String
+behavior	endpoint filter: context.Arguments / GetArgument<Parameters>(1)	moa	probeParams	200 ShipmentState,Parameters,ProbeParamsEndpoint,CancellationToken | GetArgument OK (Delivered, q=InTransit)
+behavior	endpoint metadata: produces	A	A.probeParams	200:BindingEcho:application/json
+behavior	endpoint metadata: types	A	A.probeParams	DisableCookieRedirectMetadata,HttpMethodMetadata,NullableContextAttribute,ParameterBindingMetadatax14,ProducesResponseTypeMetadatax2,RouteDiagnosticsMetadata
+behavior	endpoint metadata: IParameterBindingMetadata	A	A.probeParams	state:EnumParameter`2[TryParse]; Q:Nullable`1?; Qs:EnumParameter`2[]?; N:Nullable`1?; Cs:Nullable`1?; E:Nullable`1?; U:Nullable`1?; D:Nullable`1?; XState:Nullable`1?; XStates:EnumParameter`2[]?; SessionState:Nullable`1?[TryParse]; Tag:String?; handler:ProbeParamsEndpointBase; ct:CancellationToken
+behavior	ApiExplorer parameters	A	A.probeParams	state:Path:EnumParameter`2!; q:Query:Nullable`1; qs:Query:EnumParameter`2[]; n:Query:Nullable`1; cs:Query:Nullable`1; e:Query:Nullable`1; u:Query:Nullable`1; d:Query:Nullable`1; X-State:Header:Nullable`1; X-States:Header:EnumParameter`2[]; SessionState:Query:Nullable`1; tag:Query:String
+behavior	endpoint filter: context.Arguments / GetArgument<Parameters>(1)	A	A.probeParams	200 EnumParameter`2,ProbeParamsBindingA,ProbeParamsEndpoint,CancellationToken | GetArgument InvalidCastException
+behavior	endpoint metadata: produces	AS	AS.probeParams	200:BindingEcho:application/json
+behavior	endpoint metadata: types	AS	AS.probeParams	DisableCookieRedirectMetadata,HttpMethodMetadata,NullableContextAttribute,ParameterBindingMetadatax14,ProducesResponseTypeMetadatax2,RouteDiagnosticsMetadata
+behavior	endpoint metadata: IParameterBindingMetadata	AS	AS.probeParams	state:EnumParameter`2[TryParse]; Q:Nullable`1?; Qs:EnumParameter`2[]?; N:Nullable`1?; Cs:Nullable`1?; E:Nullable`1?; U:Nullable`1?; D:Nullable`1?; XState:Nullable`1?; XStates:EnumParameter`2[]?; SessionState:Nullable`1?[TryParse]; Tag:String?; handler:ProbeParamsEndpointBase; ct:CancellationToken
+behavior	ApiExplorer parameters	AS	AS.probeParams	state:Path:EnumParameter`2!; q:Query:Nullable`1; qs:Query:EnumParameter`2[]; n:Query:Nullable`1; cs:Query:Nullable`1; e:Query:Nullable`1; u:Query:Nullable`1; d:Query:Nullable`1; X-State:Header:Nullable`1; X-States:Header:EnumParameter`2[]; SessionState:Query:Nullable`1; tag:Query:String
+behavior	endpoint filter: context.Arguments / GetArgument<Parameters>(1)	AS	AS.probeParams	200 group filter: EnumParameter`2,ProbeParamsBindingA,ProbeParamsEndpoint,CancellationToken ;; ShipmentState,Parameters,ProbeParamsEndpoint,CancellationToken | GetArgument OK (Delivered, q=InTransit)
+behavior	endpoint metadata: produces	B	B.probeParams	200:BindingEcho:application/json
+behavior	endpoint metadata: types	B	B.probeParams	DisableCookieRedirectMetadata,HttpMethodMetadata,NullableContextAttribute,ParameterBindingMetadatax14,ProducesResponseTypeMetadatax2,RouteDiagnosticsMetadata
+behavior	endpoint metadata: IParameterBindingMetadata	B	B.probeParams	state:String[TryParse]; Q:String?; Qs:String[]?; N:String?; Cs:String?; E:String?; U:String?; D:String?; XState:String?; XStates:String[]?; SessionState:String?[TryParse]; Tag:String?; handler:ProbeParamsEndpointBase; ct:CancellationToken
+behavior	ApiExplorer parameters	B	B.probeParams	state:Path:String!; q:Query:String; qs:Query:String[]; n:Query:String; cs:Query:String; e:Query:String; u:Query:String; d:Query:String; X-State:Header:String; X-States:Header:String[]; SessionState:Query:String; tag:Query:String
+behavior	endpoint filter: context.Arguments / GetArgument<Parameters>(1)	B	B.probeParams	200 String,ProbeParamsBindingB,ProbeParamsEndpoint,CancellationToken | GetArgument InvalidCastException
+behavior	validation: AddValidation(), tag=ab (minLength 3)	moa	probeParams	200 {"path":"Delivered","query":"null","queries":"[]","numeric":"null","shadow":"null","empty":"null","accented":"null","defaulted":"null","header":"null","headers"…
+behavior	validation: AddValidation(), tag=ab (minLength 3)	A	A.probeParams	400 {"title":"One or more validation errors occurred.","status":400,"errors":{"Tag":["The field Tag must be a string or array type with a minimum length of '3'."]}}
+behavior	validation: AddValidation(), tag=ab (minLength 3)	AS	AS.probeParams	400 {"title":"One or more validation errors occurred.","status":400,"errors":{"Tag":["The field Tag must be a string or array type with a minimum length of '3'."]}}
+behavior	validation: AddValidation(), tag=ab (minLength 3)	B	B.probeParams	400 {"title":"One or more validation errors occurred.","status":400,"errors":{"Tag":["The field Tag must be a string or array type with a minimum length of '3'."]}}
+behavior	validation: AddValidation(), user-code endpoint [MinLength(3)] string x=ab	V	V.sanity	400 {"title":"One or more validation errors occurred.","status":400,"errors":{"x":["The field x must be a string or array type with a minimum length of '3'."]}}
+behavior	error: invalid path enum [TestServer, no middleware]	moa	probeParams	400
+behavior	error: invalid query enum [TestServer, no middleware]	moa	probeParams	400
+behavior	error: invalid path enum [TestServer, no middleware]	A	A.probeParams	400
+behavior	error: invalid query enum [TestServer, no middleware]	A	A.probeParams	400
+behavior	error: invalid path enum [TestServer, no middleware]	AS	AS.probeParams	400
+behavior	error: invalid query enum [TestServer, no middleware]	AS	AS.probeParams	400
+behavior	error: invalid path enum [TestServer, no middleware]	B	B.probeParams	EXC BadHttpRequestException
+behavior	error: invalid query enum [TestServer, no middleware]	B	B.probeParams	EXC BadHttpRequestException
+behavior	error: invalid path enum [TestServer, AddProblemDetails + UseExceptionHandler]	moa	probeParams	400
+behavior	error: invalid query enum [TestServer, AddProblemDetails + UseExceptionHandler]	moa	probeParams	400
+behavior	error: invalid path enum [TestServer, AddProblemDetails + UseExceptionHandler]	A	A.probeParams	400
+behavior	error: invalid query enum [TestServer, AddProblemDetails + UseExceptionHandler]	A	A.probeParams	400
+behavior	error: invalid path enum [TestServer, AddProblemDetails + UseExceptionHandler]	AS	AS.probeParams	400
+behavior	error: invalid query enum [TestServer, AddProblemDetails + UseExceptionHandler]	AS	AS.probeParams	400
+behavior	error: invalid path enum [TestServer, AddProblemDetails + UseExceptionHandler]	B	B.probeParams	400 application/problem+json {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"traceId":"00-e9afbcc37fbe49dda011f3b0039321c4-f613f603a6183080-…
+behavior	error: invalid query enum [TestServer, AddProblemDetails + UseExceptionHandler]	B	B.probeParams	400 application/problem+json {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"traceId":"00-10d1a8315c2ea95be65f075629380360-840260892dfd856f-…
+behavior	error: invalid path enum [TestServer, ThrowOnBadRequest=true]	moa	probeParams	EXC BadHttpRequestException
+behavior	error: invalid query enum [TestServer, ThrowOnBadRequest=true]	moa	probeParams	EXC BadHttpRequestException
+behavior	error: invalid path enum [TestServer, ThrowOnBadRequest=true]	A	A.probeParams	EXC BadHttpRequestException
+behavior	error: invalid query enum [TestServer, ThrowOnBadRequest=true]	A	A.probeParams	EXC BadHttpRequestException
+behavior	error: invalid path enum [TestServer, ThrowOnBadRequest=true]	AS	AS.probeParams	EXC BadHttpRequestException
+behavior	error: invalid query enum [TestServer, ThrowOnBadRequest=true]	AS	AS.probeParams	EXC BadHttpRequestException
+behavior	error: invalid path enum [TestServer, ThrowOnBadRequest=true]	B	B.probeParams	EXC BadHttpRequestException
+behavior	error: invalid query enum [TestServer, ThrowOnBadRequest=true]	B	B.probeParams	EXC BadHttpRequestException
+behavior	error: invalid path enum [Kestrel, no middleware]	moa	probeParams	400
+behavior	error: invalid query enum [Kestrel, no middleware]	moa	probeParams	400
+behavior	error: invalid path enum [Kestrel, no middleware]	A	A.probeParams	400
+behavior	error: invalid query enum [Kestrel, no middleware]	A	A.probeParams	400
+behavior	error: invalid path enum [Kestrel, no middleware]	AS	AS.probeParams	400
+behavior	error: invalid query enum [Kestrel, no middleware]	AS	AS.probeParams	400
+behavior	error: invalid path enum [Kestrel, no middleware]	B	B.probeParams	400
+behavior	error: invalid query enum [Kestrel, no middleware]	B	B.probeParams	400
