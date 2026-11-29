@@ -1,0 +1,219 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+using MinimalOpenAPI.Enums;
+
+namespace MinimalOpenAPI.Runtime.Tests;
+
+[JsonConverter(typeof(CodecEnumJsonConverter<Shipment, ShipmentCodec>))]
+public enum Shipment
+{
+    InTransit,
+    Delivered,
+    Empty,
+    Tag,
+    Long,
+}
+
+/// <summary>A hand-written codec in the shape the generator emits.</summary>
+public sealed class ShipmentCodec : IEnumCodec<Shipment>
+{
+    public static readonly string LongValue = new('x', 300);
+
+    private ShipmentCodec()
+    {
+    }
+
+    public static string SchemaName => "Shipment";
+
+    public static bool TryParse(ReadOnlySpan<char> value, out Shipment result)
+    {
+        switch (value)
+        {
+            case "in-transit": result = Shipment.InTransit; return true;
+            case "delivered": result = Shipment.Delivered; return true;
+            case "": result = Shipment.Empty; return true;
+            case "<tag>": result = Shipment.Tag; return true;
+        }
+
+        if (value.SequenceEqual(LongValue))
+        {
+            result = Shipment.Long;
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    public static string? Format(Shipment value) => value switch
+    {
+        Shipment.InTransit => "in-transit",
+        Shipment.Delivered => "delivered",
+        Shipment.Empty => "",
+        Shipment.Tag => "<tag>",
+        Shipment.Long => LongValue,
+        _ => null,
+    };
+
+    public static ReadOnlySpan<byte> FormatUtf8(Shipment value) => value switch
+    {
+        Shipment.InTransit => "in-transit"u8,
+        Shipment.Delivered => "delivered"u8,
+        Shipment.Tag => "<tag>"u8,
+        _ => default,
+    };
+}
+
+public sealed record Holder(Shipment State, Shipment? Optional, Shipment[] List, Dictionary<Shipment, int> Map);
+
+[TestFixture]
+public class EnumInfrastructureTests
+{
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    [TestCase("\"in-transit\"", Shipment.InTransit)]
+    [TestCase("\"delivered\"", Shipment.Delivered)]
+    [TestCase("\"\"", Shipment.Empty)]
+    [TestCase("\"\\u0064elivered\"", Shipment.Delivered)]
+    public void Reads_values_the_codec_accepts(string json, Shipment expected)
+        => Assert.That(JsonSerializer.Deserialize<Shipment>(json, Web), Is.EqualTo(expected));
+
+    [Test]
+    public void Reads_values_longer_than_the_stack_buffer()
+        => Assert.That(JsonSerializer.Deserialize<Shipment>($"\"{ShipmentCodec.LongValue}\"", Web), Is.EqualTo(Shipment.Long));
+
+    [TestCase("\"Delivered\"")]
+    [TestCase("\"1\"")]
+    [TestCase("1")]
+    [TestCase("true")]
+    [TestCase("{}")]
+    public void Rejects_other_values_and_tokens(string json)
+        => Assert.That(() => JsonSerializer.Deserialize<Shipment>(json, Web), Throws.InstanceOf<JsonException>());
+
+    [Test]
+    public void Writes_the_authored_values_in_every_location()
+    {
+        var holder = new Holder(Shipment.InTransit, Shipment.Empty, [Shipment.Delivered, Shipment.Long], new() { [Shipment.InTransit] = 1, [Shipment.Empty] = 2 });
+
+        var json = JsonSerializer.Serialize(holder, Web);
+
+        Assert.That(json, Is.EqualTo(
+            """{"state":"in-transit","optional":"","list":["delivered",""" + "\"" + ShipmentCodec.LongValue + "\"" + """],"map":{"in-transit":1,"":2}}"""));
+        Assert.That(JsonSerializer.Deserialize<Holder>(json, Web), Is.EqualTo(holder).Using<Holder>((a, b) =>
+            a.State == b.State && a.Optional == b.Optional && a.List.SequenceEqual(b.List) && a.Map.Count == b.Map.Count && a.Map.All(e => b.Map[e.Key] == e.Value)));
+    }
+
+    [Test]
+    public void Nullable_enums_read_and_write_null()
+    {
+        Assert.That(JsonSerializer.Serialize<Shipment?>(null, Web), Is.EqualTo("null"));
+        Assert.That(JsonSerializer.Deserialize<Shipment?>("null", Web), Is.Null);
+    }
+
+    [Test]
+    public void Naming_policies_do_not_change_the_authored_values()
+    {
+        var options = new JsonSerializerOptions(Web) { DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseUpper };
+
+        Assert.That(
+            JsonSerializer.Serialize(new Dictionary<Shipment, int> { [Shipment.InTransit] = 1 }, options),
+            Is.EqualTo("""{"in-transit":1}"""));
+    }
+
+    [Test]
+    public void Writes_are_escaped_by_the_configured_encoder()
+    {
+        Assert.That(JsonSerializer.Serialize(Shipment.Tag, Web), Is.EqualTo("\"\\u003Ctag\\u003E\""), "default encoder");
+
+        var relaxed = new JsonSerializerOptions(Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        Assert.That(JsonSerializer.Serialize(Shipment.Tag, relaxed), Is.EqualTo("\"<tag>\""));
+        Assert.That(JsonSerializer.Serialize(new Dictionary<Shipment, int> { [Shipment.Tag] = 1 }, relaxed), Is.EqualTo("""{"<tag>":1}"""));
+
+        // A caller-provided writer keeps its own encoder.
+        var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            JsonSerializer.Serialize(writer, Shipment.Tag, Web);
+        Assert.That(Encoding.UTF8.GetString(buffer.ToArray()), Is.EqualTo("\"<tag>\""));
+    }
+
+    [Test]
+    public void Undefined_values_fail_to_serialize()
+    {
+        var exception = Assert.Throws<JsonException>(() => JsonSerializer.Serialize((Shipment)42, Web));
+        Assert.That(exception!.Message, Does.Contain("42").And.Contain("Shipment"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new Dictionary<Shipment, int> { [(Shipment)42] = 1 }, Web));
+    }
+
+    [Test]
+    public void Invalid_dictionary_keys_are_rejected()
+        => Assert.That(() => JsonSerializer.Deserialize<Dictionary<Shipment, int>>("""{"Delivered":1}""", Web), Throws.InstanceOf<JsonException>());
+
+    [Test]
+    public void Parameter_adapter_parses_with_the_codec()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(EnumParameter<Shipment, ShipmentCodec>.TryParse("in-transit", null, out var parsed), Is.True);
+            Assert.That(parsed.Value, Is.EqualTo(Shipment.InTransit));
+            Assert.That(parsed.ToString(), Is.EqualTo("in-transit"));
+            Assert.That(EnumParameter<Shipment, ShipmentCodec>.TryParse("InTransit", null, out _), Is.False);
+            Assert.That(EnumParameter<Shipment, ShipmentCodec>.TryParse("0", null, out _), Is.False);
+            Assert.That(EnumParameter<Shipment, ShipmentCodec>.TryParse(null, null, out _), Is.False);
+            Assert.That(EnumParameter<Shipment, ShipmentCodec>.Parse("delivered", null).Value, Is.EqualTo(Shipment.Delivered));
+            Assert.That(() => EnumParameter<Shipment, ShipmentCodec>.Parse("x", null), Throws.InstanceOf<FormatException>());
+            Assert.That(new EnumParameter<Shipment, ShipmentCodec>((Shipment)42).ToString(), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Optional_adapter_treats_empty_text_as_no_value_unless_it_is_authored()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OptionalEnumParameter<Shipment, ShipmentCodec>.TryParse("", null, out var empty), Is.True);
+            Assert.That(empty.Value, Is.EqualTo(Shipment.Empty), "\"\" is an authored value of Shipment");
+            Assert.That(OptionalEnumParameter<Shipment, ShipmentCodec>.TryParse("delivered", null, out var delivered), Is.True);
+            Assert.That(delivered.Value, Is.EqualTo(Shipment.Delivered));
+            Assert.That(OptionalEnumParameter<Shipment, ShipmentCodec>.TryParse("x", null, out _), Is.False);
+            Assert.That(OptionalEnumParameter<Unauthored, UnauthoredCodec>.TryParse("", null, out var none), Is.True);
+            Assert.That(none.Value, Is.Null);
+            Assert.That(none.ToString(), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Unwrap_projects_adapter_arrays()
+    {
+        Assert.That(EnumParameter.Unwrap<Shipment, ShipmentCodec>(null), Is.Null);
+        Assert.That(
+            EnumParameter.Unwrap([new EnumParameter<Shipment, ShipmentCodec>(Shipment.Delivered), new(Shipment.InTransit)]),
+            Is.EqualTo(new[] { Shipment.Delivered, Shipment.InTransit }));
+    }
+
+    public enum Unauthored
+    {
+        Only,
+    }
+
+    public sealed class UnauthoredCodec : IEnumCodec<Unauthored>
+    {
+        private UnauthoredCodec()
+        {
+        }
+
+        public static string SchemaName => "Unauthored";
+
+        public static bool TryParse(ReadOnlySpan<char> value, out Unauthored result)
+        {
+            result = Unauthored.Only;
+            return value.SequenceEqual("only");
+        }
+
+        public static string? Format(Unauthored value) => value == Unauthored.Only ? "only" : null;
+
+        public static ReadOnlySpan<byte> FormatUtf8(Unauthored value) => value == Unauthored.Only ? "only"u8 : default;
+    }
+}
