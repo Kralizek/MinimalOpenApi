@@ -130,7 +130,7 @@ internal sealed class SchemaUnionAnalysis
         void CheckBinding(OpenApiSchema schema, string path)
         {
             if (AllOfSchemaFlattener.ContainsUnion(schema, document.Schemas))
-                unsupportedSchemas.Add(new UnsupportedUnionSchema(path, "schema unions are only supported in JSON payloads"));
+                unsupportedSchemas.Add(new UnsupportedUnionSchema(path, "schema unions are only supported in application/json request and response bodies"));
         }
 
         void Visit(OpenApiSchema schema, string path, string name, SchemaGenerationScope scope, bool componentRoot = false)

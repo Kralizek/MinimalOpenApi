@@ -161,7 +161,7 @@ public sealed class UnionGenerationTests
 
         var (result, _) = RunGenerator(spec, "openapi.yaml");
         var message = result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage();
-        Assert.That(message, Does.Contain("operations/search/parameters/term").And.Contain("only supported in JSON payloads"));
+        Assert.That(message, Does.Contain("operations/search/parameters/term").And.Contain("only supported in application/json request and response bodies"));
     }
 
     [TestCase("openapi.yaml")]
@@ -376,6 +376,34 @@ public sealed class UnionGenerationTests
         Assert.That(dtos, Does.Contain("public required Value Value { get; init; }"));
         Assert.That(handler, Does.Contain(parameter));
         Assert.That(dtos, Does.Not.Match(@"\b(record|union) Alias\b"));
+    }
+
+    [Test]
+    public void Union_in_a_problem_response_reports_MOA025_without_failing_generation()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            paths:
+              /values:
+                get:
+                  operationId: getValue
+                  responses:
+                    '200': { description: OK }
+                    '400':
+                      description: Bad request
+                      content:
+                        application/problem+json:
+                          schema:
+                            oneOf:
+                              - type: string
+                              - type: boolean
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Id), Has.None.EqualTo("CS8785"));
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("operations/getValue/responses/400").And.Contain("only supported in application/json request and response bodies"));
     }
 
     private static (Microsoft.CodeAnalysis.GeneratorDriverRunResult Result, Microsoft.CodeAnalysis.Compilation OutputCompilation)

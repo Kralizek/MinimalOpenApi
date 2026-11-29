@@ -156,7 +156,9 @@ internal static class HandlerBaseGenerator
 
         foreach (var response in problemResponses)
         {
-            AppendProblemResultWrapper(sb, response, contractsNs, localResolver);
+            // Same resolver as the other response types, so a problem payload resolves an inline union
+            // like any other response if unions are ever accepted there; inline records fall back to localResolver.
+            AppendProblemResultWrapper(sb, response, contractsNs, ResolverFor(SchemaGenerationScope.Response));
             sb.AppendLine();
         }
 
