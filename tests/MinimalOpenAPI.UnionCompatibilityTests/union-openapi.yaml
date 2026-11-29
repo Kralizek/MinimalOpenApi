@@ -73,6 +73,16 @@ components:
       oneOf:
         - $ref: '#/components/schemas/GeneratedDog'
         - $ref: '#/components/schemas/GeneratedCat'
+    MappedBird:
+      type: object
+      required: [name, wingspan]
+      properties:
+        name: { type: string }
+        wingspan: { type: integer }
+    MappedPet:
+      oneOf:
+        - $ref: '#/components/schemas/GeneratedDog'
+        - $ref: '#/components/schemas/MappedBird'
     GeneratedCreated:
       type: object
       required: [kind, id]

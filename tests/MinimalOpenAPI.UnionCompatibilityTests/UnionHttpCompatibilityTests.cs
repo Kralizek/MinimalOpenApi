@@ -38,6 +38,8 @@ public sealed class UnionHttpCompatibilityTests
         _app.MapPost("/event", static (Event payload, HttpContext context) => Echo(context, payload));
         _app.MapPost("/generated-pet", static (GeneratedPet payload, HttpContext context) =>
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
+        _app.MapPost("/mapped-pet", static (MappedPet payload, HttpContext context) =>
+            EchoGenerated(context, payload, payload.Value?.GetType().Name));
         _app.MapPost("/generated-event", static (GeneratedEvent payload, HttpContext context) =>
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
         _app.MapPost("/generated-labels", static (GeneratedLabels payload) => TypedResults.Ok(new
@@ -107,6 +109,16 @@ public sealed class UnionHttpCompatibilityTests
     [TestCase("""{"name":"Mog","lives":9}""", "GeneratedCat")]
     public Task GeneratedStructuralUnion_RoundTripsThroughMinimalApi(string json, string expectedCase)
         => AssertRoundTripAsync("/generated-pet", json, expectedCase);
+
+    [TestCase("""{"name":"Rex","breed":"Husky"}""", "GeneratedDog")]
+    [TestCase("""{"name":"Tweety","wingspan":20}""", "Bird")]
+    public Task UnionWithAMappedCase_RoundTripsTheExistingClrType(string json, string expectedCase)
+        => AssertRoundTripAsync("/mapped-pet", json, expectedCase);
+
+    [TestCase("""{"name":"Unknown"}""")]
+    [TestCase("""{"name":"Unknown","breed":"Husky","wingspan":20}""")]
+    public Task UnionWithAMappedCase_RejectsAmbiguousPayloads(string json)
+        => AssertRejectedAsync("/mapped-pet", json);
 
     [TestCase("""{"id":42,"kind":"created"}""", "GeneratedCreated")]
     [TestCase("""{"kind":"deleted","id":42}""", "GeneratedDeleted")]

@@ -223,7 +223,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     input.Right.ReportsReferencedMissingHandlers);
             });
 
-        // 5. Combine parsed docs with discovered classes
+        var hasJsonUnionSupport = context.CompilationProvider.Select(static (compilation, _) =>
+            compilation.GetTypeByMetadataName("System.Text.Json.Serialization.JsonUnionAttribute")
+                ?.ContainingAssembly.Identity.Name == "System.Text.Json");
+
+        // 5. Combine parsed docs with discovered classes and consumer capabilities
         var combined = parsedDocuments.Collect()
             .Combine(classDeclarations.Collect())
             .Combine(duplicateSpecNames)
@@ -231,8 +235,9 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(projectKind.Combine(referencedEntryPoints).Combine(typeMappings));
 
         // 6. Generate source files
-        context.RegisterSourceOutput(combined, (spc, input) =>
+        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport), (spc, pair) =>
         {
+            var (input, supportsJsonUnions) = pair;
             var isLibrary = input.Right.Left.Left.IsLibrary;
             var referenced = input.Right.Left.Right;
             var pipeline = input.Left;
@@ -245,7 +250,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             foreach (var document in documents)
             {
                 needsUnionPolyfills |= GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced,
-                    mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : NoMappedTypes);
+                    mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : NoMappedTypes, supportsJsonUnions);
             }
 
             if (needsUnionPolyfills)
@@ -261,7 +266,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, List<OpenApiResponse>>> handlerResponses,
         bool isLibrary,
         ReferencedMetadata referenced,
-        IReadOnlyDictionary<string, MappedClrType> mappedTypes)
+        IReadOnlyDictionary<string, MappedClrType> mappedTypes,
+        bool supportsJsonUnions)
     {
         if (!TryCreateGenerationInput(spc, input, out var generationInput))
             return false;
@@ -275,7 +281,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             handlerResponses.TryGetValue(generationInput.Path, out var responses) ? responses : new Dictionary<string, List<OpenApiResponse>>(),
             isLibrary,
             referenced,
-            mappedTypes);
+            mappedTypes,
+            supportsJsonUnions);
     }
 
     private static bool TryCreateGenerationInput(
@@ -940,7 +947,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         IReadOnlyDictionary<string, List<OpenApiResponse>> handlerResponses,
         bool isLibrary,
         ReferencedMetadata referenced,
-        IReadOnlyDictionary<string, MappedClrType> mappedTypes)
+        IReadOnlyDictionary<string, MappedClrType> mappedTypes,
+        bool supportsJsonUnions)
     {
         var doc = input.Document;
         var rootNamespace = input.RootNamespace;
@@ -1066,6 +1074,14 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
         if (unionAnalysis.UnsupportedSchemas.Count > 0)
             return false;
+
+        if (unionAnalysis.HasUnions && !supportsJsonUnions)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.MissingJsonUnionSupport,
+                CreateOpenApiLocation(openApiFilePath)));
+            return false;
+        }
 
         // Generate DTOs
         var hasUnionTypes = false;

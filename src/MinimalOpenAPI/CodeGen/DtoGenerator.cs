@@ -266,7 +266,7 @@ internal static class DtoGenerator
 
         var caseTypes = definition.Cases
             .Select(unionCase => unionCase.ComponentReference is { } reference
-                ? directionality.ResolveSchemaReference(reference, scope)
+                ? directionality.ResolveMapped(reference)?.TypeName ?? directionality.ResolveSchemaReference(reference, scope)
                 : unionCase.TypeName)
             .ToArray();
 
@@ -277,6 +277,10 @@ internal static class DtoGenerator
         else if (definition.ClassifierKind == UnionClassifierKind.Discriminator)
         {
             sb.AppendLine($"[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof({name}JsonClassifier))]");
+        }
+        else
+        {
+            sb.AppendLine("[global::System.Text.Json.Serialization.JsonUnion]");
         }
 
         TypeMapper.AppendGeneratedAttributes(sb);

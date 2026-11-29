@@ -14,6 +14,11 @@ public sealed record Cat(
     string Name,
     [property: JsonRequired] int Lives);
 
+/// <summary>Existing type that <c>MappedBird</c> is mapped to with <c>&lt;MinimalOpenApiType&gt;</c>.</summary>
+public sealed record Bird(
+    [property: JsonRequired] string Name,
+    [property: JsonRequired] int Wingspan);
+
 [JsonUnion(TypeClassifier = typeof(EventClassifier))]
 public union Event(Created, Deleted);
 
