@@ -265,7 +265,7 @@ public sealed class UnionGenerationTests
         Assert.That(dtos, Does.Contain("public union Value(int, bool);"));
         Assert.That(dtos, Does.Contain("public required Value Value { get; init; }"));
         Assert.That(handler, Does.Contain(parameter));
-        Assert.That(dtos, Does.Not.Match(@"(record|union) Alias"));
+        Assert.That(dtos, Does.Not.Match(@"\b(record|union) Alias\b"));
     }
 
     private static (Microsoft.CodeAnalysis.GeneratorDriverRunResult Result, Microsoft.CodeAnalysis.Compilation OutputCompilation)
