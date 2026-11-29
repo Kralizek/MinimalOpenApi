@@ -140,6 +140,23 @@ public class EnumInfrastructureTests
     }
 
     [Test]
+    public void A_converter_shared_by_options_with_different_encoders_escapes_for_each()
+    {
+        var converter = new CodecEnumJsonConverter<Shipment, ShipmentCodec>();
+        var strict = new JsonSerializerOptions(Web) { Converters = { converter } };
+        var relaxed = new JsonSerializerOptions(Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { converter } };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonSerializer.Serialize(Shipment.Tag, strict), Is.EqualTo("\"\\u003Ctag\\u003E\""));
+            Assert.That(JsonSerializer.Serialize(Shipment.Tag, relaxed), Is.EqualTo("\"<tag>\""));
+            Assert.That(JsonSerializer.Serialize(Shipment.Tag, strict), Is.EqualTo("\"\\u003Ctag\\u003E\""));
+            Assert.That(JsonSerializer.Serialize(new[] { Shipment.InTransit, Shipment.Empty, Shipment.Long }, relaxed),
+                Is.EqualTo("[\"in-transit\",\"\",\"" + ShipmentCodec.LongValue + "\"]"));
+        });
+    }
+
+    [Test]
     public void Undefined_values_fail_to_serialize()
     {
         var exception = Assert.Throws<JsonException>(() => JsonSerializer.Serialize((Shipment)42, Web));
@@ -192,6 +209,26 @@ public class EnumInfrastructureTests
 
         Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(Web), Is.True);
         Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(application), Is.False);
+    }
+
+    [Test]
+    public void GetHandlerArgument_returns_arguments_and_projects_binding_types()
+    {
+        var context = Microsoft.AspNetCore.Http.EndpointFilterInvocationContext.Create(
+            new Microsoft.AspNetCore.Http.DefaultHttpContext(),
+            new EnumParameter<Shipment, ShipmentCodec>(Shipment.Delivered),
+            Shipment.InTransit,
+            (string?)null,
+            new OptionalEnumParameter<Shipment, ShipmentCodec>(null));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.GetHandlerArgument<Shipment>(0), Is.EqualTo(Shipment.Delivered), "projected");
+            Assert.That(context.GetHandlerArgument<Shipment>(1), Is.EqualTo(Shipment.InTransit), "as is");
+            Assert.That(context.GetHandlerArgument<string?>(2), Is.Null);
+            Assert.That(context.GetHandlerArgument<Shipment?>(3), Is.Null);
+            Assert.That(() => context.GetHandlerArgument<int>(1), Throws.InstanceOf<InvalidCastException>());
+        });
     }
 
     [Test]

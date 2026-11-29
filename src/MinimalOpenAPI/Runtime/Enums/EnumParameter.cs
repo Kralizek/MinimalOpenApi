@@ -18,7 +18,7 @@ namespace MinimalOpenAPI.Enums;
 /// <typeparam name="TEnum">The generated enum.</typeparam>
 /// <typeparam name="TCodec">The enum's generated codec.</typeparam>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public readonly struct EnumParameter<TEnum, TCodec> : IParsable<EnumParameter<TEnum, TCodec>>
+public readonly struct EnumParameter<TEnum, TCodec> : IParsable<EnumParameter<TEnum, TCodec>>, IHandlerArgument<TEnum>
     where TEnum : struct, Enum
     where TCodec : IEnumCodec<TEnum>
 {
@@ -27,6 +27,9 @@ public readonly struct EnumParameter<TEnum, TCodec> : IParsable<EnumParameter<TE
 
     /// <summary>The bound member.</summary>
     public TEnum Value { get; }
+
+    /// <summary>Returns <see cref="Value"/>.</summary>
+    public TEnum ToHandlerArgument() => Value;
 
     /// <summary>Parses wire text with the enum's codec.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out EnumParameter<TEnum, TCodec> result)
@@ -60,7 +63,7 @@ public readonly struct EnumParameter<TEnum, TCodec> : IParsable<EnumParameter<TE
 /// <typeparam name="TEnum">The generated enum.</typeparam>
 /// <typeparam name="TCodec">The enum's generated codec.</typeparam>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public readonly struct OptionalEnumParameter<TEnum, TCodec> : IParsable<OptionalEnumParameter<TEnum, TCodec>>
+public readonly struct OptionalEnumParameter<TEnum, TCodec> : IParsable<OptionalEnumParameter<TEnum, TCodec>>, IHandlerArgument<TEnum?>
     where TEnum : struct, Enum
     where TCodec : IEnumCodec<TEnum>
 {
@@ -69,6 +72,9 @@ public readonly struct OptionalEnumParameter<TEnum, TCodec> : IParsable<Optional
 
     /// <summary>The bound member, or <see langword="null"/> for an empty field.</summary>
     public TEnum? Value { get; }
+
+    /// <summary>Returns <see cref="Value"/>.</summary>
+    public TEnum? ToHandlerArgument() => Value;
 
     /// <summary>Parses wire text with the enum's codec; empty text that the codec rejects has no value.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out OptionalEnumParameter<TEnum, TCodec> result)

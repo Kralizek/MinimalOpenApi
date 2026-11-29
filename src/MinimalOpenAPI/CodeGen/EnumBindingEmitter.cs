@@ -222,7 +222,7 @@ internal sealed class OperationEnumBinding
     {
         const string indent = "            ";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{_handlerType}.Parameters\"/>.</summary>");
-        sb.AppendLine("        internal sealed class Parameters");
+        sb.AppendLine($"        internal sealed class Parameters : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.Parameters>");
         sb.AppendLine("        {");
         foreach (var (parameter, type, binding) in _parameters!)
         {
@@ -243,7 +243,7 @@ internal sealed class OperationEnumBinding
             sb.AppendLine();
         }
 
-        sb.AppendLine($"{indent}public {_handlerType}.Parameters ToHandlerModel() => new()");
+        sb.AppendLine($"{indent}public {_handlerType}.Parameters ToHandlerArgument() => new()");
         sb.AppendLine($"{indent}{{");
         foreach (var (parameter, _, binding) in _parameters!)
         {
@@ -259,7 +259,7 @@ internal sealed class OperationEnumBinding
     {
         const string indent = "            ";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{_handlerType}.{record.TypeName}\"/>.</summary>");
-        sb.AppendLine($"        internal sealed class {record.TypeName}");
+        sb.AppendLine($"        internal sealed class {record.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.{record.TypeName}>");
         sb.AppendLine("        {");
         var projections = new List<string>(record.Fields.Count);
         foreach (var field in record.Fields)
@@ -271,8 +271,8 @@ internal sealed class OperationEnumBinding
                 var twin = _twins!.Contains(nested);
                 boundType = (twin ? nested : $"{_handlerType}.{nested}") + (field.Nullable ? "?" : string.Empty);
                 projection = !twin ? field.CSharpName
-                    : field.Nullable ? $"{field.CSharpName}?.ToHandlerModel()"
-                    : $"{field.CSharpName}.ToHandlerModel()";
+                    : field.Nullable ? $"{field.CSharpName}?.ToHandlerArgument()"
+                    : $"{field.CSharpName}.ToHandlerArgument()";
             }
             else if (_emitter.Resolve(field.CSharpType, optionalForm: field.Nullable) is { } binding)
             {
@@ -291,7 +291,7 @@ internal sealed class OperationEnumBinding
             projections.Add($"{indent}    {field.CSharpName} = {projection},");
         }
 
-        sb.AppendLine($"{indent}public {_handlerType}.{record.TypeName} ToHandlerModel() => new()");
+        sb.AppendLine($"{indent}public {_handlerType}.{record.TypeName} ToHandlerArgument() => new()");
         sb.AppendLine($"{indent}{{");
         foreach (var projection in projections)
             sb.AppendLine(projection);

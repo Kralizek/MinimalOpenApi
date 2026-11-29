@@ -236,6 +236,18 @@ public sealed class EnumBindingTests
     }
 
     [Test]
+    public async Task Endpoint_filters_read_the_handler_arguments_with_GetHandlerArgument()
+    {
+        var bound = Guid.NewGuid().ToString();
+        var plain = Guid.NewGuid().ToString();
+        await GetEchoAsync("/binding/in-transit?q=Delivered&qs=delivered&qs=in-transit", request => request.Headers.Add(ObservedArguments.Header, bound));
+        await GetEchoAsync("/plain/7?name=x", request => request.Headers.Add(ObservedArguments.Header, plain));
+
+        Assert.That(ObservedArguments.HandlerArguments[bound], Is.EqualTo("InTransit:Delivered:Delivered+InTransit"), "projected from the binding types");
+        Assert.That(ObservedArguments.HandlerArguments[plain], Is.EqualTo("7:x"), "the arguments themselves");
+    }
+
+    [Test]
     public async Task Endpoint_filters_observe_the_handler_types_of_other_operations()
     {
         var key = Guid.NewGuid().ToString();

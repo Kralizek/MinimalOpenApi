@@ -257,10 +257,10 @@ internal static class EndpointMappingGenerator
         }
 
         if (operation.Parameters.Any(p => p.Location != ParameterLocation.Path))
-            args.Add(enumBinding is { BindsParameters: true } ? "parameters.ToHandlerModel()" : "parameters");
+            args.Add(enumBinding is { BindsParameters: true } ? "parameters.ToHandlerArgument()" : "parameters");
 
         if (TypeMapper.ShouldGenerateBody(operation.RequestBody))
-            args.Add(enumBinding is { BindsForm: true } ? "request?.ToHandlerModel()!" : "request");
+            args.Add(enumBinding is { BindsForm: true } ? "request?.ToHandlerArgument()!" : "request");
 
         args.Add("ct");
 

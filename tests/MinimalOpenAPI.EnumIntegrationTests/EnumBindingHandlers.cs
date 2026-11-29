@@ -75,6 +75,9 @@ internal static class ObservedArguments
 
     public static ConcurrentDictionary<string, string> ByRequest { get; } = new();
 
+    /// <summary>What a filter reads with <c>GetHandlerArgument</c>, by request.</summary>
+    public static ConcurrentDictionary<string, string> HandlerArguments { get; } = new();
+
     public static void Observe(RouteHandlerBuilder endpoint)
         => endpoint.AddEndpointFilter(static (context, next) =>
         {
@@ -86,12 +89,35 @@ internal static class ObservedArguments
 
 public sealed class BindParametersEndpointConfiguration : BindParametersEndpointConfigurationBase
 {
-    public override void Configure(RouteHandlerBuilder endpoint) => ObservedArguments.Observe(endpoint);
+    public override void Configure(RouteHandlerBuilder endpoint)
+    {
+        ObservedArguments.Observe(endpoint);
+        endpoint.AddEndpointFilter(static (context, next) =>
+        {
+            if (context.HttpContext.Request.Headers.TryGetValue(ObservedArguments.Header, out var key))
+            {
+                var state = context.GetHandlerArgument<ShipmentState>(0);
+                var parameters = context.GetHandlerArgument<BindParametersEndpointBase.Parameters>(1);
+                ObservedArguments.HandlerArguments[key.ToString()] = $"{state}:{parameters.Q}:{string.Join("+", parameters.Qs ?? [])}";
+            }
+
+            return next(context);
+        });
+    }
 }
 
 public sealed class BindPlainEndpointConfiguration : BindPlainEndpointConfigurationBase
 {
-    public override void Configure(RouteHandlerBuilder endpoint) => ObservedArguments.Observe(endpoint);
+    public override void Configure(RouteHandlerBuilder endpoint)
+    {
+        ObservedArguments.Observe(endpoint);
+        endpoint.AddEndpointFilter(static (context, next) =>
+        {
+            if (context.HttpContext.Request.Headers.TryGetValue(ObservedArguments.Header, out var key))
+                ObservedArguments.HandlerArguments[key.ToString()] = $"{context.GetHandlerArgument<int>(0)}:{context.GetHandlerArgument<BindPlainEndpointBase.Parameters>(1).Name}";
+            return next(context);
+        });
+    }
 }
 
 public sealed class BindFormEndpointConfiguration : BindFormEndpointConfigurationBase
