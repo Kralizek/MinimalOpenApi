@@ -378,6 +378,33 @@ public sealed class UnionGenerationTests
         Assert.That(dtos, Does.Not.Match(@"\b(record|union) Alias\b"));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Component_named_like_a_discriminator_classifier_reports_MOA014(bool componentFirst)
+    {
+        const string union = """
+                Dog: { type: object, required: [kind], properties: { kind: { type: string } } }
+                Cat: { type: object, required: [kind], properties: { kind: { type: string } } }
+                Pet:
+                  oneOf: [ { $ref: '#/components/schemas/Dog' }, { $ref: '#/components/schemas/Cat' } ]
+                  discriminator: { propertyName: kind, mapping: { dog: '#/components/schemas/Dog', cat: '#/components/schemas/Cat' } }
+            """;
+        const string component = """
+                PetJsonClassifier: { type: object, properties: { note: { type: string } } }
+            """;
+        var schemas = componentFirst ? component + "\n" + union : union + "\n" + component;
+        var spec = $"""
+            openapi: "3.1.0"
+            components:
+              schemas:
+            {schemas}
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA014").GetMessage(), Does.Contain("'PetJsonClassifier'"));
+    }
+
     [Test]
     public void Union_in_a_problem_response_reports_MOA025_without_failing_generation()
     {
