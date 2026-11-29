@@ -1158,7 +1158,7 @@ public sealed class UnionGenerationTests
         Assert.That(source, Does.Contain("[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof(ValueJsonClassifier))]"));
         Assert.That(source, Does.Contain("public union Value(Status, Dog);"));
         Assert.That(source, Does.Contain("public sealed class ValueJsonClassifier : global::System.Text.Json.Serialization.JsonTypeClassifierFactory<Value>"));
-        Assert.That(source, Does.Contain("options.GetConverter(typeof(global::TestProject.Openapi.Contracts.Status)) is global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<"));
+        Assert.That(source, Does.Contain("var codecs = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<global::TestProject.Openapi.Contracts.Status, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StatusCodec>(options);"));
         Assert.That(source, Does.Contain("global::System.Text.Json.JsonTokenType.String => typeof(global::TestProject.Openapi.Contracts.Status),"));
         Assert.That(source, Does.Contain("global::System.Text.Json.JsonTokenType.String or global::System.Text.Json.JsonTokenType.Number => typeof(global::TestProject.Openapi.Contracts.Status),"));
         Assert.That(source, Does.Not.Contain("JsonUnionTypeStructuralClassifier"));
@@ -1234,7 +1234,7 @@ public sealed class UnionGenerationTests
 
         Assert.That(source, Does.Contain("\"house-cat\" => typeof(Cat),"), "exact mapping keys first");
         Assert.That(source, Does.Contain("_ => ResolveAlias(text) ?? throw new global::System.Text.Json.JsonException(\"Unknown 'kind' discriminator.\"),"));
-        Assert.That(source, Does.Contain("var codec0 = options.GetConverter(typeof(global::TestProject.Openapi.Contracts.CatKind)) is global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.CatKind, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.CatKindCodec>;"));
+        Assert.That(source, Does.Contain("var codec0 = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<global::TestProject.Openapi.Contracts.CatKind, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.CatKindCodec>(options);"));
         Assert.That(source, Does.Contain("value0 == global::TestProject.Openapi.Contracts.CatKind.HouseCat"));
         Assert.That(source, Does.Not.Contain("DogKind"), "a plain string discriminator has no aliases");
     }

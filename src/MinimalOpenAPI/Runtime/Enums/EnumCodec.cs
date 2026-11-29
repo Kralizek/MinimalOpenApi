@@ -24,6 +24,19 @@ public static class EnumCodec
     }
 
     /// <summary>
+    /// Whether <paramref name="options"/> read <typeparamref name="TEnum"/> with its generated codec
+    /// converter, rather than with a converter the application registered (converters in
+    /// <see cref="JsonSerializerOptions.Converters"/> take precedence over the enum's attribute).
+    /// Generated union classifiers use it to classify the way the active converter reads.
+    /// </summary>
+    /// <remarks>Trimming and Native AOT safe: it inspects the options' type metadata, not reflection.</remarks>
+    public static bool UsesCodecConverter<TEnum, TCodec>(JsonSerializerOptions options)
+        where TEnum : struct, Enum
+        where TCodec : IEnumCodec<TEnum>
+        => !options.TryGetTypeInfo(typeof(TEnum), out var typeInfo)
+            || typeInfo.Converter is CodecEnumJsonConverter<TEnum, TCodec>;
+
+    /// <summary>
     /// Returns the authored value of <paramref name="value"/>, or throws a <see cref="JsonException"/>
     /// when it is not a defined member: an undefined value has no representation in the contract.
     /// </summary>

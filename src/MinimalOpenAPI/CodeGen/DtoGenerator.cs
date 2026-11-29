@@ -328,7 +328,7 @@ internal static class DtoGenerator
     {
         var codecConverters = string.Join(
             " && ",
-            enumCases.Select(static enumCase => $"options.GetConverter(typeof({enumCase.Type})) is global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<{enumCase.Type}, {enumCase.Codec}>"));
+            enumCases.Select(static enumCase => $"global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<{enumCase.Type}, {enumCase.Codec}>(options)"));
 
         sb.AppendLine($"/// <summary>Classifies JSON values into the cases of <see cref=\"{unionName}\"/>, reading the enum case with its codec.</summary>");
         TypeMapper.AppendGeneratedAttributes(sb);
@@ -425,7 +425,7 @@ internal static class DtoGenerator
             sb.AppendLine("        // Unless the application replaced their converters, the discriminator enums read more");
             sb.AppendLine("        // spellings than the authored values; exact mapping keys still take precedence.");
             for (var i = 0; i < enumTypes.Count; i++)
-                sb.AppendLine($"        var codec{i} = options.GetConverter(typeof({enumTypes[i].Type})) is global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<{enumTypes[i].Type}, {enumTypes[i].Codec}>;");
+                sb.AppendLine($"        var codec{i} = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<{enumTypes[i].Type}, {enumTypes[i].Codec}>(options);");
             sb.AppendLine();
             sb.AppendLine("        return (ref global::System.Text.Json.Utf8JsonReader reader) =>");
         }

@@ -185,6 +185,16 @@ public class EnumInfrastructureTests
     }
 
     [Test]
+    public void UsesCodecConverter_tells_the_generated_converter_from_an_application_converter()
+    {
+        var application = new JsonSerializerOptions(Web);
+        application.Converters.Add(new JsonStringEnumConverter());
+
+        Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(Web), Is.True);
+        Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(application), Is.False);
+    }
+
+    [Test]
     public void Unwrap_projects_adapter_arrays()
     {
         Assert.That(EnumParameter.Unwrap<Shipment, ShipmentCodec>(null), Is.Null);
