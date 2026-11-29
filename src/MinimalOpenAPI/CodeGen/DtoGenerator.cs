@@ -64,7 +64,7 @@ internal static class DtoGenerator
         sb.AppendLine($"namespace {rootNamespace}.{specName}.Contracts;");
         sb.AppendLine();
 
-        var emitted = new HashSet<string>(StringComparer.Ordinal);
+        var emitted = new EmittedDtoTypes();
         var allOfConflicts = new List<AllOfPropertyConflict>();
         var generatedSymbolCollisions = new List<string>();
         var hasUnionTypes = false;
@@ -230,6 +230,8 @@ internal static class DtoGenerator
             }
         }
 
+        AppendEnumCodecs(sb, $"{rootNamespace}.{specName}.Contracts", emitted, topLevelNormalisedNames, generatedSymbolCollisions);
+
         return new DtoGenerationResult(sb.ToString(), allOfConflicts, generatedSymbolCollisions, hasUnionTypes);
 
         void EmitInlineCases(SchemaUnionDefinition definition, SchemaGenerationScope scope)
@@ -254,7 +256,7 @@ internal static class DtoGenerator
         SchemaUnionDefinition definition,
         SchemaDirectionalityAnalysis directionality,
         SchemaGenerationScope scope,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         List<string> generatedSymbolCollisions,
         HashSet<string> topLevelNormalisedNames)
     {
@@ -389,7 +391,7 @@ internal static class DtoGenerator
         string name,
         OpenApiSchema schema,
         Dictionary<string, OpenApiSchema> allSchemas,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         List<AllOfPropertyConflict> allOfConflicts,
         SchemaDirectionalityAnalysis directionality,
         SchemaGenerationScope scope,
@@ -516,7 +518,7 @@ internal static class DtoGenerator
         OpenApiSchema itemSchema,
         string itemName,
         Dictionary<string, OpenApiSchema> allSchemas,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         List<AllOfPropertyConflict> allOfConflicts,
         SchemaDirectionalityAnalysis directionality,
         SchemaGenerationScope scope,
@@ -562,7 +564,7 @@ internal static class DtoGenerator
         StringBuilder sb,
         string name,
         OpenApiSchema schema,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         HashSet<string>? topLevelNormalisedNames = null,
         List<string>? generatedSymbolCollisions = null,
         bool preserveWireValues = false)
@@ -578,23 +580,52 @@ internal static class DtoGenerator
             return;
         }
 
+        var model = EnumCodecModel.Create(schema.Enum!);
+        emitted.Enums.Add((name, model));
+
         sb.AppendLine($"/// <summary>Generated enum for schema <c>{name}</c>.</summary>");
         sb.AppendLine($"[global::System.CodeDom.Compiler.GeneratedCode(\"{TypeMapper.GeneratorName}\", \"{TypeMapper.GeneratorVersion}\")]");
         sb.AppendLine("[JsonConverter(typeof(JsonStringEnumConverter))]");
         sb.AppendLine($"public enum {name}");
         sb.AppendLine("{");
 
-        var values = schema.Enum!;
-        for (var i = 0; i < values.Count; i++)
+        var members = model.Members;
+        for (var i = 0; i < members.Count; i++)
         {
-            var member = TypeMapper.ToEnumMemberName(values[i]);
             if (preserveWireValues)
-                sb.AppendLine($"    [JsonStringEnumMemberName({ToCSharpStringLiteral(values[i])})]");
-            sb.Append($"    {member}");
-            sb.AppendLine(i < values.Count - 1 ? "," : string.Empty);
+                sb.AppendLine($"    [JsonStringEnumMemberName({CSharpStringLiteral.Quote(members[i].Value)})]");
+            sb.Append($"    {members[i].Name}");
+            sb.AppendLine(i < members.Count - 1 ? "," : string.Empty);
         }
 
         sb.AppendLine("}");
+        sb.AppendLine();
+    }
+
+    /// <summary>Appends the codec container holding the codec of every enum emitted so far.</summary>
+    private static void AppendEnumCodecs(
+        StringBuilder sb,
+        string contractsNamespace,
+        EmittedDtoTypes emitted,
+        HashSet<string> topLevelNormalisedNames,
+        List<string> generatedSymbolCollisions)
+    {
+        if (emitted.Enums.Count == 0)
+            return;
+
+        if (topLevelNormalisedNames.Contains(EnumCodecEmitter.ContainerName) || !emitted.Add(EnumCodecEmitter.ContainerName))
+        {
+            generatedSymbolCollisions.Add(EnumCodecEmitter.ContainerName);
+            return;
+        }
+
+        var codecs = new StringBuilder();
+        foreach (var (name, model) in emitted.Enums)
+            EnumCodecEmitter.AppendCodec(codecs, name, $"global::{contractsNamespace}.{name}", model);
+
+        // The last codec ends with a blank line.
+        EnumCodecEmitter.RemoveTrailingLineBreak(codecs);
+        EnumCodecEmitter.AppendContainer(sb, codecs.ToString());
         sb.AppendLine();
     }
 
@@ -652,6 +683,21 @@ internal static class DtoGenerator
 
         sb.AppendLine("}");
     }
+}
+
+/// <summary>
+/// The names of the types emitted into a document's contracts so far, and the enums among them,
+/// whose codecs are emitted together once all types are known.
+/// </summary>
+internal sealed class EmittedDtoTypes : HashSet<string>
+{
+    public EmittedDtoTypes()
+        : base(StringComparer.Ordinal)
+    {
+    }
+
+    /// <summary>The emitted enums in emission order, with the model their codec is generated from.</summary>
+    public List<(string Name, EnumCodecModel Model)> Enums { get; } = [];
 }
 
 internal sealed record DtoGenerationResult(

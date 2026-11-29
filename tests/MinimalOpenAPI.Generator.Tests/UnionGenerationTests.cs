@@ -177,8 +177,8 @@ public sealed class UnionGenerationTests
 
         Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"house-cat\")]"));
         Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"sea-dog\")]"));
-        Assert.That(source, Does.Not.Contain("\"short-hair\""));
-        Assert.That(source, Does.Not.Contain("\"x-large\""));
+        Assert.That(source, Does.Not.Contain("[JsonStringEnumMemberName(\"short-hair\")]"));
+        Assert.That(source, Does.Not.Contain("[JsonStringEnumMemberName(\"x-large\")]"));
         Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Id == "MOA025"), Is.False);
     }
 
@@ -713,7 +713,7 @@ public sealed class UnionGenerationTests
         Assert.That(result.Diagnostics, Is.Empty);
         Assert.That(source, Does.Contain("public union StateOrFlag(State, bool);"));
         Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"in-transit\")]"));
-        Assert.That(source, Does.Not.Contain("\"x-large\""));
+        Assert.That(source, Does.Not.Contain("[JsonStringEnumMemberName(\"x-large\")]"));
     }
 
     [TestCase("- type: string")]
