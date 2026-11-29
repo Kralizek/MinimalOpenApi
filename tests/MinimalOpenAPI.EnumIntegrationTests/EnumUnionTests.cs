@@ -160,15 +160,16 @@ public sealed class EnumUnionApplicationConverterTests
         return options;
     }
 
-    [TestCase("\"available\"", PetStatus.Available)]
-    [TestCase("1", PetStatus.Adopted)]
-    public void Structural_unions_classify_like_the_application_converter_reads(string json, PetStatus expected)
-        => Assert.That(JsonSerializer.Deserialize<StatusOrPet>(json, Options).Value, Is.EqualTo(expected));
+    // Member names, not PetStatus constants: analyzers that run before the generator (dotnet format) cannot see generated types.
+    [TestCase("\"available\"", "Available")]
+    [TestCase("1", "Adopted")]
+    public void Structural_unions_classify_like_the_application_converter_reads(string json, string expected)
+        => Assert.That(JsonSerializer.Deserialize<StatusOrPet>(json, Options).Value, Is.EqualTo(Enum.Parse<PetStatus>(expected)));
 
-    [TestCase("\"available\"", PetStatus.Available)]
-    [TestCase("2", PetStatus.OnHold)]
-    public void Token_unions_classify_like_the_application_converter_reads(string json, PetStatus expected)
-        => Assert.That(JsonSerializer.Deserialize<StatusOrDog>(json, Options).Value, Is.EqualTo(expected));
+    [TestCase("\"available\"", "Available")]
+    [TestCase("2", "OnHold")]
+    public void Token_unions_classify_like_the_application_converter_reads(string json, string expected)
+        => Assert.That(JsonSerializer.Deserialize<StatusOrDog>(json, Options).Value, Is.EqualTo(Enum.Parse<PetStatus>(expected)));
 
     [TestCase("\"OnHold\"")]
     public void Values_the_application_converter_rejects_are_rejected(string json)
