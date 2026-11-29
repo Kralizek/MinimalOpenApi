@@ -84,7 +84,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           CHANGELOG_NOTES: ${{ steps.changelog.outputs['notes-file'] }}
-        run: bash scripts/compose-release-notes.sh "$VERSION" "$CHANGELOG_NOTES" "$RUNNER_TEMP/release-notes.md"
+        run: bash .github/workflows/scripts/compose-release-notes.sh "$VERSION" "$CHANGELOG_NOTES" "$RUNNER_TEMP/release-notes.md"
 
       - name: Setup .NET 10 runtime
         uses: actions/setup-dotnet@v5
