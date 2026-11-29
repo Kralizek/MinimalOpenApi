@@ -211,8 +211,11 @@ internal static class EndpointMappingGenerator
 
         if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody))
         {
+            // The body is bound explicitly: Minimal APIs infer the route or query string, not the body,
+            // for types they can parse from text (string, numbers, enums, Guid, ...), so a scalar JSON
+            // body would otherwise never be read. For object bodies [FromBody] is what they infer anyway.
             parts.Add(
-                $"{TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
+                $"[global::Microsoft.AspNetCore.Mvc.FromBody] {TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
         }
         else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
