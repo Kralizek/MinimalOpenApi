@@ -9,3 +9,4 @@ MOA021 | MinimalOpenAPI | Error | Referenced contracts generated from a differen
 MOA022 | MinimalOpenAPI | Error | Invalid Generate value
 MOA023 | MinimalOpenAPI | Error | Invalid type mapping configuration
 MOA024 | MinimalOpenAPI | Error | Unresolved CLR type
+MOA025 | MinimalOpenAPI | Error | Unsupported schema union

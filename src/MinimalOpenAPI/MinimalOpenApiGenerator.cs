@@ -46,6 +46,23 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private const string GenerateMetadataKey = "build_metadata.AdditionalFiles.MinimalOpenApiGenerate";
     private const string OutputTypeKey = "build_property.OutputType";
     private const string IsTestProjectKey = "build_property.IsTestProject";
+    private const string UnionPolyfillsSource = """
+        #nullable enable
+        #if NET10_0
+        namespace System.Runtime.CompilerServices
+        {
+            [global::System.AttributeUsage(global::System.AttributeTargets.Class | global::System.AttributeTargets.Struct, Inherited = false)]
+            internal sealed class UnionAttribute : global::System.Attribute
+            {
+            }
+
+            internal interface IUnion
+            {
+                object? Value { get; }
+            }
+        }
+        #endif
+        """;
 
     /// <summary>
     /// Registers the incremental generation pipeline with Roslyn.
@@ -224,26 +241,34 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             var duplicates = pipeline.Left.Right;
             var resolved = ResolveHandlerResponses(spc, documents, pipeline.Right);
             var mappedTypes = ResolveTypeMappings(spc, documents, input.Right.Right);
+            var needsUnionPolyfills = false;
             foreach (var document in documents)
             {
-                GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced,
+                needsUnionPolyfills |= GenerateSource(spc, new GeneratorPipelineInput(document, classes, duplicates), resolved, isLibrary, referenced,
                     mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : NoMappedTypes);
+            }
+
+            if (needsUnionPolyfills)
+            {
+                spc.AddSource(
+                    "MinimalOpenApi/UnionPolyfills.g.cs",
+                    SourceText.From(UnionPolyfillsSource, System.Text.Encoding.UTF8));
             }
         });
     }
 
-    private static void GenerateSource(SourceProductionContext spc, GeneratorPipelineInput input,
+    private static bool GenerateSource(SourceProductionContext spc, GeneratorPipelineInput input,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, List<OpenApiResponse>>> handlerResponses,
         bool isLibrary,
         ReferencedMetadata referenced,
         IReadOnlyDictionary<string, MappedClrType> mappedTypes)
     {
         if (!TryCreateGenerationInput(spc, input, out var generationInput))
-            return;
+            return false;
 
         ReportUnknownOpenApiVersionIfNeeded(spc, generationInput);
 
-        GenerateForDocument(
+        return GenerateForDocument(
             spc,
             generationInput,
             input.Classes.ToArray(),
@@ -908,7 +933,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private static string InfrastructureHintName(string specName, string fileName)
         => $"MinimalOpenApi/{specName}/Infrastructure/{specName}.{fileName}.g.cs";
 
-    private static void GenerateForDocument(
+    private static bool GenerateForDocument(
         SourceProductionContext spc,
         OpenApiGenerationInput input,
         ClassInfo[] allClasses,
@@ -938,7 +963,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     openApiFilePath));
             }
 
-            return;
+            return false;
         }
 
         var unresolvedResponseReferences = doc.Operations
@@ -957,7 +982,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         }
 
         if (unresolvedResponseReferences.Count > 0)
-            return;
+            return false;
 
         var duplicateOperationIds = doc.Operations
             .GroupBy(o => o.OperationId, StringComparer.Ordinal)
@@ -971,12 +996,12 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 openApiFilePath));
 
         if (duplicateOperationIds.Count > 0)
-            return;
+            return false;
 
         // Resolve $ref parameter references before code generation; work with the returned
         // normalized operation list so the parsed OpenApiDocument is never mutated.
         if (!TryResolveParameterReferences(spc, doc, openApiFilePath, out var operations))
-            return;
+            return false;
 
         // Build the schema name map once per document and report normalization errors
         // before any code is emitted.
@@ -1002,7 +1027,20 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         // Abort code generation when there are name-level errors: unnormalisable names would
         // produce invalid C# identifiers and collisions would produce duplicate type declarations.
         if (schemaNameMap.HasUnnormalisableNames || schemaNameMap.HasCollisions)
-            return;
+            return false;
+
+        var unionAnalysis = SchemaUnionAnalysis.Create(doc, schemaNameMap);
+        foreach (var unsupported in unionAnalysis.UnsupportedSchemas)
+        {
+            spc.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnsupportedUnionSchema,
+                CreateOpenApiLocation(openApiFilePath),
+                unsupported.SchemaPath,
+                unsupported.Reason));
+        }
+
+        if (unionAnalysis.UnsupportedSchemas.Count > 0)
+            return false;
 
         var contractsNamespace = $"{rootNamespace}.{specName}.Contracts";
         if (input.Layers.HasFlag(GenerationLayers.Contracts))
@@ -1019,7 +1057,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         }
         else
         {
-            return;
+            return false;
         }
 
         var directionality = SchemaDirectionalityAnalysis.Create(
@@ -1030,9 +1068,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             mappedTypes);
 
         // Generate DTOs
+        var hasUnionTypes = false;
         if (input.Layers.HasFlag(GenerationLayers.Contracts) && doc.Schemas.Count > 0)
         {
-            var dtoResult = DtoGenerator.Generate(doc.Schemas, rootNamespace, specName, directionality, schemaNameMap);
+            var dtoResult = DtoGenerator.Generate(doc.Schemas, rootNamespace, specName, directionality, schemaNameMap, unionAnalysis);
+            hasUnionTypes = dtoResult.HasUnionTypes;
             if (!string.IsNullOrWhiteSpace(dtoResult.Source))
                 spc.AddSource(SchemaHintName(specName), dtoResult.Source);
 
@@ -1055,7 +1095,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         }
 
         if (!input.Layers.HasFlag(GenerationLayers.Endpoints))
-            return;
+            return hasUnionTypes;
 
         // Discover handlers and configurations, emit diagnostics
         var handlers = new List<DiscoveredImplementation>();
@@ -1192,6 +1232,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         // Generate endpoint mapping
         var mappingSource = EndpointMappingGenerator.Generate(operations, rootNamespace, specName, directionality, doc.Schemas, contractsNamespace);
         spc.AddSource(InfrastructureHintName(specName, "EndpointMapping"), mappingSource);
+
+        return hasUnionTypes;
     }
 
     private static bool TryParseGenerationLayers(string? value, out GenerationLayers layers)
