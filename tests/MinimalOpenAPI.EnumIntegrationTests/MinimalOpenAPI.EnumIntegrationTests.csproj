@@ -34,6 +34,7 @@
     <OpenApi Include="scalar-bodies.yaml" Namespace="ScalarBodies" />
     <OpenApi Include="enum-json.yaml" Namespace="Json" />
     <OpenApi Include="enum-unions.yaml" Namespace="Unions" />
+    <OpenApi Include="enum-binding.yaml" Namespace="Binding" />
     <!-- An externally mapped enum keeps its own converter: MinimalOpenAPI does not impose its wire rules. -->
     <MinimalOpenApiType Include="Switch" OpenApiFile="enum-json.yaml" ClrType="MinimalOpenAPI.EnumIntegrationTests.MappedSwitch" />
   </ItemGroup>

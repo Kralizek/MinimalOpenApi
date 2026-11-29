@@ -276,6 +276,7 @@ internal static class EnumCodecEmitter
                 .OrderBy(static length => length)
                 .ToList();
             var cases = new List<(int Length, Action Write)>();
+            var comments = new List<string>();
             foreach (var length in lengths)
             {
                 var spellings = _model.AllSpellings.Where(s => s.Text.Length == length).Distinct().ToList();
@@ -291,7 +292,7 @@ internal static class EnumCodecEmitter
                 foreach (var ambiguous in groups.Where(static g => g.Member is null))
                 {
                     var spelledBy = string.Join(", ", ambiguous.Spellings.Select(static s => s.Member).Distinct(StringComparer.Ordinal));
-                    cases.Add((length, () => Line($"        // \"{CSharpStringLiteral.Escape(ambiguous.Key)}\" ignoring case is ambiguous ({spelledBy}) and rejected.")));
+                    comments.Add($"    // \"{CSharpStringLiteral.Escape(ambiguous.Key)}\" ignoring case is ambiguous ({spelledBy}) and rejected.");
                 }
 
                 var candidates = groups
@@ -324,12 +325,13 @@ internal static class EnumCodecEmitter
                 }
             }
 
-            var emitted = cases;
-            if (emitted.Count > 0)
+            foreach (var comment in comments)
+                Line(comment);
+            if (cases.Count > 0)
             {
                 Line("    switch (value.Length)");
                 Line("    {");
-                foreach (var (_, write) in emitted)
+                foreach (var (_, write) in cases)
                     write();
                 Line("    }");
                 Line();

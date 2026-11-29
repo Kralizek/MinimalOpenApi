@@ -41,6 +41,10 @@ internal sealed class GeneratedEnumCodec
 
     public IReadOnlyList<Diagnostic> GeneratorDiagnostics { get; }
 
+    /// <summary>The compiler warnings of the last contract compiled with <see cref="CreateFromContract"/>.</summary>
+    [ThreadStatic]
+    public static IReadOnlyList<Diagnostic>? LastWarnings;
+
     public Type? EnumType { get; }
 
     public Type? CodecType { get; }
@@ -96,7 +100,9 @@ internal sealed class GeneratedEnumCodec
         var source = string.Join("\n", result.GeneratedTrees.Where(t => t.FilePath.EndsWith("Dtos.g.cs", StringComparison.Ordinal)).Select(t => t.GetText().ToString()));
         var generatorDiagnostics = result.Diagnostics;
         var full = GeneratorTestHelper.WithFrameworkReferences(compilation);
-        var errors = full.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        var diagnostics = full.GetDiagnostics();
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        LastWarnings = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Warning).ToList();
         if (errors.Count > 0)
             return new GeneratedEnumCodec(source, errors, generatorDiagnostics, null, null);
 

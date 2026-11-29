@@ -384,6 +384,26 @@ public class EnumCodecGenerationTests
         Assert.That(assembly.GetType("TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs+HolderTagsItemCodec"), Is.Not.Null);
     }
 
+    private static readonly object[] WarningFreeContracts =
+    [
+        new object[] { new[] { "Active", "ACTIVE" } },
+        new object[] { new[] { "1", "2" } },
+        new object[] { new[] { "" } },
+        new object[] { new[] { "café" } },
+        new object[] { new[] { " a", "a" } },
+        new object[] { Enumerable.Range(0, 300).Select(i => $"value-{i:D5}").ToArray() },
+    ];
+
+    [TestCaseSource(nameof(WarningFreeContracts))]
+    public void Generated_codecs_compile_without_warnings(string[] values)
+    {
+        // Consumers may build with warnings as errors.
+        var codec = GeneratedEnumCodec.Create(values);
+
+        Assert.That(codec.Errors, Is.Empty);
+        Assert.That(GeneratedEnumCodec.LastWarnings!.Where(w => w.Location.SourceTree?.FilePath.EndsWith("Dtos.g.cs", StringComparison.Ordinal) == true), Is.Empty);
+    }
+
     [Test]
     public void Codecs_are_editor_hidden_infrastructure()
     {
