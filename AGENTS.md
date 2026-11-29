@@ -30,6 +30,7 @@ tests/
   MinimalOpenAPI.Generator.Tests/   ← Roslyn driver tests; feed fixtures to the generator
   MinimalOpenAPI.Runtime.Tests/     ← unit tests for runtime services
   MinimalOpenAPI.IntegrationTests/  ← WebApplicationFactory end-to-end tests
+  MinimalOpenAPI.EnumIntegrationTests/ ← generated enums, unions and binding over HTTP on net10.0 + net11.0
 sample/
   SmokeTest/           ← CI/package-consumption sample; validates the packed NuGet artifact
   ClassLibrarySmokeTest/ ← CI/package-consumption sample for contracts in class libraries + a separate host

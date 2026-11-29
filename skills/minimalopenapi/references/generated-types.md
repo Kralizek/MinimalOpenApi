@@ -58,7 +58,7 @@ This recommendation concerns **JSON** request/response schemas. Multipart form a
 
 Typical mappings:
 - Path parameters become direct handler parameters; query, header, and cookie parameters appear in nested `Parameters` records. Cookie binding needs application-specific access.
-- Inline body objects become nested `Request` records; component object schemas become contracts; string enums become C# enums; `allOf` object branches flatten.
+- Inline body objects become nested `Request` records; component object schemas become contracts; string enums become C# enums that read and write the authored values (also reading C# names), including in route, query, header and form inputs; `allOf` object branches flatten.
 - `readOnly` / `writeOnly` may yield separate `*Request` and `*Response` contracts.
 - JSON and `application/problem+json` responses yield status-specific result types. A single distinct effective type yields one result, multiple yield `Results<...>`.
 - Binary/file responses yield nested `<Status>File` wrappers (for example `OkFile`) built from a `Stream` or `byte[]`. A concrete media type is fixed; a wildcard such as `image/*` requires a matching concrete `contentType` argument.

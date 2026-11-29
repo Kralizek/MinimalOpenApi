@@ -245,7 +245,7 @@ public override Task<NoContent> HandleAsync(GameContext gameContext, Cancellatio
 
 **The type owns its wire format.** MinimalOpenAPI does not check that it matches the schema and emits no schema-derived validation for it:
 
-- **Route, query and header values** are bound by ASP.NET Core through the type's `TryParse` / `IParsable<T>`. Invalid values are rejected with 400 before the handler runs. Enums are parsed by their case-sensitive member names, so if an enum's wire values differ from its member names, map the parameter to a type with `TryParse` instead.
+- **Route, query and header values** are bound by ASP.NET Core through the type's `TryParse` / `IParsable<T>`. Invalid values are rejected with 400 before the handler runs. A mapped enum is parsed by its case-sensitive member names, so if its wire values differ from its member names, map the parameter to a type with `TryParse` instead. (Generated enums read the document's values; see [Generated enums](docs/enums.md).)
 - **JSON bodies** go through System.Text.Json: register a converter with `[JsonConverter]` on the type, or for the whole application with `builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(...))`. For enums, `[JsonStringEnumMemberName]` sets the wire values.
 
 MOA023 reports invalid items, and MOA024 a `ClrType` that is not found, inaccessible, ambiguous or generic. See [`sample/TypeReuse`](sample/TypeReuse).
@@ -333,7 +333,7 @@ merely to reduce the union size.
 | Object schemas | Component and inline object records, nested inline objects, and inline objects used as array items. |
 | Composition | `allOf` object composition is flattened into one generated contract. |
 | Schema unions | Supported `oneOf` and `anyOf` schemas generate native C# 15 unions for JSON payloads. |
-| Enums | String enums generate C# enums with `JsonStringEnumConverter`. Enums a schema union reads (discriminator properties and enum alternatives) keep their authored values on the wire with `[JsonStringEnumMemberName]`. |
+| Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. See [Generated enums](docs/enums.md). |
 | Dictionaries | `additionalProperties` maps to `Dictionary<string, T>`. |
 | Formats | Includes `uuid`, `date-time`, `date`, numeric formats, `email`, and `uri`. |
 | Constraints | Data-annotation metadata for string, number, and array constraints. |
@@ -349,6 +349,12 @@ merely to reduce the union size.
 | Schema publishing | Authored documents are copied to build/publish output and can be served at explicit paths. |
 | Schema names | OpenAPI schema keys are normalized deterministically into valid C# identifiers; collisions produce diagnostics. |
 | Type reuse | Named component schemas can be mapped to existing CLR types with `<MinimalOpenApiType>`. |
+
+## Generated enums
+
+A string enum generates a C# enum whose wire format is the OpenAPI document's. For `ShipmentState: { type: string, enum: [in-transit, delivered] }`, `ShipmentState.InTransit` is written as `"in-transit"` in every JSON location, and `in-transit`, `InTransit`, `IN-TRANSIT` and ` in-transit ` are read in JSON bodies, schema unions and route, query, header, cookie and form inputs. An exact authored value always wins; ambiguous spellings, numbers that are not authored values and flag combinations are rejected, and writing a value that is not a member fails. Member names and values are unchanged.
+
+> **Changed in this release.** Earlier versions wrote C# member names (`"InTransit"`), read integers as ordinals and read route, query and header values by exact C# name only. Handlers compile unchanged, but clients may observe the new wire format, and endpoint filters of operations with enum inputs see binding types (use `context.GetHandlerArgument<T>(index)`). See [Generated enums](docs/enums.md) for the rules, application JSON converters and migration.
 
 ## Schema unions
 
@@ -370,8 +376,8 @@ Use the .NET 11 SDK and C# 15 (`<LangVersion>15.0</LangVersion>` if not already 
 
 - Use scalar alternatives with distinct JSON token types, or object alternatives with distinct required properties. Object alternatives can be inline or local component references. Under ASP.NET Core's web JSON defaults, strings and numbers cannot share a union because quoted numbers may be accepted as numbers.
 - Scalar and object alternatives can be mixed, for example an id or the expanded object (`string | Pet`): JSON objects select an object case and other tokens the scalar case of their type. Several object cases still need distinct required properties.
-- A string enum component (declaring `type: string`) can be an alternative next to boolean or object cases, for example `PetStatus | Dog | Cat`. System.Text.Json reads an enum from both JSON strings and numbers, so an enum cannot share a union with string, number or other enum alternatives. Reference the enum as a component; inline enum alternatives, and enums without `type: string`, are not supported. A generated enum alternative reads and writes exactly its schema values (`on-hold`), wherever the enum is used.
-- For objects that cannot be distinguished structurally, use an authored string discriminator with explicit mappings for every referenced object case. The property must survive directionality filtering. Missing, unknown, or duplicate discriminator properties and payloads that cannot be classified are rejected during JSON binding (HTTP 400 with default Minimal API error handling).
+- A string enum component (declaring `type: string`) can be an alternative next to boolean or object cases, for example `PetStatus | Dog | Cat`. An enum cannot share a union with string, number or other enum alternatives. Reference the enum as a component; inline enum alternatives, and enums without `type: string`, are not supported. A generated enum alternative reads the same spellings as the enum elsewhere (`on-hold`, `OnHold`) and writes its schema value (`on-hold`); see [Generated enums](docs/enums.md#schema-unions).
+- For objects that cannot be distinguished structurally, use an authored string discriminator with explicit mappings for every referenced object case. The property must survive directionality filtering. Missing, unknown, or duplicate discriminator properties and payloads that cannot be classified are rejected during JSON binding (HTTP 400 with default Minimal API error handling). A discriminator declared as a generated enum property also accepts the enum's other spellings, after the exact mapping values.
 - An object alternative mapped to an existing CLR type with `<MinimalOpenApiType>` becomes that type in the union; it is still classified by the wire shape its schema declares. An enum alternative can be mapped to an existing enum that declares `[JsonConverter(typeof(JsonStringEnumConverter))]` (or a converter deriving from it) whose names match the schema's values; a converter registered only in the JSON options cannot be seen at build time. A union component that is itself mapped generates no union and needs no System.Text.Json 11 reference.
 - MOA025 reports unsupported shapes, including unions in parameters or multipart bodies, an enum next to string, number or other enum alternatives, mapped scalar alternatives, mapped enums without a string enum converter, a discriminator combined with scalar alternatives, nullable union schemas/cases, a union used directly as another union's case, and conflicting composition. See the [schema roadmap](docs/schema-feature-roadmap.md) for boundaries.
 
