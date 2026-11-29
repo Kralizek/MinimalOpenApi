@@ -1,0 +1,20 @@
+.NET 11.0.0, dynamic code: False
+PASS specialized codec: parse authored: 7
+PASS specialized codec: parse CLR name: 7
+PASS specialized codec: reject ordinal: False
+PASS generic codec via static abstract: 7
+PASS generic adapter (IParsable): 7
+PASS specialized adapter (IParsable): 7
+  {"a":"xray-cancelled","b":"charlie-mike","c":"alpha-romeo-tango","d":"pending-in","e":"quebec-golf","list":["zulu-whiskey","returned-hotel-hold-hotel"],"map":{"k":"shipped-backordered-closed"},"union":"backordered-echo-cancelled-alpha"}
+PASS specialized converter round trip (source-generated context): equal-ish
+PASS specialized: D round-trips: 499
+PASS specialized: rejects numeric token: True
+PASS specialized: undefined value fails to serialize: True
+PASS generic converter round trip: 321
+PASS dictionary key write: True
+PASS union (composed structural): enum case, authored: BackorderedEchoCancelledAlpha
+PASS union (composed structural): enum case, CLR alias: BackorderedEchoCancelledAlpha
+PASS union (composed structural): object case: Dog
+PASS union (generated token classifier): enum case: BackorderedHold
+PASS union: numeric token rejected: True
+ALL PASS

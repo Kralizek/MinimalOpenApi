@@ -450,7 +450,7 @@ grows ~0.2 ms per member. Generic emits 5% less source than Specialized.
 | union compatibility | ✅ native kept, classifier generated | ✅ | n/a | — | — | — |
 | filters / metadata | — | — | — | ❌ changed | ⚠ endpoint OK, group/metadata changed | ❌ changed |
 | framework error handling | — | — | — | ✅ | ✅ | ❌ 500 |
-| AOT/trim (enum infra) | ✅ (§8) | ✅ | ✅ | ⚠ RDF itself is MOA's blocker | same | same |
+| AOT/trim (enum infra) | ✅ Native AOT verified (§8) | ✅ | ✅ | ⚠ RDF itself is MOA's blocker | same | same |
 | runtime speed | ✅ ≥ baseline after bucketing | same | baseline | +0.3–0.5 µs/request binding | +0.05 µs over A | ≈ A |
 | allocations | 0 in codec | 0 | Enum.ToString 24 B | +~120 B/request | +~200 B/request | +~80 B/request |
 | generated code volume | ~5% less than Specialized | most | none | binding models | + 2 filters | binding models |
@@ -469,13 +469,20 @@ endpoint mapping.
 | AOT/trim analyzers on the generated contract libraries (all modes) | 2 warnings, both in MOA's existing `ServiceCollectionExtensions.cs:234` (`MapGet(…, Delegate)`), identical in Baseline | same |
 | `PublishTrimmed`, `TrimMode=full`, self-contained: ILLink warnings | **0** | **0** |
 | trimmed binary: 17 checks (codecs, generic + specialized converters, adapters, dictionary keys, composed structural classifier, token classifier, ordinal rejection, undefined-value failure) | **all pass** | **all pass** |
-| `PublishAot` | ILC not reached: “Platform linker not found” (no MSVC C++ tools on this machine) | same (“vswhere failed to locate…”) |
+| `PublishAot` (ILC + MSVC link): IL/AOT warnings | **0** | **0** |
+| Native AOT binary: same 17 checks, `RuntimeFeature.IsDynamicCodeSupported == false` | **all pass** (3.3 MB exe) | **all pass** (3.1 MB exe) |
 
 Findings: the prototypes use only compile-time mappings, closed generic types and static abstract
 members; no reflection, `MakeGenericType` or dynamic code **[verified by analyzers and trimming]**.
 The composed classifier works with a source-generated resolver because it only copies options and
 inserts `JsonStringEnumConverter<TCase>` instances, which are AOT-safe **[verified under trimming]**.
-A real Native AOT run (ILC + link, IL3xxx from ILC) **was not possible** here and is not claimed.
+Native AOT was verified end to end on both frameworks: ILC reports no warnings and the native
+binary (no dynamic code) passes every check **[verified]**. This applies to the enum infrastructure
+only; it does **not** mean MOA is AOT-compatible.
+
+Toolchain note: Native AOT on Windows needs the MSVC linker (“Desktop development with C++” /
+VS Build Tools `VCTools`). With ILCompiler 10.0.15 `vswhere.exe` must also be on `PATH`
+(`C:\Program Files (x86)\Microsoft Visual Studio\Installer`); ILCompiler 11.0.0 finds it itself.
 MOA's own AOT blockers (reflection-based Request Delegate Factory via `MapGet(…, Delegate)`,
 startup registration) are unchanged and out of scope; parameter adapters work with RDF today and
 would be compatible with the Request Delegate Generator because they follow the `IParsable<T>`
