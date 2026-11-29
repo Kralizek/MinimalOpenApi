@@ -38,6 +38,14 @@ public sealed class UnionHttpCompatibilityTests
         _app.MapPost("/event", static (Event payload, HttpContext context) => Echo(context, payload));
         _app.MapPost("/generated-pet", static (GeneratedPet payload, HttpContext context) =>
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
+        _app.MapPost("/id-or-pet", static (IdOrPet payload, HttpContext context) =>
+            EchoGenerated(context, payload, payload.Value?.GetType().Name));
+        _app.MapPost("/flag-or-pet", static (FlagOrPet payload, HttpContext context) =>
+            EchoGenerated(context, payload, payload.Value?.GetType().Name));
+        _app.MapPost("/status-or-pet", static (StatusOrPet payload, HttpContext context) =>
+            EchoGenerated(context, payload, payload.Value?.GetType().Name));
+        _app.MapPost("/switch-or-flag", static (SwitchOrFlag payload, HttpContext context) =>
+            EchoGenerated(context, payload, payload.Value?.GetType().Name));
         _app.MapPost("/mapped-pet", static (MappedPet payload, HttpContext context) =>
             EchoGenerated(context, payload, payload.Value?.GetType().Name));
         _app.MapPost("/generated-event", static (GeneratedEvent payload, HttpContext context) =>
@@ -120,6 +128,46 @@ public sealed class UnionHttpCompatibilityTests
     public Task UnionWithAMappedCase_RejectsAmbiguousPayloads(string json)
         => AssertRejectedAsync("/mapped-pet", json);
 
+    [TestCase("/id-or-pet", "\"pet-42\"", "String")]
+    [TestCase("/id-or-pet", """{"name":"Rex","breed":"Husky"}""", "GeneratedDog")]
+    [TestCase("/flag-or-pet", "true", "Boolean")]
+    [TestCase("/flag-or-pet", """{"name":"Rex","breed":"Husky"}""", "GeneratedDog")]
+    [TestCase("/status-or-pet", """{"name":"Rex","breed":"Husky"}""", "GeneratedDog")]
+    [TestCase("/status-or-pet", """{"name":"Mog","lives":9}""", "GeneratedCat")]
+    [TestCase("/switch-or-flag", "\"on\"", "Switch")]
+    [TestCase("/switch-or-flag", "false", "Boolean")]
+    public Task MixedScalarAndObjectUnion_RoundTrips(string route, string json, string expectedCase)
+        => AssertRoundTripAsync(route, json, expectedCase);
+
+    [TestCase("/status-or-pet", "\"available\"", "PetStatus")]
+    [TestCase("/status-or-pet", "\"adopted\"", "PetStatus")]
+    [TestCase("/status-or-pet", "\"on-hold\"", "PetStatus")]
+    public Task EnumAndObjectUnion_RoundTripsTheAuthoredEnumValue(string route, string json, string expectedCase)
+        => AssertRoundTripAsync(route, json, expectedCase);
+
+    [TestCase("/id-or-pet", "42")]
+    [TestCase("/id-or-pet", "true")]
+    [TestCase("/id-or-pet", """{"name":"Rex"}""")]
+    [TestCase("/flag-or-pet", "\"yes\"")]
+    [TestCase("/status-or-pet", "\"unknown\"")]
+    [TestCase("/status-or-pet", "\"OnHold\"")]
+    [TestCase("/status-or-pet", "true")]
+    [TestCase("/status-or-pet", """{"name":"Rex","breed":"Husky","lives":9}""")]
+    [TestCase("/switch-or-flag", "\"maybe\"")]
+    public Task MixedScalarAndObjectUnion_RejectsUnclassifiablePayloads(string route, string json)
+        => AssertRejectedAsync(route, json);
+
+    [TestCase("\"available\"", "\"status:Available\"")]
+    [TestCase("""{"name":"Rex","breed":"Husky"}""", """{"name":"Rex","breed":"Husky"}""")]
+    [TestCase("""{"name":"Mog","lives":9}""", "\"cat:Mog\"")]
+    public async Task GeneratedEndpoint_BindsAndReturnsComponentUnions(string json, string expected)
+    {
+        using var response = await PostJsonAsync("/adoptions", json);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo(expected));
+    }
+
     [TestCase("""{"id":42,"kind":"created"}""", "GeneratedCreated")]
     [TestCase("""{"kind":"deleted","id":42}""", "GeneratedDeleted")]
     public Task GeneratedDiscriminatorUnion_PreservesAuthoredWireShape(string json, string expectedCase)
@@ -190,6 +238,21 @@ public sealed class UnionHttpCompatibilityTests
         var actualJson = await response.Content.ReadAsStringAsync();
         Assert.That(JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(actualJson)), Is.True);
         Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+    }
+
+    public sealed class AdoptPetHandler : AdoptPetEndpointBase
+    {
+        public override Task<Ok<IdOrPet>> HandleAsync(StatusOrPet request, CancellationToken cancellationToken)
+        {
+            IdOrPet result = request.Value switch
+            {
+                PetStatus status => $"status:{status}",
+                GeneratedDog dog => dog,
+                GeneratedCat cat => $"cat:{cat.Name}",
+                _ => throw new InvalidOperationException("Unclassified union case."),
+            };
+            return Task.FromResult(TypedResults.Ok(result));
+        }
     }
 
     public sealed class EchoUnionHandler : EchoUnionEndpointBase

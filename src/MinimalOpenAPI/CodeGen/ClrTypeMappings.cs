@@ -10,7 +10,41 @@ internal sealed record TypeMappingItem(string? OpenApiFile, string? Include, str
 /// <summary>An existing CLR type that replaces the generated type of a component schema.</summary>
 /// <param name="TypeName">The fully qualified (<c>global::</c>) C# type name.</param>
 /// <param name="IsValueType">Whether the type is a value type (so a nullable usage becomes <c>Nullable&lt;T&gt;</c>).</param>
-internal sealed record MappedClrType(string TypeName, bool IsValueType);
+/// <param name="IsStringEnum">
+/// Whether the type is an enum that declares a System.Text.Json string enum converter with
+/// <c>[JsonConverter]</c>, so it reads and writes JSON strings wherever it is used.
+/// </param>
+internal sealed record MappedClrType(string TypeName, bool IsValueType, bool IsStringEnum = false)
+{
+    private const string JsonConverterAttributeName = "System.Text.Json.Serialization.JsonConverterAttribute";
+    private const string JsonStringEnumConverterName = "System.Text.Json.Serialization.JsonStringEnumConverter";
+
+    /// <summary>Describes <paramref name="type"/> as a mapped CLR type.</summary>
+    public static MappedClrType FromSymbol(ITypeSymbol type)
+        => new(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.IsValueType, IsStringEnumType(type));
+
+    private static bool IsStringEnumType(ITypeSymbol type)
+        => type.TypeKind == TypeKind.Enum
+           && type.GetAttributes().Any(attribute =>
+               attribute.AttributeClass?.ToDisplayString() == JsonConverterAttributeName
+               && attribute.ConstructorArguments is [{ Value: ITypeSymbol converter }]
+               && IsStringEnumConverter(converter));
+
+    private static bool IsStringEnumConverter(ITypeSymbol converter)
+    {
+        for (var current = converter as INamedTypeSymbol; current is not null; current = current.BaseType)
+        {
+            var definition = current.OriginalDefinition;
+            var name = definition.ContainingNamespace is null
+                ? definition.MetadataName
+                : $"{definition.ContainingNamespace.ToDisplayString()}.{definition.MetadataName}";
+            if (name is JsonStringEnumConverterName or JsonStringEnumConverterName + "`1")
+                return true;
+        }
+
+        return false;
+    }
+}
 
 /// <summary>A <see cref="TypeMappingItem"/> with its <c>ClrType</c> resolved against the compilation.</summary>
 /// <param name="Item">The configured item.</param>
@@ -84,10 +118,7 @@ internal static class ClrTypeMappingResolver
         if (type.IsGenericType)
             return Failed("is a generic type, which MinimalOpenApiType does not support");
 
-        return new ResolvedTypeMapping(
-            item,
-            new MappedClrType(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.IsValueType),
-            null);
+        return new ResolvedTypeMapping(item, MappedClrType.FromSymbol(type), null);
 
         ResolvedTypeMapping Failed(string error) => new(item, null, error);
     }

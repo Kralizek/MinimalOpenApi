@@ -9,7 +9,20 @@ internal enum UnionClassifierKind
     Discriminator
 }
 
-internal sealed record UnionCaseDefinition(string TypeName, string? ComponentReference, OpenApiSchema? InlineObject = null);
+/// <param name="ScalarKind">
+/// The JSON token category a scalar or enum case reads (<c>string</c>, <c>number</c>, <c>boolean</c>
+/// or <c>enum</c>), or <see langword="null"/> for an object case.
+/// </param>
+/// <param name="EnumSchema">
+/// The component schema of a generated enum case, whose members must keep their authored values
+/// on the wire; <see langword="null"/> for other cases and for mapped enums.
+/// </param>
+internal sealed record UnionCaseDefinition(
+    string TypeName,
+    string? ComponentReference,
+    OpenApiSchema? InlineObject = null,
+    string? ScalarKind = null,
+    OpenApiSchema? EnumSchema = null);
 
 internal sealed record InlineUnionDefinition(
     string Name, SchemaGenerationScope Scope, SchemaUnionDefinition Definition);
@@ -49,6 +62,14 @@ internal sealed class SchemaUnionAnalysis
             .Where(entry => entry.Definition.DiscriminatorPropertyName is not null)
             .SelectMany(entry => entry.Definition.Cases.Select(item =>
                 (item.ComponentReference!, entry.Definition.DiscriminatorPropertyName!, entry.Scope)));
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="schema"/> is a generated enum used as a
+    /// union alternative. The union reads JSON strings into it, so it must use the authored values.
+    /// </summary>
+    public bool IsEnumCase(OpenApiSchema schema)
+        => _definitions.Values.Concat(_inline.Values.Select(static entry => entry.Definition))
+            .Any(definition => definition.Cases.Any(item => ReferenceEquals(item.EnumSchema, schema)));
 
     public string? ResolveInline(OpenApiSchema schema, SchemaGenerationScope scope, string? contractsNamespace = null)
     {
@@ -251,8 +272,6 @@ internal sealed class SchemaUnionAnalysis
 
         var cases = new List<UnionCaseDefinition>(alternatives.Count);
         var objectSchemas = new List<OpenApiSchema>();
-        var allObjects = true;
-        var allScalars = true;
 
         foreach (var alternative in alternatives)
         {
@@ -272,27 +291,51 @@ internal sealed class SchemaUnionAnalysis
                 if (referencedSchema.OneOf is not null || referencedSchema.AnyOf is not null)
                     return Fail("nested union alternatives are not supported", out reason);
 
-                // An object alternative mapped to an existing CLR type is classified by the wire shape
-                // its schema declares. A mapped scalar or enum alternative has no verifiable JSON token kind.
-                if (directionality.IsMapped(reference) && !TypeMapper.IsInlineObject(referencedSchema))
-                    return Fail($"alternative '{reference}' is mapped to an existing CLR type with <MinimalOpenApiType>; only object alternatives can be mapped", out reason);
+                // An alternative mapped to an existing CLR type (<MinimalOpenApiType>) is classified by the
+                // wire shape its schema declares. That holds for objects, and for enums whose CLR type
+                // declares a string enum converter; other mapped scalars have no verifiable JSON token kind.
+                // A mapped component can itself be a pure $ref alias: the mapping wins over the alias, and
+                // the alias's target describes the wire shape.
+                var mapped = directionality.ResolveMapped(reference);
+                if (mapped is not null)
+                {
+                    referencedSchema = FollowPureReferences(referencedSchema, schemas);
+                    if (referencedSchema.Nullable)
+                        return Fail($"referenced alternative '{reference}' is nullable", out reason);
+                    if (referencedSchema.OneOf is not null || referencedSchema.AnyOf is not null)
+                        return Fail("nested union alternatives are not supported", out reason);
+                }
+
+                if (mapped is not null && !TypeMapper.IsInlineObject(referencedSchema))
+                {
+                    if (referencedSchema.Enum is null)
+                        return Fail($"alternative '{reference}' is mapped to an existing CLR type with <MinimalOpenApiType>; only object and enum alternatives can be mapped", out reason);
+                    if (!mapped.IsStringEnum)
+                        return Fail($"alternative '{reference}' is mapped to '{mapped.TypeName}', which must be an enum declaring [JsonConverter(typeof(JsonStringEnumConverter))] to read JSON strings", out reason);
+                }
 
                 if (TypeMapper.IsInlineObject(referencedSchema))
                 {
-                    allScalars = false;
                     var conflicts = new List<AllOfPropertyConflict>();
                     objectSchemas.Add(AllOfSchemaFlattener.Resolve(referencedSchema, schemas, reference, conflicts));
                     cases.Add(new UnionCaseDefinition(schemaNameMap.GetTypeName(reference), reference));
                 }
                 else if (referencedSchema.Enum is not null)
                 {
-                    allObjects = false;
-                    cases.Add(new UnionCaseDefinition(schemaNameMap.GetTypeName(reference), null));
+                    // Enum values are kept as text, so `1` and `"1"` look the same: only an explicit
+                    // `type: string` proves the case reads JSON strings.
+                    if (referencedSchema.Type != "string")
+                        return Fail($"enum alternative '{reference}' must be a string enum declaring `type: string`", out reason);
+                    cases.Add(new UnionCaseDefinition(
+                        mapped?.TypeName ?? schemaNameMap.GetTypeName(reference),
+                        null,
+                        ScalarKind: EnumKind,
+                        EnumSchema: mapped is null ? referencedSchema : null));
                 }
                 else if (IsScalarType(referencedSchema.Type))
                 {
-                    allObjects = false;
-                    cases.Add(new UnionCaseDefinition(TypeMapper.MapSchema(referencedSchema), null));
+                    var typeName = TypeMapper.MapSchema(referencedSchema);
+                    cases.Add(new UnionCaseDefinition(typeName, null, ScalarKind: GetScalarKind(typeName)));
                 }
                 else
                 {
@@ -303,11 +346,10 @@ internal sealed class SchemaUnionAnalysis
             }
 
             if (alternative.Enum is not null)
-                return Fail("inline enum alternatives are not supported", out reason);
+                return Fail("inline enum alternatives are not supported; reference an enum component schema instead", out reason);
 
             if (TypeMapper.IsInlineObject(alternative))
             {
-                allScalars = false;
                 var caseName = unionName + "Case" + (cases.Count + 1);
                 objectSchemas.Add(AllOfSchemaFlattener.Resolve(alternative, schemas, caseName, []));
                 cases.Add(new UnionCaseDefinition(caseName, null, alternative));
@@ -317,59 +359,69 @@ internal sealed class SchemaUnionAnalysis
             if (!IsScalarType(alternative.Type))
                 return Fail("only scalar alternatives and references to component objects are supported", out reason);
 
-            allObjects = false;
-            cases.Add(new UnionCaseDefinition(TypeMapper.MapSchema(alternative), null));
+            var scalarTypeName = TypeMapper.MapSchema(alternative);
+            cases.Add(new UnionCaseDefinition(scalarTypeName, null, ScalarKind: GetScalarKind(scalarTypeName)));
         }
 
         if (cases.Select(unionCase => unionCase.TypeName).Distinct(StringComparer.Ordinal).Count() != cases.Count)
             return Fail("alternatives resolve to duplicate C# case types", out reason);
 
-        if (allObjects)
+        var scalarCases = cases.Where(unionCase => unionCase.ComponentReference is null && unionCase.InlineObject is null).ToList();
+
+        if (schema.Discriminator is { } discriminator)
         {
-            if (schema.Discriminator is { } discriminator)
-            {
-                if (!TryResolveDiscriminator(discriminator, alternatives, objectSchemas, scope, directionality, out var mappings, out reason))
-                    return false;
+            if (scalarCases.Count > 0)
+                return Fail("discriminators are only supported for object alternatives", out reason);
 
-                definition = new SchemaUnionDefinition(
-                    cases,
-                    UnionClassifierKind.Discriminator,
-                    discriminator.PropertyName,
-                    mappings);
-                return true;
-            }
-
-            if (!HasDistinctRequiredProperties(objectSchemas, directionality, scope))
-                return Fail("object alternatives need distinct required properties or an authored discriminator mapping", out reason);
+            if (!TryResolveDiscriminator(discriminator, alternatives, objectSchemas, scope, directionality, out var mappings, out reason))
+                return false;
 
             definition = new SchemaUnionDefinition(
                 cases,
-                UnionClassifierKind.Structural,
-                null,
-                []);
+                UnionClassifierKind.Discriminator,
+                discriminator.PropertyName,
+                mappings);
             return true;
         }
 
-        if (!allScalars)
-            return Fail("mixing object and scalar alternatives is not supported", out reason);
+        // System.Text.Json classifies by JSON token first: object tokens go to the object cases and
+        // every other token to the scalar case of that category, so scalar cases must not overlap.
+        if (!TryValidateScalarKinds(scalarCases.Select(unionCase => unionCase.ScalarKind).ToList(), out reason))
+            return false;
 
-        if (schema.Discriminator is not null)
-            return Fail("discriminators are only supported for object alternatives", out reason);
-
-        var scalarKinds = cases.Select(unionCase => GetScalarKind(unionCase.TypeName)).ToArray();
-        if (scalarKinds.Contains("string", StringComparer.Ordinal)
-            && scalarKinds.Contains("number", StringComparer.Ordinal))
+        // A single object case needs no classifier; several are told apart by their required properties.
+        if (objectSchemas.Count > 1)
         {
-            return Fail("string and number alternatives are ambiguous under ASP.NET Core JSON web defaults", out reason);
-        }
+            if (!HasDistinctRequiredProperties(objectSchemas, directionality, scope))
+                return Fail("object alternatives need distinct required properties or an authored discriminator mapping", out reason);
 
-        if (scalarKinds.Any(static kind => kind is null)
-            || scalarKinds.Distinct(StringComparer.Ordinal).Count() != scalarKinds.Length)
-        {
-            return Fail("scalar alternatives cannot be reliably classified from distinct JSON token types", out reason);
+            definition = new SchemaUnionDefinition(cases, UnionClassifierKind.Structural, null, []);
+            return true;
         }
 
         definition = new SchemaUnionDefinition(cases, UnionClassifierKind.None, null, []);
+        return true;
+    }
+
+    private const string EnumKind = "enum";
+
+    private static bool TryValidateScalarKinds(IReadOnlyList<string?> kinds, out string reason)
+    {
+        reason = string.Empty;
+
+        if (kinds.Any(static kind => kind is null))
+            return Fail("scalar alternatives cannot be reliably classified from distinct JSON token types", out reason);
+
+        // System.Text.Json reads an enum case from both JSON strings and numbers.
+        if (kinds.Contains(EnumKind, StringComparer.Ordinal) && kinds.Count(kind => kind is EnumKind or "string" or "number") > 1)
+            return Fail("an enum alternative reads JSON strings and numbers, so it cannot be combined with string, number or other enum alternatives", out reason);
+
+        if (kinds.Contains("string", StringComparer.Ordinal) && kinds.Contains("number", StringComparer.Ordinal))
+            return Fail("string and number alternatives are ambiguous under ASP.NET Core JSON web defaults", out reason);
+
+        if (kinds.Distinct(StringComparer.Ordinal).Count() != kinds.Count)
+            return Fail("scalar alternatives cannot be reliably classified from distinct JSON token types", out reason);
+
         return true;
     }
 
@@ -537,6 +589,30 @@ internal sealed class SchemaUnionAnalysis
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Follows a chain of pure <c>$ref</c> aliases (a schema that only references another component) to
+    /// the schema that describes the wire shape. A schema that is not a pure alias is returned as is.
+    /// </summary>
+    private static OpenApiSchema FollowPureReferences(OpenApiSchema schema, IReadOnlyDictionary<string, OpenApiSchema> schemas)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var current = schema;
+        while (current.Reference is { } reference
+               && current.Type is null
+               && current.Properties.Count == 0
+               && current.AllOf.Count == 0
+               && current.Items is null
+               && current.AdditionalProperties is null
+               && current.Enum is null
+               && visited.Add(reference)
+               && schemas.TryGetValue(reference, out var target))
+        {
+            current = target;
+        }
+
+        return current;
     }
 
     private static bool Fail(string message, out string reason)

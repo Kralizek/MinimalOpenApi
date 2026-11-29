@@ -1,5 +1,19 @@
 openapi: 3.1.0
 paths:
+  /adoptions:
+    post:
+      operationId: adoptPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusOrPet' }
+      responses:
+        '200':
+          description: The adopted pet or its id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdOrPet' }
   /generated-echo:
     post:
       operationId: echoUnion
@@ -83,6 +97,29 @@ components:
       oneOf:
         - $ref: '#/components/schemas/GeneratedDog'
         - $ref: '#/components/schemas/MappedBird'
+    PetStatus:
+      type: string
+      enum: [available, adopted, on-hold]
+    IdOrPet:
+      oneOf:
+        - type: string
+        - $ref: '#/components/schemas/GeneratedDog'
+    FlagOrPet:
+      anyOf:
+        - type: boolean
+        - $ref: '#/components/schemas/GeneratedDog'
+    StatusOrPet:
+      oneOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/GeneratedDog'
+        - $ref: '#/components/schemas/GeneratedCat'
+    MappedSwitch:
+      type: string
+      enum: ['on', 'off']
+    SwitchOrFlag:
+      oneOf:
+        - $ref: '#/components/schemas/MappedSwitch'
+        - type: boolean
     GeneratedCreated:
       type: object
       required: [kind, id]
