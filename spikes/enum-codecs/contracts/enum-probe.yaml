@@ -1,0 +1,233 @@
+openapi: 3.1.0
+info: { title: Enum spike probe, version: "1" }
+# Probe contract for the #141 enum spike. Every handler echoes what it bound as CLR member names
+# (ToString()) inside plain `string` fields, so binding outcomes compare across generator modes
+# independently of how enums are serialized.
+paths:
+  /params/{state}:
+    get:
+      operationId: probeParams
+      parameters:
+        - { name: state, in: path, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: q, in: query, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: qs, in: query, schema: { type: array, items: { $ref: '#/components/schemas/ShipmentState' } } }
+        - { name: n, in: query, schema: { $ref: '#/components/schemas/NumericCode' } }
+        - { name: cs, in: query, schema: { $ref: '#/components/schemas/CaseShadow' } }
+        - { name: e, in: query, schema: { $ref: '#/components/schemas/EmptyValue' } }
+        - { name: u, in: query, schema: { $ref: '#/components/schemas/Accented' } }
+        - { name: d, in: query, schema: { $ref: '#/components/schemas/ShipmentState', default: delivered } }
+        - { name: X-State, in: header, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: X-States, in: header, schema: { type: array, items: { $ref: '#/components/schemas/ShipmentState' } } }
+        - { name: session-state, in: cookie, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: tag, in: query, schema: { type: string, minLength: 3 } }
+      responses:
+        '200':
+          description: What was bound.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /required:
+    get:
+      operationId: probeRequired
+      parameters:
+        - { name: qr, in: query, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: X-Required, in: header, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+      responses:
+        '200':
+          description: What was bound.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /json/holder:
+    post:
+      operationId: probeHolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Holder' }
+      responses:
+        '200':
+          description: Round-trips the holder.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Holder' }
+  /json/body:
+    post:
+      operationId: probeBody
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShipmentState' }
+      responses:
+        '200':
+          description: Round-trips a top-level enum body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShipmentState' }
+  /json/string-body:
+    post:
+      operationId: probeStringBody
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: string }
+      responses:
+        '200':
+          description: What was bound.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /form:
+    post:
+      operationId: probeForm
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { $ref: '#/components/schemas/ShipmentState' }
+                optional: { $ref: '#/components/schemas/ShipmentState' }
+                states: { type: array, items: { $ref: '#/components/schemas/ShipmentState' } }
+                label: { type: string }
+      responses:
+        '200':
+          description: What was bound.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /union/status-or-pet:
+    post:
+      operationId: probeStatusOrPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusOrPet' }
+      responses:
+        '200':
+          description: Round-trips the union.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatusOrPet' }
+  /union/event:
+    post:
+      operationId: probeEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Event' }
+      responses:
+        '200':
+          description: Round-trips the discriminated union.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+components:
+  schemas:
+    ShipmentState: { type: string, enum: [in-transit, delivered] }
+    # Authored numeric strings: members Value1, Value2, Value10. Ordinal 1 is Value2.
+    NumericCode: { type: string, enum: ['1', '2', '10'] }
+    # Values that differ only by case: members Active and ACTIVE.
+    CaseShadow: { type: string, enum: [Active, ACTIVE] }
+    # Case-insensitive alias overlap across sets: members InTransit and Intransit.
+    AliasOverlap: { type: string, enum: [in-transit, intransit] }
+    # An explicitly authored empty string: members Empty and None.
+    EmptyValue: { type: string, enum: ['', none] }
+    # Unicode, whitespace and characters that need escaping.
+    Accented: { type: string, enum: [café, with space, 'quote"d', 'back\slash', 'emoji-😀', 'ΣΊΣΥΦΟΣ'] }
+    PetStatus: { type: string, enum: [available, adopted, on-hold] }
+    Dog:
+      type: object
+      required: [name, breed]
+      properties:
+        name: { type: string }
+        breed: { type: string }
+    Cat:
+      type: object
+      required: [name, lives]
+      properties:
+        name: { type: string }
+        lives: { type: integer }
+    StatusOrPet:
+      oneOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/Dog'
+        - $ref: '#/components/schemas/Cat'
+    StatusOrDog:
+      oneOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/Dog'
+    StatusOrFlag:
+      anyOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - type: boolean
+    # Baseline (f2eeca2): a pure $ref alias of a generated enum used as a union alternative reports
+    # MOA025 ("does not resolve to a supported object or scalar schema"), so it is not probed here.
+    MappedSwitch: { type: string, enum: ['on', 'off'] }
+    SwitchOrDog:
+      oneOf:
+        - $ref: '#/components/schemas/MappedSwitch'
+        - $ref: '#/components/schemas/Dog'
+    Created:
+      type: object
+      required: [kind, id]
+      properties:
+        kind: { type: string, enum: [created] }
+        id: { type: integer }
+    Deleted:
+      type: object
+      required: [kind, id]
+      properties:
+        kind: { type: string, enum: [deleted] }
+        id: { type: integer }
+    Event:
+      oneOf:
+        - $ref: '#/components/schemas/Created'
+        - $ref: '#/components/schemas/Deleted'
+      discriminator:
+        propertyName: kind
+        mapping:
+          created: '#/components/schemas/Created'
+          deleted: '#/components/schemas/Deleted'
+    Holder:
+      type: object
+      properties:
+        state: { $ref: '#/components/schemas/ShipmentState' }
+        region: { type: string, enum: [eu, us-east] }
+        list: { type: array, items: { $ref: '#/components/schemas/ShipmentState' } }
+        nested: { type: array, items: { type: array, items: { $ref: '#/components/schemas/ShipmentState' } } }
+        inlineItems: { type: array, items: { type: string, enum: [small, extra-large] } }
+        map: { type: object, additionalProperties: { $ref: '#/components/schemas/ShipmentState' } }
+        numeric: { $ref: '#/components/schemas/NumericCode' }
+        shadow: { $ref: '#/components/schemas/CaseShadow' }
+        overlap: { $ref: '#/components/schemas/AliasOverlap' }
+        empty: { $ref: '#/components/schemas/EmptyValue' }
+        accented: { $ref: '#/components/schemas/Accented' }
+        status: { $ref: '#/components/schemas/PetStatus' }
+        switch: { $ref: '#/components/schemas/MappedSwitch' }
+        statusOrDog: { $ref: '#/components/schemas/StatusOrDog' }
+        statusOrFlag: { $ref: '#/components/schemas/StatusOrFlag' }
+        switchOrDog: { $ref: '#/components/schemas/SwitchOrDog' }
+    BindingEcho:
+      type: object
+      properties:
+        path: { type: string }
+        query: { type: string }
+        queries: { type: string }
+        numeric: { type: string }
+        shadow: { type: string }
+        empty: { type: string }
+        accented: { type: string }
+        defaulted: { type: string }
+        header: { type: string }
+        headers: { type: string }
+        cookie: { type: string }
+        optional: { type: string }
+        label: { type: string }

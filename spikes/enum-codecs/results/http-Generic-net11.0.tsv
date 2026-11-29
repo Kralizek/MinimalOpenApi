@@ -1,0 +1,549 @@
+# mode=Generic runtime=.NET 11.0.0 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+binding	path	moa	in-transit	400
+binding	query	moa	in-transit	400
+binding	header	moa	in-transit	400
+binding	query-required	moa	in-transit	400
+binding	form	moa	in-transit	400
+binding	form-optional	moa	in-transit	400
+binding	path	moa	In-Transit	400
+binding	query	moa	In-Transit	400
+binding	header	moa	In-Transit	400
+binding	query-required	moa	In-Transit	400
+binding	form	moa	In-Transit	400
+binding	form-optional	moa	In-Transit	400
+binding	path	moa	IN-TRANSIT	400
+binding	query	moa	IN-TRANSIT	400
+binding	header	moa	IN-TRANSIT	400
+binding	query-required	moa	IN-TRANSIT	400
+binding	form	moa	IN-TRANSIT	400
+binding	form-optional	moa	IN-TRANSIT	400
+binding	path	moa	InTransit	200 InTransit
+binding	query	moa	InTransit	200 InTransit
+binding	header	moa	InTransit	200 InTransit
+binding	query-required	moa	InTransit	200 InTransit
+binding	form	moa	InTransit	200 InTransit
+binding	form-optional	moa	InTransit	200 InTransit
+binding	path	moa	intransit	400
+binding	query	moa	intransit	400
+binding	header	moa	intransit	400
+binding	query-required	moa	intransit	400
+binding	form	moa	intransit	200 InTransit
+binding	form-optional	moa	intransit	200 InTransit
+binding	path	moa	INTRANSIT	400
+binding	query	moa	INTRANSIT	400
+binding	header	moa	INTRANSIT	400
+binding	query-required	moa	INTRANSIT	400
+binding	form	moa	INTRANSIT	200 InTransit
+binding	form-optional	moa	INTRANSIT	200 InTransit
+binding	path	moa	delivered	400
+binding	query	moa	delivered	400
+binding	header	moa	delivered	400
+binding	query-required	moa	delivered	400
+binding	form	moa	delivered	200 Delivered
+binding	form-optional	moa	delivered	200 Delivered
+binding	path	moa	Delivered	200 Delivered
+binding	query	moa	Delivered	200 Delivered
+binding	header	moa	Delivered	200 Delivered
+binding	query-required	moa	Delivered	200 Delivered
+binding	form	moa	Delivered	200 Delivered
+binding	form-optional	moa	Delivered	200 Delivered
+binding	path	moa	DELIVERED	400
+binding	query	moa	DELIVERED	400
+binding	header	moa	DELIVERED	400
+binding	query-required	moa	DELIVERED	400
+binding	form	moa	DELIVERED	200 Delivered
+binding	form-optional	moa	DELIVERED	200 Delivered
+binding	path	moa	0	200 InTransit
+binding	query	moa	0	200 InTransit
+binding	header	moa	0	200 InTransit
+binding	query-required	moa	0	200 InTransit
+binding	form	moa	0	200 InTransit
+binding	form-optional	moa	0	200 InTransit
+binding	path	moa	1	200 Delivered
+binding	query	moa	1	200 Delivered
+binding	header	moa	1	200 Delivered
+binding	query-required	moa	1	200 Delivered
+binding	form	moa	1	200 Delivered
+binding	form-optional	moa	1	200 Delivered
+binding	path	moa	42	200 42
+binding	query	moa	42	200 42
+binding	header	moa	42	200 42
+binding	query-required	moa	42	200 42
+binding	form	moa	42	200 42
+binding	form-optional	moa	42	200 42
+binding	path	moa	-1	200 -1
+binding	query	moa	-1	200 -1
+binding	header	moa	-1	200 -1
+binding	query-required	moa	-1	200 -1
+binding	form	moa	-1	200 -1
+binding	form-optional	moa	-1	200 -1
+binding	path	moa	1.0	400
+binding	query	moa	1.0	400
+binding	header	moa	1.0	400
+binding	query-required	moa	1.0	400
+binding	form	moa	1.0	400
+binding	form-optional	moa	1.0	400
+binding	path	moa	 delivered	400
+binding	query	moa	 delivered	400
+binding	query-required	moa	 delivered	400
+binding	form	moa	 delivered	200 Delivered
+binding	form-optional	moa	 delivered	200 Delivered
+binding	path	moa	delivered 	400
+binding	query	moa	delivered 	400
+binding	query-required	moa	delivered 	400
+binding	form	moa	delivered 	200 Delivered
+binding	form-optional	moa	delivered 	200 Delivered
+binding	path	moa	InTransit,Delivered	200 Delivered
+binding	query	moa	InTransit,Delivered	200 Delivered
+binding	header	moa	InTransit,Delivered	200 Delivered
+binding	query-required	moa	InTransit,Delivered	200 Delivered
+binding	form	moa	InTransit,Delivered	200 Delivered
+binding	form-optional	moa	InTransit,Delivered	200 Delivered
+binding	path	moa	in transit	400
+binding	query	moa	in transit	400
+binding	header	moa	in transit	400
+binding	query-required	moa	in transit	400
+binding	form	moa	in transit	400
+binding	form-optional	moa	in transit	400
+binding	path	moa	délivered	400
+binding	query	moa	délivered	400
+binding	query-required	moa	délivered	400
+binding	form	moa	délivered	400
+binding	form-optional	moa	délivered	400
+binding	query	moa		400
+binding	header	moa		200 null
+binding	query-required	moa		400
+binding	form	moa		400
+binding	form-optional	moa		200 null
+binding	path-raw	moa	in%2Dtransit	400
+binding	query-raw	moa	in%2Dtransit	400
+binding	path-raw	moa	%69n-transit	400
+binding	query-raw	moa	%69n-transit	400
+binding	path-raw	moa	in-transit%20	400
+binding	query-raw	moa	in-transit%20	400
+binding	path-raw	moa	in+transit	400
+binding	query-raw	moa	in+transit	400
+binding	query(NumericCode)	moa	1	200 Value2
+binding	query(NumericCode)	moa	2	200 Value10
+binding	query(NumericCode)	moa	10	200 10
+binding	query(NumericCode)	moa	0	200 Value1
+binding	query(NumericCode)	moa	3	200 3
+binding	query(NumericCode)	moa	Value1	200 Value1
+binding	query(NumericCode)	moa	value10	400
+binding	query(NumericCode)	moa	01	200 Value2
+binding	query(CaseShadow)	moa	Active	200 Active
+binding	query(CaseShadow)	moa	ACTIVE	200 ACTIVE
+binding	query(CaseShadow)	moa	active	400
+binding	query(CaseShadow)	moa	aCTIVE	400
+binding	query(CaseShadow)	moa	0	200 Active
+binding	query(CaseShadow)	moa	1	200 ACTIVE
+binding	query(EmptyValue)	moa		400
+binding	query(EmptyValue)	moa	none	400
+binding	query(EmptyValue)	moa	None	200 None
+binding	query(EmptyValue)	moa	NONE	400
+binding	query(EmptyValue)	moa	Empty	200 Empty
+binding	query(EmptyValue)	moa	empty	400
+binding	query(Accented)	moa	café	400
+binding	query(Accented)	moa	CAFÉ	400
+binding	query(Accented)	moa	Café	200 Café
+binding	query(Accented)	moa	cafe	400
+binding	query(Accented)	moa	with space	400
+binding	query(Accented)	moa	WithSpace	200 WithSpace
+binding	query(Accented)	moa	quote"d	400
+binding	query(Accented)	moa	back\slash	400
+binding	query(Accented)	moa	emoji-😀	400
+binding	query(Accented)	moa	EMOJI-😀	400
+binding	query(Accented)	moa	Emoji	200 Emoji
+binding	query(Accented)	moa	ΣΊΣΥΦΟΣ	200 ΣΊΣΥΦΟΣ
+binding	query(Accented)	moa	σίσυφος	400
+binding	query(Accented)	moa	Σίσυφος	400
+binding	query	moa	<missing>	200 null
+binding	query	moa	<no '='>	400
+binding	query(default: delivered)	moa	<missing>	200 null
+binding	query-required	moa	<missing>	400
+binding	header-required	moa	<missing>	400
+binding	form	moa	<missing>	400
+binding	query-array	moa	qs=in-transit&qs=Delivered	400
+binding	query-array	moa	qs=in-transit,delivered	400
+binding	query-array	moa	qs=bogus&qs=delivered	400
+binding	query-array	moa	qs=1&qs=0	200 [Delivered,InTransit]
+binding	query-array	moa	qs=	400
+binding	header-array	moa	in-transit | Delivered	400
+binding	header-array	moa	in-transit,delivered	400
+binding	header-array	moa	bogus	400
+binding	form-array	moa	in-transit | Delivered	400
+binding	form-array	moa	in-transit,delivered	400
+binding	form-array	moa	bogus	400
+binding	cookie	moa	session-state=in-transit	200 null
+binding	cookie	moa	?SessionState=Delivered	200 Delivered
+binding	query(tag minLength 3)	moa	ab	200 ab
+binding	path	A	in-transit	200 InTransit
+binding	query	A	in-transit	200 InTransit
+binding	header	A	in-transit	200 InTransit
+binding	query-required	A	in-transit	200 InTransit
+binding	form	A	in-transit	200 InTransit
+binding	form-optional	A	in-transit	200 InTransit
+binding	path	A	In-Transit	200 InTransit
+binding	query	A	In-Transit	200 InTransit
+binding	header	A	In-Transit	200 InTransit
+binding	query-required	A	In-Transit	200 InTransit
+binding	form	A	In-Transit	200 InTransit
+binding	form-optional	A	In-Transit	200 InTransit
+binding	path	A	IN-TRANSIT	200 InTransit
+binding	query	A	IN-TRANSIT	200 InTransit
+binding	header	A	IN-TRANSIT	200 InTransit
+binding	query-required	A	IN-TRANSIT	200 InTransit
+binding	form	A	IN-TRANSIT	200 InTransit
+binding	form-optional	A	IN-TRANSIT	200 InTransit
+binding	path	A	InTransit	200 InTransit
+binding	query	A	InTransit	200 InTransit
+binding	header	A	InTransit	200 InTransit
+binding	query-required	A	InTransit	200 InTransit
+binding	form	A	InTransit	200 InTransit
+binding	form-optional	A	InTransit	200 InTransit
+binding	path	A	intransit	200 InTransit
+binding	query	A	intransit	200 InTransit
+binding	header	A	intransit	200 InTransit
+binding	query-required	A	intransit	200 InTransit
+binding	form	A	intransit	200 InTransit
+binding	form-optional	A	intransit	200 InTransit
+binding	path	A	INTRANSIT	200 InTransit
+binding	query	A	INTRANSIT	200 InTransit
+binding	header	A	INTRANSIT	200 InTransit
+binding	query-required	A	INTRANSIT	200 InTransit
+binding	form	A	INTRANSIT	200 InTransit
+binding	form-optional	A	INTRANSIT	200 InTransit
+binding	path	A	delivered	200 Delivered
+binding	query	A	delivered	200 Delivered
+binding	header	A	delivered	200 Delivered
+binding	query-required	A	delivered	200 Delivered
+binding	form	A	delivered	200 Delivered
+binding	form-optional	A	delivered	200 Delivered
+binding	path	A	Delivered	200 Delivered
+binding	query	A	Delivered	200 Delivered
+binding	header	A	Delivered	200 Delivered
+binding	query-required	A	Delivered	200 Delivered
+binding	form	A	Delivered	200 Delivered
+binding	form-optional	A	Delivered	200 Delivered
+binding	path	A	DELIVERED	200 Delivered
+binding	query	A	DELIVERED	200 Delivered
+binding	header	A	DELIVERED	200 Delivered
+binding	query-required	A	DELIVERED	200 Delivered
+binding	form	A	DELIVERED	200 Delivered
+binding	form-optional	A	DELIVERED	200 Delivered
+binding	path	A	0	400
+binding	query	A	0	400
+binding	header	A	0	400
+binding	query-required	A	0	400
+binding	form	A	0	400
+binding	form-optional	A	0	400
+binding	path	A	1	400
+binding	query	A	1	400
+binding	header	A	1	400
+binding	query-required	A	1	400
+binding	form	A	1	400
+binding	form-optional	A	1	400
+binding	path	A	42	400
+binding	query	A	42	400
+binding	header	A	42	400
+binding	query-required	A	42	400
+binding	form	A	42	400
+binding	form-optional	A	42	400
+binding	path	A	-1	400
+binding	query	A	-1	400
+binding	header	A	-1	400
+binding	query-required	A	-1	400
+binding	form	A	-1	400
+binding	form-optional	A	-1	400
+binding	path	A	1.0	400
+binding	query	A	1.0	400
+binding	header	A	1.0	400
+binding	query-required	A	1.0	400
+binding	form	A	1.0	400
+binding	form-optional	A	1.0	400
+binding	path	A	 delivered	400
+binding	query	A	 delivered	400
+binding	query-required	A	 delivered	400
+binding	form	A	 delivered	400
+binding	form-optional	A	 delivered	400
+binding	path	A	delivered 	400
+binding	query	A	delivered 	400
+binding	query-required	A	delivered 	400
+binding	form	A	delivered 	400
+binding	form-optional	A	delivered 	400
+binding	path	A	InTransit,Delivered	400
+binding	query	A	InTransit,Delivered	400
+binding	header	A	InTransit,Delivered	400
+binding	query-required	A	InTransit,Delivered	400
+binding	form	A	InTransit,Delivered	400
+binding	form-optional	A	InTransit,Delivered	400
+binding	path	A	in transit	400
+binding	query	A	in transit	400
+binding	header	A	in transit	400
+binding	query-required	A	in transit	400
+binding	form	A	in transit	400
+binding	form-optional	A	in transit	400
+binding	path	A	délivered	400
+binding	query	A	délivered	400
+binding	query-required	A	délivered	400
+binding	form	A	délivered	400
+binding	form-optional	A	délivered	400
+binding	query	A		400
+binding	header	A		200 null
+binding	query-required	A		400
+binding	form	A		400
+binding	form-optional	A		400
+binding	path-raw	A	in%2Dtransit	200 InTransit
+binding	query-raw	A	in%2Dtransit	200 InTransit
+binding	path-raw	A	%69n-transit	200 InTransit
+binding	query-raw	A	%69n-transit	200 InTransit
+binding	path-raw	A	in-transit%20	400
+binding	query-raw	A	in-transit%20	400
+binding	path-raw	A	in+transit	400
+binding	query-raw	A	in+transit	400
+binding	query(NumericCode)	A	1	200 Value1
+binding	query(NumericCode)	A	2	200 Value2
+binding	query(NumericCode)	A	10	200 Value10
+binding	query(NumericCode)	A	0	400
+binding	query(NumericCode)	A	3	400
+binding	query(NumericCode)	A	Value1	200 Value1
+binding	query(NumericCode)	A	value10	200 Value10
+binding	query(NumericCode)	A	01	400
+binding	query(CaseShadow)	A	Active	200 Active
+binding	query(CaseShadow)	A	ACTIVE	200 ACTIVE
+binding	query(CaseShadow)	A	active	400
+binding	query(CaseShadow)	A	aCTIVE	400
+binding	query(CaseShadow)	A	0	400
+binding	query(CaseShadow)	A	1	400
+binding	query(EmptyValue)	A		200 Empty
+binding	query(EmptyValue)	A	none	200 None
+binding	query(EmptyValue)	A	None	200 None
+binding	query(EmptyValue)	A	NONE	200 None
+binding	query(EmptyValue)	A	Empty	200 Empty
+binding	query(EmptyValue)	A	empty	200 Empty
+binding	query(Accented)	A	café	200 Café
+binding	query(Accented)	A	CAFÉ	200 Café
+binding	query(Accented)	A	Café	200 Café
+binding	query(Accented)	A	cafe	400
+binding	query(Accented)	A	with space	200 WithSpace
+binding	query(Accented)	A	WithSpace	200 WithSpace
+binding	query(Accented)	A	quote"d	200 Quoted
+binding	query(Accented)	A	back\slash	200 Backslash
+binding	query(Accented)	A	emoji-😀	200 Emoji
+binding	query(Accented)	A	EMOJI-😀	200 Emoji
+binding	query(Accented)	A	Emoji	200 Emoji
+binding	query(Accented)	A	ΣΊΣΥΦΟΣ	200 ΣΊΣΥΦΟΣ
+binding	query(Accented)	A	σίσυφος	200 ΣΊΣΥΦΟΣ
+binding	query(Accented)	A	Σίσυφος	200 ΣΊΣΥΦΟΣ
+binding	query	A	<missing>	200 null
+binding	query	A	<no '='>	400
+binding	query(default: delivered)	A	<missing>	200 null
+binding	query-required	A	<missing>	400
+binding	header-required	A	<missing>	400
+binding	form	A	<missing>	400
+binding	query-array	A	qs=in-transit&qs=Delivered	200 [InTransit,Delivered]
+binding	query-array	A	qs=in-transit,delivered	400
+binding	query-array	A	qs=bogus&qs=delivered	400
+binding	query-array	A	qs=1&qs=0	400
+binding	query-array	A	qs=	400
+binding	header-array	A	in-transit | Delivered	200 [InTransit,Delivered]
+binding	header-array	A	in-transit,delivered	200 [InTransit,Delivered]
+binding	header-array	A	bogus	400
+binding	form-array	A	in-transit | Delivered	200 [InTransit,Delivered]
+binding	form-array	A	in-transit,delivered	400
+binding	form-array	A	bogus	400
+binding	cookie	A	session-state=in-transit	200 null
+binding	cookie	A	?SessionState=Delivered	200 Delivered
+binding	query(tag minLength 3)	A	ab	200 ab
+binding	path	B	in-transit	200 InTransit
+binding	query	B	in-transit	200 InTransit
+binding	header	B	in-transit	200 InTransit
+binding	query-required	B	in-transit	200 InTransit
+binding	form	B	in-transit	200 InTransit
+binding	form-optional	B	in-transit	200 InTransit
+binding	path	B	In-Transit	200 InTransit
+binding	query	B	In-Transit	200 InTransit
+binding	header	B	In-Transit	200 InTransit
+binding	query-required	B	In-Transit	200 InTransit
+binding	form	B	In-Transit	200 InTransit
+binding	form-optional	B	In-Transit	200 InTransit
+binding	path	B	IN-TRANSIT	200 InTransit
+binding	query	B	IN-TRANSIT	200 InTransit
+binding	header	B	IN-TRANSIT	200 InTransit
+binding	query-required	B	IN-TRANSIT	200 InTransit
+binding	form	B	IN-TRANSIT	200 InTransit
+binding	form-optional	B	IN-TRANSIT	200 InTransit
+binding	path	B	InTransit	200 InTransit
+binding	query	B	InTransit	200 InTransit
+binding	header	B	InTransit	200 InTransit
+binding	query-required	B	InTransit	200 InTransit
+binding	form	B	InTransit	200 InTransit
+binding	form-optional	B	InTransit	200 InTransit
+binding	path	B	intransit	200 InTransit
+binding	query	B	intransit	200 InTransit
+binding	header	B	intransit	200 InTransit
+binding	query-required	B	intransit	200 InTransit
+binding	form	B	intransit	200 InTransit
+binding	form-optional	B	intransit	200 InTransit
+binding	path	B	INTRANSIT	200 InTransit
+binding	query	B	INTRANSIT	200 InTransit
+binding	header	B	INTRANSIT	200 InTransit
+binding	query-required	B	INTRANSIT	200 InTransit
+binding	form	B	INTRANSIT	200 InTransit
+binding	form-optional	B	INTRANSIT	200 InTransit
+binding	path	B	delivered	200 Delivered
+binding	query	B	delivered	200 Delivered
+binding	header	B	delivered	200 Delivered
+binding	query-required	B	delivered	200 Delivered
+binding	form	B	delivered	200 Delivered
+binding	form-optional	B	delivered	200 Delivered
+binding	path	B	Delivered	200 Delivered
+binding	query	B	Delivered	200 Delivered
+binding	header	B	Delivered	200 Delivered
+binding	query-required	B	Delivered	200 Delivered
+binding	form	B	Delivered	200 Delivered
+binding	form-optional	B	Delivered	200 Delivered
+binding	path	B	DELIVERED	200 Delivered
+binding	query	B	DELIVERED	200 Delivered
+binding	header	B	DELIVERED	200 Delivered
+binding	query-required	B	DELIVERED	200 Delivered
+binding	form	B	DELIVERED	200 Delivered
+binding	form-optional	B	DELIVERED	200 Delivered
+binding	path	B	0	EXC BadHttpRequestException(400)
+binding	query	B	0	EXC BadHttpRequestException(400)
+binding	header	B	0	EXC BadHttpRequestException(400)
+binding	query-required	B	0	EXC BadHttpRequestException(400)
+binding	form	B	0	EXC BadHttpRequestException(400)
+binding	form-optional	B	0	EXC BadHttpRequestException(400)
+binding	path	B	1	EXC BadHttpRequestException(400)
+binding	query	B	1	EXC BadHttpRequestException(400)
+binding	header	B	1	EXC BadHttpRequestException(400)
+binding	query-required	B	1	EXC BadHttpRequestException(400)
+binding	form	B	1	EXC BadHttpRequestException(400)
+binding	form-optional	B	1	EXC BadHttpRequestException(400)
+binding	path	B	42	EXC BadHttpRequestException(400)
+binding	query	B	42	EXC BadHttpRequestException(400)
+binding	header	B	42	EXC BadHttpRequestException(400)
+binding	query-required	B	42	EXC BadHttpRequestException(400)
+binding	form	B	42	EXC BadHttpRequestException(400)
+binding	form-optional	B	42	EXC BadHttpRequestException(400)
+binding	path	B	-1	EXC BadHttpRequestException(400)
+binding	query	B	-1	EXC BadHttpRequestException(400)
+binding	header	B	-1	EXC BadHttpRequestException(400)
+binding	query-required	B	-1	EXC BadHttpRequestException(400)
+binding	form	B	-1	EXC BadHttpRequestException(400)
+binding	form-optional	B	-1	EXC BadHttpRequestException(400)
+binding	path	B	1.0	EXC BadHttpRequestException(400)
+binding	query	B	1.0	EXC BadHttpRequestException(400)
+binding	header	B	1.0	EXC BadHttpRequestException(400)
+binding	query-required	B	1.0	EXC BadHttpRequestException(400)
+binding	form	B	1.0	EXC BadHttpRequestException(400)
+binding	form-optional	B	1.0	EXC BadHttpRequestException(400)
+binding	path	B	 delivered	EXC BadHttpRequestException(400)
+binding	query	B	 delivered	EXC BadHttpRequestException(400)
+binding	query-required	B	 delivered	EXC BadHttpRequestException(400)
+binding	form	B	 delivered	EXC BadHttpRequestException(400)
+binding	form-optional	B	 delivered	EXC BadHttpRequestException(400)
+binding	path	B	delivered 	EXC BadHttpRequestException(400)
+binding	query	B	delivered 	EXC BadHttpRequestException(400)
+binding	query-required	B	delivered 	EXC BadHttpRequestException(400)
+binding	form	B	delivered 	EXC BadHttpRequestException(400)
+binding	form-optional	B	delivered 	EXC BadHttpRequestException(400)
+binding	path	B	InTransit,Delivered	EXC BadHttpRequestException(400)
+binding	query	B	InTransit,Delivered	EXC BadHttpRequestException(400)
+binding	header	B	InTransit,Delivered	EXC BadHttpRequestException(400)
+binding	query-required	B	InTransit,Delivered	EXC BadHttpRequestException(400)
+binding	form	B	InTransit,Delivered	EXC BadHttpRequestException(400)
+binding	form-optional	B	InTransit,Delivered	EXC BadHttpRequestException(400)
+binding	path	B	in transit	EXC BadHttpRequestException(400)
+binding	query	B	in transit	EXC BadHttpRequestException(400)
+binding	header	B	in transit	EXC BadHttpRequestException(400)
+binding	query-required	B	in transit	EXC BadHttpRequestException(400)
+binding	form	B	in transit	EXC BadHttpRequestException(400)
+binding	form-optional	B	in transit	EXC BadHttpRequestException(400)
+binding	path	B	délivered	EXC BadHttpRequestException(400)
+binding	query	B	délivered	EXC BadHttpRequestException(400)
+binding	query-required	B	délivered	EXC BadHttpRequestException(400)
+binding	form	B	délivered	EXC BadHttpRequestException(400)
+binding	form-optional	B	délivered	EXC BadHttpRequestException(400)
+binding	query	B		EXC BadHttpRequestException(400)
+binding	header	B		200 null
+binding	query-required	B		EXC BadHttpRequestException(400)
+binding	form	B		EXC BadHttpRequestException(400)
+binding	form-optional	B		EXC BadHttpRequestException(400)
+binding	path-raw	B	in%2Dtransit	200 InTransit
+binding	query-raw	B	in%2Dtransit	200 InTransit
+binding	path-raw	B	%69n-transit	200 InTransit
+binding	query-raw	B	%69n-transit	200 InTransit
+binding	path-raw	B	in-transit%20	EXC BadHttpRequestException(400)
+binding	query-raw	B	in-transit%20	EXC BadHttpRequestException(400)
+binding	path-raw	B	in+transit	EXC BadHttpRequestException(400)
+binding	query-raw	B	in+transit	EXC BadHttpRequestException(400)
+binding	query(NumericCode)	B	1	200 Value1
+binding	query(NumericCode)	B	2	200 Value2
+binding	query(NumericCode)	B	10	200 Value10
+binding	query(NumericCode)	B	0	EXC BadHttpRequestException(400)
+binding	query(NumericCode)	B	3	EXC BadHttpRequestException(400)
+binding	query(NumericCode)	B	Value1	200 Value1
+binding	query(NumericCode)	B	value10	200 Value10
+binding	query(NumericCode)	B	01	EXC BadHttpRequestException(400)
+binding	query(CaseShadow)	B	Active	200 Active
+binding	query(CaseShadow)	B	ACTIVE	200 ACTIVE
+binding	query(CaseShadow)	B	active	EXC BadHttpRequestException(400)
+binding	query(CaseShadow)	B	aCTIVE	EXC BadHttpRequestException(400)
+binding	query(CaseShadow)	B	0	EXC BadHttpRequestException(400)
+binding	query(CaseShadow)	B	1	EXC BadHttpRequestException(400)
+binding	query(EmptyValue)	B		200 Empty
+binding	query(EmptyValue)	B	none	200 None
+binding	query(EmptyValue)	B	None	200 None
+binding	query(EmptyValue)	B	NONE	200 None
+binding	query(EmptyValue)	B	Empty	200 Empty
+binding	query(EmptyValue)	B	empty	200 Empty
+binding	query(Accented)	B	café	200 Café
+binding	query(Accented)	B	CAFÉ	200 Café
+binding	query(Accented)	B	Café	200 Café
+binding	query(Accented)	B	cafe	EXC BadHttpRequestException(400)
+binding	query(Accented)	B	with space	200 WithSpace
+binding	query(Accented)	B	WithSpace	200 WithSpace
+binding	query(Accented)	B	quote"d	200 Quoted
+binding	query(Accented)	B	back\slash	200 Backslash
+binding	query(Accented)	B	emoji-😀	200 Emoji
+binding	query(Accented)	B	EMOJI-😀	200 Emoji
+binding	query(Accented)	B	Emoji	200 Emoji
+binding	query(Accented)	B	ΣΊΣΥΦΟΣ	200 ΣΊΣΥΦΟΣ
+binding	query(Accented)	B	σίσυφος	200 ΣΊΣΥΦΟΣ
+binding	query(Accented)	B	Σίσυφος	200 ΣΊΣΥΦΟΣ
+binding	query	B	<missing>	200 null
+binding	query	B	<no '='>	EXC BadHttpRequestException(400)
+binding	query(default: delivered)	B	<missing>	200 null
+binding	query-required	B	<missing>	400
+binding	header-required	B	<missing>	400
+binding	form	B	<missing>	400
+binding	query-array	B	qs=in-transit&qs=Delivered	200 [InTransit,Delivered]
+binding	query-array	B	qs=in-transit,delivered	EXC BadHttpRequestException(400)
+binding	query-array	B	qs=bogus&qs=delivered	EXC BadHttpRequestException(400)
+binding	query-array	B	qs=1&qs=0	EXC BadHttpRequestException(400)
+binding	query-array	B	qs=	EXC BadHttpRequestException(400)
+binding	header-array	B	in-transit | Delivered	200 [InTransit,Delivered]
+binding	header-array	B	in-transit,delivered	200 [InTransit,Delivered]
+binding	header-array	B	bogus	EXC BadHttpRequestException(400)
+binding	form-array	B	in-transit | Delivered	200 [InTransit,Delivered]
+binding	form-array	B	in-transit,delivered	EXC BadHttpRequestException(400)
+binding	form-array	B	bogus	EXC BadHttpRequestException(400)
+binding	cookie	B	session-state=in-transit	200 null
+binding	cookie	B	?SessionState=Delivered	200 Delivered
+binding	query(tag minLength 3)	B	ab	200 ab
+binding	path(C1 extension TryParse)	C	in-transit	400
+binding	query-required(C2 BindAsync)	C	in-transit	200 InTransit
+binding	path(C1 extension TryParse)	C	InTransit	200 InTransit
+binding	query-required(C2 BindAsync)	C	InTransit	200 InTransit
+binding	query-required(C2 BindAsync)	C	<missing>	400
+binding	json-body(top-level enum)	moa	"in-transit"	200 "in-transit"
+binding	json-body(top-level enum)	moa	"InTransit"	200 "in-transit"
+binding	json-body(top-level enum)	moa	"DELIVERED"	200 "delivered"
+binding	json-body(top-level enum)	moa	1	400
+binding	json-body(top-level enum)	moa	"bogus"	400
+binding	json-body(top-level enum)	moa	?request=Delivered (query)	200 "in-transit"
+binding	json-body(top-level string)	moa	"hello"	200 hello
+binding	json-body(top-level string)	moa	?request=fromquery (query)	200 hello

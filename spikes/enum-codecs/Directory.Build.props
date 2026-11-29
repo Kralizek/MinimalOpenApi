@@ -1,0 +1,15 @@
+<Project>
+  <!-- Keep the repository-wide settings (LangVersion 15, MinVer, reproducible builds). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Generator mode for projects that opt in with UseEnumCodecMode=true. -->
+    <EnumCodecMode Condition="'$(EnumCodecMode)' == ''">Baseline</EnumCodecMode>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(UseEnumCodecMode)' == 'true'">
+    <!-- Separate outputs per mode so the modes can be built side by side. -->
+    <BaseIntermediateOutputPath>obj\$(EnumCodecMode)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin\$(EnumCodecMode)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

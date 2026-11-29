@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    #141 enum spike: one test project compiled in several generator modes.
+      dotnet test -p:EnumCodecMode=Baseline     (default; the generator exactly as on master)
+      dotnet test -p:EnumCodecMode=Generic      (experimental codecs, generic runtime converter/adapter)
+      dotnet test -p:EnumCodecMode=Specialized  (experimental codecs, enum-specific generated converter)
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <MinimalOpenApiExperimentalEnumCodecs Condition="'$(EnumCodecMode)' != 'Baseline'">$(EnumCodecMode)</MinimalOpenApiExperimentalEnumCodecs>
+    <DefineConstants>$(DefineConstants);ENUM_MODE_$(EnumCodecMode.ToUpperInvariant())</DefineConstants>
+    <DefineConstants Condition="'$(EnumCodecMode)' == 'Generic' or '$(EnumCodecMode)' == 'Specialized'">$(DefineConstants);ENUM_CODECS</DefineConstants>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>generated\$(EnumCodecMode)\$(TargetFramework)</CompilerGeneratedFilesOutputPath>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="generated\**;obj\**;bin\**" />
+    <PackageReference Include="System.Text.Json" VersionOverride="11.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EnumSpike.Runtime\EnumSpike.Runtime.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets" />
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="MinimalOpenApiExperimentalEnumCodecs" />
+    <OpenApi Include="..\contracts\enum-probe.yaml" Namespace="Probe" />
+    <MinimalOpenApiType Include="MappedSwitch" ClrType="global::EnumSpike.Tests.Switch" />
+  </ItemGroup>
+
+</Project>

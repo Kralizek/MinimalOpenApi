@@ -1,0 +1,439 @@
+# mode=Generic runtime=.NET 10.0.15 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+json-read	top-level	host-options	"in-transit"	OK InTransit
+json-read	top-level nullable	host-options	"in-transit"	OK InTransit
+json-read	property	host-options	"in-transit"	OK InTransit
+json-read	array item	host-options	"in-transit"	OK [InTransit]
+json-read	nested array item	host-options	"in-transit"	OK [[InTransit]]
+json-read	dictionary value	host-options	"in-transit"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"in-transit"	OK {InTransit=1}
+json-read	top-level	host-options	"In-Transit"	OK InTransit
+json-read	top-level nullable	host-options	"In-Transit"	OK InTransit
+json-read	property	host-options	"In-Transit"	OK InTransit
+json-read	array item	host-options	"In-Transit"	OK [InTransit]
+json-read	nested array item	host-options	"In-Transit"	OK [[InTransit]]
+json-read	dictionary value	host-options	"In-Transit"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"In-Transit"	OK {InTransit=1}
+json-read	top-level	host-options	"IN-TRANSIT"	OK InTransit
+json-read	top-level nullable	host-options	"IN-TRANSIT"	OK InTransit
+json-read	property	host-options	"IN-TRANSIT"	OK InTransit
+json-read	array item	host-options	"IN-TRANSIT"	OK [InTransit]
+json-read	nested array item	host-options	"IN-TRANSIT"	OK [[InTransit]]
+json-read	dictionary value	host-options	"IN-TRANSIT"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"IN-TRANSIT"	OK {InTransit=1}
+json-read	top-level	host-options	"InTransit"	OK InTransit
+json-read	top-level nullable	host-options	"InTransit"	OK InTransit
+json-read	property	host-options	"InTransit"	OK InTransit
+json-read	array item	host-options	"InTransit"	OK [InTransit]
+json-read	nested array item	host-options	"InTransit"	OK [[InTransit]]
+json-read	dictionary value	host-options	"InTransit"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"InTransit"	OK {InTransit=1}
+json-read	top-level	host-options	"intransit"	OK InTransit
+json-read	top-level nullable	host-options	"intransit"	OK InTransit
+json-read	property	host-options	"intransit"	OK InTransit
+json-read	array item	host-options	"intransit"	OK [InTransit]
+json-read	nested array item	host-options	"intransit"	OK [[InTransit]]
+json-read	dictionary value	host-options	"intransit"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"intransit"	OK {InTransit=1}
+json-read	top-level	host-options	"INTRANSIT"	OK InTransit
+json-read	top-level nullable	host-options	"INTRANSIT"	OK InTransit
+json-read	property	host-options	"INTRANSIT"	OK InTransit
+json-read	array item	host-options	"INTRANSIT"	OK [InTransit]
+json-read	nested array item	host-options	"INTRANSIT"	OK [[InTransit]]
+json-read	dictionary value	host-options	"INTRANSIT"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"INTRANSIT"	OK {InTransit=1}
+json-read	top-level	host-options	"delivered"	OK Delivered
+json-read	top-level nullable	host-options	"delivered"	OK Delivered
+json-read	property	host-options	"delivered"	OK Delivered
+json-read	array item	host-options	"delivered"	OK [Delivered]
+json-read	nested array item	host-options	"delivered"	OK [[Delivered]]
+json-read	dictionary value	host-options	"delivered"	OK {"k"=Delivered}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"delivered"	OK {Delivered=1}
+json-read	top-level	host-options	"Delivered"	OK Delivered
+json-read	top-level nullable	host-options	"Delivered"	OK Delivered
+json-read	property	host-options	"Delivered"	OK Delivered
+json-read	array item	host-options	"Delivered"	OK [Delivered]
+json-read	nested array item	host-options	"Delivered"	OK [[Delivered]]
+json-read	dictionary value	host-options	"Delivered"	OK {"k"=Delivered}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"Delivered"	OK {Delivered=1}
+json-read	top-level	host-options	"DELIVERED"	OK Delivered
+json-read	top-level nullable	host-options	"DELIVERED"	OK Delivered
+json-read	property	host-options	"DELIVERED"	OK Delivered
+json-read	array item	host-options	"DELIVERED"	OK [Delivered]
+json-read	nested array item	host-options	"DELIVERED"	OK [[Delivered]]
+json-read	dictionary value	host-options	"DELIVERED"	OK {"k"=Delivered}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"DELIVERED"	OK {Delivered=1}
+json-read	top-level	host-options	"in\u002Dtransit"	OK InTransit
+json-read	top-level nullable	host-options	"in\u002Dtransit"	OK InTransit
+json-read	property	host-options	"in\u002Dtransit"	OK InTransit
+json-read	array item	host-options	"in\u002Dtransit"	OK [InTransit]
+json-read	nested array item	host-options	"in\u002Dtransit"	OK [[InTransit]]
+json-read	dictionary value	host-options	"in\u002Dtransit"	OK {"k"=InTransit}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"in\u002Dtransit"	OK {InTransit=1}
+json-read	top-level	host-options	"\u0064elivered"	OK Delivered
+json-read	top-level nullable	host-options	"\u0064elivered"	OK Delivered
+json-read	property	host-options	"\u0064elivered"	OK Delivered
+json-read	array item	host-options	"\u0064elivered"	OK [Delivered]
+json-read	nested array item	host-options	"\u0064elivered"	OK [[Delivered]]
+json-read	dictionary value	host-options	"\u0064elivered"	OK {"k"=Delivered}
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"\u0064elivered"	OK {Delivered=1}
+json-read	top-level	host-options	0	ERR JsonException
+json-read	top-level nullable	host-options	0	ERR JsonException
+json-read	property	host-options	0	ERR JsonException
+json-read	array item	host-options	0	ERR JsonException
+json-read	nested array item	host-options	0	ERR JsonException
+json-read	dictionary value	host-options	0	ERR JsonException
+json-read	top-level	host-options	1	ERR JsonException
+json-read	top-level nullable	host-options	1	ERR JsonException
+json-read	property	host-options	1	ERR JsonException
+json-read	array item	host-options	1	ERR JsonException
+json-read	nested array item	host-options	1	ERR JsonException
+json-read	dictionary value	host-options	1	ERR JsonException
+json-read	top-level	host-options	42	ERR JsonException
+json-read	top-level nullable	host-options	42	ERR JsonException
+json-read	property	host-options	42	ERR JsonException
+json-read	array item	host-options	42	ERR JsonException
+json-read	nested array item	host-options	42	ERR JsonException
+json-read	dictionary value	host-options	42	ERR JsonException
+json-read	top-level	host-options	-1	ERR JsonException
+json-read	top-level nullable	host-options	-1	ERR JsonException
+json-read	property	host-options	-1	ERR JsonException
+json-read	array item	host-options	-1	ERR JsonException
+json-read	nested array item	host-options	-1	ERR JsonException
+json-read	dictionary value	host-options	-1	ERR JsonException
+json-read	top-level	host-options	1.5	ERR JsonException
+json-read	top-level nullable	host-options	1.5	ERR JsonException
+json-read	property	host-options	1.5	ERR JsonException
+json-read	array item	host-options	1.5	ERR JsonException
+json-read	nested array item	host-options	1.5	ERR JsonException
+json-read	dictionary value	host-options	1.5	ERR JsonException
+json-read	top-level	host-options	"0"	ERR JsonException
+json-read	top-level nullable	host-options	"0"	ERR JsonException
+json-read	property	host-options	"0"	ERR JsonException
+json-read	array item	host-options	"0"	ERR JsonException
+json-read	nested array item	host-options	"0"	ERR JsonException
+json-read	dictionary value	host-options	"0"	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"0"	ERR JsonException
+json-read	top-level	host-options	"1"	ERR JsonException
+json-read	top-level nullable	host-options	"1"	ERR JsonException
+json-read	property	host-options	"1"	ERR JsonException
+json-read	array item	host-options	"1"	ERR JsonException
+json-read	nested array item	host-options	"1"	ERR JsonException
+json-read	dictionary value	host-options	"1"	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"1"	ERR JsonException
+json-read	top-level	host-options	"42"	ERR JsonException
+json-read	top-level nullable	host-options	"42"	ERR JsonException
+json-read	property	host-options	"42"	ERR JsonException
+json-read	array item	host-options	"42"	ERR JsonException
+json-read	nested array item	host-options	"42"	ERR JsonException
+json-read	dictionary value	host-options	"42"	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"42"	ERR JsonException
+json-read	top-level	host-options	" delivered"	ERR JsonException
+json-read	top-level nullable	host-options	" delivered"	ERR JsonException
+json-read	property	host-options	" delivered"	ERR JsonException
+json-read	array item	host-options	" delivered"	ERR JsonException
+json-read	nested array item	host-options	" delivered"	ERR JsonException
+json-read	dictionary value	host-options	" delivered"	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	" delivered"	ERR JsonException
+json-read	top-level	host-options	"delivered "	ERR JsonException
+json-read	top-level nullable	host-options	"delivered "	ERR JsonException
+json-read	property	host-options	"delivered "	ERR JsonException
+json-read	array item	host-options	"delivered "	ERR JsonException
+json-read	nested array item	host-options	"delivered "	ERR JsonException
+json-read	dictionary value	host-options	"delivered "	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"delivered "	ERR JsonException
+json-read	top-level	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	top-level nullable	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	property	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	array item	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	nested array item	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	dictionary value	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	"InTransit, Delivered"	ERR JsonException
+json-read	top-level	host-options	""	ERR JsonException
+json-read	top-level nullable	host-options	""	ERR JsonException
+json-read	property	host-options	""	ERR JsonException
+json-read	array item	host-options	""	ERR JsonException
+json-read	nested array item	host-options	""	ERR JsonException
+json-read	dictionary value	host-options	""	ERR JsonException
+json-read	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	""	ERR JsonException
+json-read	top-level	host-options	true	ERR JsonException
+json-read	top-level nullable	host-options	true	ERR JsonException
+json-read	property	host-options	true	ERR JsonException
+json-read	array item	host-options	true	ERR JsonException
+json-read	nested array item	host-options	true	ERR JsonException
+json-read	dictionary value	host-options	true	ERR JsonException
+json-read	top-level	host-options	null	ERR JsonException
+json-read	top-level nullable	host-options	null	OK null
+json-read	property	host-options	null	OK null
+json-read	array item	host-options	null	ERR JsonException
+json-read	nested array item	host-options	null	ERR JsonException
+json-read	dictionary value	host-options	null	ERR JsonException
+json-read	top-level	host-options	{}	ERR JsonException
+json-read	top-level nullable	host-options	{}	ERR JsonException
+json-read	property	host-options	{}	ERR JsonException
+json-read	array item	host-options	{}	ERR JsonException
+json-read	nested array item	host-options	{}	ERR JsonException
+json-read	dictionary value	host-options	{}	ERR JsonException
+json-read	top-level	host-options	[]	ERR JsonException
+json-read	top-level nullable	host-options	[]	ERR JsonException
+json-read	property	host-options	[]	ERR JsonException
+json-read	array item	host-options	[]	ERR JsonException
+json-read	nested array item	host-options	[]	ERR JsonException
+json-read	dictionary value	host-options	[]	ERR JsonException
+json-read	inline property enum (HolderRegion)	host-options	"eu"	OK Eu
+json-read	inline property enum (HolderRegion)	host-options	"EU"	OK Eu
+json-read	inline property enum (HolderRegion)	host-options	"Eu"	OK Eu
+json-read	inline property enum (HolderRegion)	host-options	"us-east"	OK UsEast
+json-read	inline property enum (HolderRegion)	host-options	"US-EAST"	OK UsEast
+json-read	inline property enum (HolderRegion)	host-options	"UsEast"	OK UsEast
+json-read	inline property enum (HolderRegion)	host-options	"useast"	OK UsEast
+json-read	inline property enum (HolderRegion)	host-options	"1"	ERR JsonException
+json-read	inline array item enum	host-options	"small"	OK [Small]
+json-read	inline array item enum	host-options	"extra-large"	OK [ExtraLarge]
+json-read	inline array item enum	host-options	"ExtraLarge"	OK [ExtraLarge]
+json-read	inline array item enum	host-options	"EXTRA-LARGE"	OK [ExtraLarge]
+json-read	NumericCode	host-options	"1"	OK Value1
+json-read	NumericCode	host-options	"2"	OK Value2
+json-read	NumericCode	host-options	"10"	OK Value10
+json-read	NumericCode	host-options	"0"	ERR JsonException
+json-read	NumericCode	host-options	"3"	ERR JsonException
+json-read	NumericCode	host-options	"Value1"	OK Value1
+json-read	NumericCode	host-options	"value10"	OK Value10
+json-read	NumericCode	host-options	"01"	ERR JsonException
+json-read	NumericCode	host-options	1	ERR JsonException
+json-read	NumericCode	host-options	0	ERR JsonException
+json-read	CaseShadow	host-options	"Active"	OK Active
+json-read	CaseShadow	host-options	"ACTIVE"	OK ACTIVE
+json-read	CaseShadow	host-options	"active"	ERR JsonException
+json-read	CaseShadow	host-options	"aCTIVE"	ERR JsonException
+json-read	CaseShadow	host-options	"0"	ERR JsonException
+json-read	CaseShadow	host-options	"1"	ERR JsonException
+json-read	AliasOverlap	host-options	"in-transit"	OK InTransit
+json-read	AliasOverlap	host-options	"intransit"	OK Intransit
+json-read	AliasOverlap	host-options	"InTransit"	OK InTransit
+json-read	AliasOverlap	host-options	"Intransit"	OK Intransit
+json-read	AliasOverlap	host-options	"INTRANSIT"	ERR JsonException
+json-read	AliasOverlap	host-options	"IN-TRANSIT"	OK InTransit
+json-read	AliasOverlap	host-options	"inTransit"	ERR JsonException
+json-read	EmptyValue	host-options	""	OK Empty
+json-read	EmptyValue	host-options	"none"	OK None
+json-read	EmptyValue	host-options	"None"	OK None
+json-read	EmptyValue	host-options	"NONE"	OK None
+json-read	EmptyValue	host-options	"Empty"	OK Empty
+json-read	EmptyValue	host-options	"empty"	OK Empty
+json-read	Accented	host-options	"caf\u00E9"	OK Café
+json-read	Accented	host-options	"CAF\u00C9"	OK Café
+json-read	Accented	host-options	"Caf\u00E9"	OK Café
+json-read	Accented	host-options	"cafe"	ERR JsonException
+json-read	Accented	host-options	"with space"	OK WithSpace
+json-read	Accented	host-options	"WithSpace"	OK WithSpace
+json-read	Accented	host-options	"quote\u0022d"	OK Quoted
+json-read	Accented	host-options	"back\\slash"	OK Backslash
+json-read	Accented	host-options	"emoji-\uD83D\uDE00"	OK Emoji
+json-read	Accented	host-options	"EMOJI-\uD83D\uDE00"	OK Emoji
+json-read	Accented	host-options	"Emoji"	OK Emoji
+json-read	Accented	host-options	"\u03A3\u038A\u03A3\u03A5\u03A6\u039F\u03A3"	OK ΣΊΣΥΦΟΣ
+json-read	Accented	host-options	"\u03C3\u03AF\u03C3\u03C5\u03C6\u03BF\u03C2"	OK ΣΊΣΥΦΟΣ
+json-read	Accented	host-options	"\u03A3\u03AF\u03C3\u03C5\u03C6\u03BF\u03C2"	OK ΣΊΣΥΦΟΣ
+json-read	Accented	host-options	"caf\u00e9"	OK Café
+json-read	union-read enum as property (PetStatus)	host-options	"available"	OK Available
+json-read	union-read enum as property (PetStatus)	host-options	"Available"	OK Available
+json-read	union-read enum as property (PetStatus)	host-options	"AVAILABLE"	OK Available
+json-read	union-read enum as property (PetStatus)	host-options	"on-hold"	OK OnHold
+json-read	union-read enum as property (PetStatus)	host-options	"OnHold"	OK OnHold
+json-read	union-read enum as property (PetStatus)	host-options	"ON-HOLD"	OK OnHold
+json-read	union-read enum as property (PetStatus)	host-options	"onhold"	OK OnHold
+json-read	union-read enum as property (PetStatus)	host-options	"bogus"	ERR JsonException
+json-read	union-read enum as property (PetStatus)	host-options	1	ERR JsonException
+json-read	union-read enum as property (PetStatus)	host-options	42	ERR JsonException
+json-read	mapped enum (Switch)	host-options	"on"	OK On
+json-read	mapped enum (Switch)	host-options	"On"	ERR JsonException
+json-read	mapped enum (Switch)	host-options	"ON"	ERR JsonException
+json-read	mapped enum (Switch)	host-options	"off"	OK Off
+json-read	mapped enum (Switch)	host-options	0	OK On
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"available"	OK PetStatus:Available
+json-read	union oneOf(PetStatus, Dog) token	host-options	"available"	OK PetStatus:Available
+json-read	union anyOf(PetStatus, bool)	host-options	"available"	OK PetStatus:Available
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"Available"	OK PetStatus:Available
+json-read	union oneOf(PetStatus, Dog) token	host-options	"Available"	OK PetStatus:Available
+json-read	union anyOf(PetStatus, bool)	host-options	"Available"	OK PetStatus:Available
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"AVAILABLE"	OK PetStatus:Available
+json-read	union oneOf(PetStatus, Dog) token	host-options	"AVAILABLE"	OK PetStatus:Available
+json-read	union anyOf(PetStatus, bool)	host-options	"AVAILABLE"	OK PetStatus:Available
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"on-hold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	host-options	"on-hold"	OK PetStatus:OnHold
+json-read	union anyOf(PetStatus, bool)	host-options	"on-hold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"OnHold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	host-options	"OnHold"	OK PetStatus:OnHold
+json-read	union anyOf(PetStatus, bool)	host-options	"OnHold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"ON-HOLD"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	host-options	"ON-HOLD"	OK PetStatus:OnHold
+json-read	union anyOf(PetStatus, bool)	host-options	"ON-HOLD"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"onhold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	host-options	"onhold"	OK PetStatus:OnHold
+json-read	union anyOf(PetStatus, bool)	host-options	"onhold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	"bogus"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	"bogus"	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	"bogus"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	1	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	42	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	42	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	42	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	{"name":"rex","breed":"lab"}	OK Dog:Dog { Name = rex, Breed = lab }
+json-read	union oneOf(PetStatus, Dog) token	host-options	{"name":"rex","breed":"lab"}	OK Dog:Dog { Name = rex, Breed = lab }
+json-read	union anyOf(PetStatus, bool)	host-options	{"name":"rex","breed":"lab"}	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	{"name":"tom","lives":9}	OK Cat:Cat { Name = tom, Lives = 9 }
+json-read	union oneOf(PetStatus, Dog) token	host-options	{"name":"tom","lives":9}	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	{"name":"tom","lives":9}	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	{"name":"x","breed":"lab","lives":9}	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	{"name":"x","breed":"lab","lives":9}	OK Dog:Dog { Name = x, Breed = lab }
+json-read	union anyOf(PetStatus, bool)	host-options	{"name":"x","breed":"lab","lives":9}	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	{"name":"x"}	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	{"name":"x"}	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	{"name":"x"}	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	true	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	true	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	true	OK Boolean:True
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	null	OK :null
+json-read	union oneOf(PetStatus, Dog) token	host-options	null	OK null
+json-read	union anyOf(PetStatus, bool)	host-options	null	OK null
+json-read	union oneOf(PetStatus, Dog, Cat) structural	host-options	[]	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	host-options	[]	ERR JsonException
+json-read	union anyOf(PetStatus, bool)	host-options	[]	ERR JsonException
+json-read	union oneOf(mapped Switch, Dog)	host-options	"on"	OK Switch:On
+json-read	union oneOf(mapped Switch, Dog)	host-options	"On"	ERR JsonException
+json-read	union oneOf(mapped Switch, Dog)	host-options	"off"	OK Switch:Off
+json-read	union oneOf(mapped Switch, Dog)	host-options	0	OK Switch:On
+json-read	union oneOf(mapped Switch, Dog)	host-options	{"name":"rex","breed":"lab"}	OK Dog:Dog { Name = rex, Breed = lab }
+json-read	discriminated union (kind)	host-options	"created"	OK Created:Created { Kind = Created, Id = 1 }
+json-read	discriminated union (kind)	host-options	"Created"	OK Created:Created { Kind = Created, Id = 1 }
+json-read	discriminated union (kind)	host-options	"CREATED"	OK Created:Created { Kind = Created, Id = 1 }
+json-read	discriminated union (kind)	host-options	"deleted"	OK Deleted:Deleted { Kind = Deleted, Id = 1 }
+json-read	discriminated union (kind)	host-options	"Deleted"	OK Deleted:Deleted { Kind = Deleted, Id = 1 }
+json-read	discriminated union (kind)	host-options	"bogus"	ERR JsonException
+json-read	discriminated union (kind)	host-options	1	ERR JsonException
+json-write	top-level	host-options	InTransit	OK "\u0022in-transit\u0022"
+json-write	property	host-options	InTransit	OK "{\u0022state\u0022:\u0022in-transit\u0022,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	array item	host-options	InTransit	OK "{\u0022state\u0022:null,\u0022region\u0022:null,\u0022list\u0022:[\u0022in-transit\u0022],\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	dictionary value	host-options	InTransit	OK "{\u0022state\u0022:null,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:{\u0022k\u0022:\u0022in-transit\u0022},\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	InTransit	OK "{\u0022in-transit\u0022:1}"
+json-write	top-level	host-options	Delivered	OK "\u0022delivered\u0022"
+json-write	property	host-options	Delivered	OK "{\u0022state\u0022:\u0022delivered\u0022,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	array item	host-options	Delivered	OK "{\u0022state\u0022:null,\u0022region\u0022:null,\u0022list\u0022:[\u0022delivered\u0022],\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	dictionary value	host-options	Delivered	OK "{\u0022state\u0022:null,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:{\u0022k\u0022:\u0022delivered\u0022},\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	Delivered	OK "{\u0022delivered\u0022:1}"
+json-write	top-level	host-options	(ShipmentState)42	ERR JsonException
+json-write	property	host-options	(ShipmentState)42	ERR JsonException
+json-write	array item	host-options	(ShipmentState)42	ERR JsonException
+json-write	dictionary value	host-options	(ShipmentState)42	ERR JsonException
+json-write	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	(ShipmentState)42	ERR JsonException
+json-write	top-level	host-options	(ShipmentState)-1	ERR JsonException
+json-write	property	host-options	(ShipmentState)-1	ERR JsonException
+json-write	array item	host-options	(ShipmentState)-1	ERR JsonException
+json-write	dictionary value	host-options	(ShipmentState)-1	ERR JsonException
+json-write	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	(ShipmentState)-1	ERR JsonException
+json-write	top-level	host-options	(ShipmentState)3	ERR JsonException
+json-write	property	host-options	(ShipmentState)3	ERR JsonException
+json-write	array item	host-options	(ShipmentState)3	ERR JsonException
+json-write	dictionary value	host-options	(ShipmentState)3	ERR JsonException
+json-write	dictionary key (consumer Dictionary<ShipmentState,int>)	host-options	(ShipmentState)3	ERR JsonException
+json-write	top-level nullable	host-options	null	OK "null"
+json-write	inline property enum (HolderRegion)	host-options	Eu	OK "{\u0022state\u0022:null,\u0022region\u0022:\u0022eu\u0022,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	inline property enum (HolderRegion)	host-options	UsEast	OK "{\u0022state\u0022:null,\u0022region\u0022:\u0022us-east\u0022,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	NumericCode	host-options	Value1	OK "\u00221\u0022"
+json-write	NumericCode	host-options	Value2	OK "\u00222\u0022"
+json-write	NumericCode	host-options	Value10	OK "\u002210\u0022"
+json-write	CaseShadow	host-options	Active	OK "\u0022Active\u0022"
+json-write	CaseShadow	host-options	ACTIVE	OK "\u0022ACTIVE\u0022"
+json-write	EmptyValue	host-options	Empty	OK "\u0022\u0022"
+json-write	EmptyValue	host-options	None	OK "\u0022none\u0022"
+json-write	Accented	host-options	Café	OK "\u0022caf\u00E9\u0022"
+json-write	Accented	host-options	WithSpace	OK "\u0022with space\u0022"
+json-write	Accented	host-options	Quoted	OK "\u0022quote\\\u0022d\u0022"
+json-write	Accented	host-options	Backslash	OK "\u0022back\\\\slash\u0022"
+json-write	Accented	host-options	Emoji	OK "\u0022emoji-\\uD83D\\uDE00\u0022"
+json-write	Accented	host-options	ΣΊΣΥΦΟΣ	OK "\u0022\u03A3\u038A\u03A3\u03A5\u03A6\u039F\u03A3\u0022"
+json-write	union-read enum (PetStatus)	host-options	Available	OK "\u0022available\u0022"
+json-write	union oneOf(PetStatus, Dog, Cat)	host-options	Available	OK "\u0022available\u0022"
+json-write	union-read enum (PetStatus)	host-options	Adopted	OK "\u0022adopted\u0022"
+json-write	union oneOf(PetStatus, Dog, Cat)	host-options	Adopted	OK "\u0022adopted\u0022"
+json-write	union-read enum (PetStatus)	host-options	OnHold	OK "\u0022on-hold\u0022"
+json-write	union oneOf(PetStatus, Dog, Cat)	host-options	OnHold	OK "\u0022on-hold\u0022"
+json-write	union oneOf(PetStatus, Dog, Cat)	host-options	(PetStatus)7	ERR JsonException
+json-write	mapped enum (Switch)	host-options	On	OK "\u0022on\u0022"
+json-write	discriminated union	host-options	Created	OK "{\u0022kind\u0022:\u0022created\u0022,\u0022id\u0022:1}"
+http-json	POST /json/holder	moa	{"state":"in-transit"}	200 {"state":"in-transit","region":null,"list":null,"nested":null,"inlineItems":null,"map":null,"numeric":null,"shadow":null,"overlap":null,"empty":null,"accented":null,"status":null,"switch":null,"statusOrDog":null,"statusOrFlag":null,"switchOrDog":null}
+http-json	POST /json/holder	moa	{"state":"InTransit"}	200 {"state":"in-transit","region":null,"list":null,"nested":null,"inlineItems":null,"map":null,"numeric":null,"shadow":null,"overlap":null,"empty":null,"accented":null,"status":null,"switch":null,"statusOrDog":null,"statusOrFlag":null,"switchOrDog":null}
+http-json	POST /json/holder	moa	{"state":1}	400 
+http-json	POST /json/holder	moa	{"region":"us-east"}	200 {"state":null,"region":"us-east","list":null,"nested":null,"inlineItems":null,"map":null,"numeric":null,"shadow":null,"overlap":null,"empty":null,"accented":null,"status":null,"switch":null,"statusOrDog":null,"statusOrFlag":null,"switchOrDog":null}
+http-json	POST /json/holder	moa	{"map":{"k":"delivered"}}	200 {"state":null,"region":null,"list":null,"nested":null,"inlineItems":null,"map":{"k":"delivered"},"numeric":null,"shadow":null,"overlap":null,"empty":null,"accented":null,"status":null,"switch":null,"statusOrDog":null,"statusOrFlag":null,"switchOrDog":null}
+http-json	POST /union/status-or-pet	moa	"OnHold"	200 "on-hold"
+http-json	POST /union/status-or-pet	moa	"on-hold"	200 "on-hold"
+http-json	POST /union/status-or-pet	moa	1	400 
+http-json	POST /union/status-or-pet	moa	{"name":"rex","breed":"lab"}	200 {"name":"rex","breed":"lab"}
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter())	"in-transit"	ERR JsonException
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter())	"InTransit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter())	"intransit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter())	1	OK Delivered
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter())	"on-hold"	OK OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter())	"on-hold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter())	"on-hold"	OK PetStatus:OnHold
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter())	"OnHold"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter())	"OnHold"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter())	"OnHold"	ERR JsonException
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter())	1	OK Adopted
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter())	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter())	1	ERR JsonException
+json-write	property	consumer: Converters.Add(JsonStringEnumConverter())	InTransit	OK "{\u0022state\u0022:\u0022InTransit\u0022,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	union-read enum (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter())	OnHold	OK "\u0022on-hold\u0022"
+json-write	top-level	consumer: Converters.Add(JsonStringEnumConverter())	(ShipmentState)42	OK "42"
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"in-transit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"InTransit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"intransit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	1	OK Delivered
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"on-hold"	OK OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"on-hold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"on-hold"	OK PetStatus:OnHold
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"OnHold"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"OnHold"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	"OnHold"	ERR JsonException
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	1	OK Adopted
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	1	ERR JsonException
+json-write	property	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	InTransit	OK "{\u0022state\u0022:\u0022in-transit\u0022,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	union-read enum (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	OnHold	OK "\u0022on-hold\u0022"
+json-write	top-level	consumer: Converters.Add(JsonStringEnumConverter(KebabCaseLower))	(ShipmentState)42	OK "42"
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"in-transit"	ERR JsonException
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"InTransit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"intransit"	OK InTransit
+json-read	property	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	1	ERR JsonException
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"on-hold"	OK OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"on-hold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"on-hold"	OK PetStatus:OnHold
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"OnHold"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"OnHold"	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	"OnHold"	ERR JsonException
+json-read	union-read enum as property (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	1	ERR JsonException
+json-write	property	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	InTransit	OK "{\u0022state\u0022:\u0022InTransit\u0022,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	union-read enum (PetStatus)	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	OnHold	OK "\u0022on-hold\u0022"
+json-write	top-level	consumer: Converters.Add(JsonStringEnumConverter(allowIntegerValues:false))	(ShipmentState)42	ERR JsonException
+json-read	property	consumer: PropertyNameCaseInsensitive=false, strict numbers	"in-transit"	OK InTransit
+json-read	property	consumer: PropertyNameCaseInsensitive=false, strict numbers	"InTransit"	OK InTransit
+json-read	property	consumer: PropertyNameCaseInsensitive=false, strict numbers	"intransit"	OK InTransit
+json-read	property	consumer: PropertyNameCaseInsensitive=false, strict numbers	1	ERR JsonException
+json-read	union-read enum as property (PetStatus)	consumer: PropertyNameCaseInsensitive=false, strict numbers	"on-hold"	OK OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: PropertyNameCaseInsensitive=false, strict numbers	"on-hold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	consumer: PropertyNameCaseInsensitive=false, strict numbers	"on-hold"	OK PetStatus:OnHold
+json-read	union-read enum as property (PetStatus)	consumer: PropertyNameCaseInsensitive=false, strict numbers	"OnHold"	OK OnHold
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: PropertyNameCaseInsensitive=false, strict numbers	"OnHold"	OK PetStatus:OnHold
+json-read	union oneOf(PetStatus, Dog) token	consumer: PropertyNameCaseInsensitive=false, strict numbers	"OnHold"	OK PetStatus:OnHold
+json-read	union-read enum as property (PetStatus)	consumer: PropertyNameCaseInsensitive=false, strict numbers	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog, Cat) structural	consumer: PropertyNameCaseInsensitive=false, strict numbers	1	ERR JsonException
+json-read	union oneOf(PetStatus, Dog) token	consumer: PropertyNameCaseInsensitive=false, strict numbers	1	ERR JsonException
+json-write	property	consumer: PropertyNameCaseInsensitive=false, strict numbers	InTransit	OK "{\u0022state\u0022:\u0022in-transit\u0022,\u0022region\u0022:null,\u0022list\u0022:null,\u0022nested\u0022:null,\u0022inlineItems\u0022:null,\u0022map\u0022:null,\u0022numeric\u0022:null,\u0022shadow\u0022:null,\u0022overlap\u0022:null,\u0022empty\u0022:null,\u0022accented\u0022:null,\u0022status\u0022:null,\u0022switch\u0022:null,\u0022statusOrDog\u0022:null,\u0022statusOrFlag\u0022:null,\u0022switchOrDog\u0022:null}"
+json-write	union-read enum (PetStatus)	consumer: PropertyNameCaseInsensitive=false, strict numbers	OnHold	OK "\u0022on-hold\u0022"
+json-write	top-level	consumer: PropertyNameCaseInsensitive=false, strict numbers	(ShipmentState)42	ERR JsonException

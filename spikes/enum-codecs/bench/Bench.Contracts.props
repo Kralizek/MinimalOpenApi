@@ -1,0 +1,23 @@
+<Project>
+  <!-- Shared settings for the three benchmark contract libraries (one per generator mode). -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <OutputType>Library</OutputType>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>generated\$(TargetFramework)</CompilerGeneratedFilesOutputPath>
+    <MinimalOpenApiExperimentalEnumCodecs>$(BenchEnumMode)</MinimalOpenApiExperimentalEnumCodecs>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="generated\**" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="System.Text.Json" VersionOverride="11.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <ProjectReference Include="..\..\EnumSpike.Runtime\EnumSpike.Runtime.csproj" />
+    <CompilerVisibleProperty Include="MinimalOpenApiExperimentalEnumCodecs" />
+    <OpenApi Include="..\..\contracts\bench.yaml" Namespace="Enums" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets" />
+</Project>

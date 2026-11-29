@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Prototype of the reusable, reflection-free runtime pieces proposed in #141. In a real
+    implementation these would live in the MinimalOpenAPI runtime assembly; they are kept in a
+    spike-only library here so nothing ships.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <RootNamespace>MinimalOpenAPI.Experimental</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="System.Text.Json" VersionOverride="11.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+  </ItemGroup>
+</Project>

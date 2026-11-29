@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Bench.Baseline</RootNamespace>
+    <BenchEnumMode></BenchEnumMode>
+  </PropertyGroup>
+  <Import Project="..\Bench.Contracts.props" />
+</Project>

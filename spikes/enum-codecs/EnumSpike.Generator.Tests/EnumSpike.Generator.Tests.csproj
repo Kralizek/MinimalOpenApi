@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Generator-level tests of the experimental codec emission (#141 spike). -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="System.Text.Json" VersionOverride="11.0.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\tests\MinimalOpenAPI.Generator.Tests\GeneratorTestHelper.cs" Link="Shared\GeneratorTestHelper.cs" />
+    <Compile Include="..\..\..\tests\MinimalOpenAPI.Generator.Tests\TestInfrastructure.cs" Link="Shared\TestInfrastructure.cs" />
+    <ProjectReference Include="..\..\..\src\MinimalOpenAPI\MinimalOpenAPI.csproj" />
+    <ProjectReference Include="..\..\..\src\MinimalOpenAPI.Abstractions\MinimalOpenAPI.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\src\MinimalOpenAPI.Parser.Yaml\MinimalOpenAPI.Parser.Yaml.csproj" />
+    <ProjectReference Include="..\..\..\src\MinimalOpenAPI.Parser.Json\MinimalOpenAPI.Parser.Json.csproj" />
+    <ProjectReference Include="..\EnumSpike.Runtime\EnumSpike.Runtime.csproj" />
+  </ItemGroup>
+</Project>

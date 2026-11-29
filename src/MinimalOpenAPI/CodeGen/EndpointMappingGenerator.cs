@@ -92,7 +92,7 @@ internal static class EndpointMappingGenerator
         InlineSchemaResolver ResolverFor(SchemaGenerationScope scope)
             => s => unions?.ResolveInline(s, scope, contractsNs) ?? inlineResolver(s);
 
-        var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, ResolverFor(SchemaGenerationScope.Request));
+        var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, schemas, ResolverFor(SchemaGenerationScope.Request));
         var handlerInvocation = BuildHandlerInvocation(operation);
         var httpMethod = TypeMapper.ToPascalCase(operation.HttpMethod.ToLowerInvariant());
         var varName = TypeMapper.ToCamelCase(TypeMapper.HandlerClassName(operation.OperationId));
@@ -199,6 +199,7 @@ internal static class EndpointMappingGenerator
         string handlerClass,
         string contractsNs,
         SchemaDirectionalityAnalysis directionality,
+        IReadOnlyDictionary<string, OpenApiSchema> schemas,
         InlineSchemaResolver? inlineResolver = null)
     {
         var parts = new List<string>();
@@ -211,8 +212,15 @@ internal static class EndpointMappingGenerator
 
         if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody))
         {
+            // Spike #141: a top-level body whose CLR type Minimal APIs can parse from text (enum,
+            // string, number, Guid, ...) is otherwise bound from the route/query, never the body.
+            var bodyType = TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request));
+            var fromBody = CodeGen.Experimental.ExperimentalEnumCodecs.BodyFixEnabled
+                && IsTextParsableBody(operation.RequestBody!.Schema!, schemas, bodyType)
+                ? "[global::Microsoft.AspNetCore.Mvc.FromBody] "
+                : string.Empty;
             parts.Add(
-                $"{TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
+                $"{fromBody}{TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
         }
         else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
@@ -224,6 +232,17 @@ internal static class EndpointMappingGenerator
         parts.Add("global::System.Threading.CancellationToken ct");
 
         return string.Join(",\n            ", parts);
+    }
+
+    private static bool IsTextParsableBody(OpenApiSchema schema, IReadOnlyDictionary<string, OpenApiSchema> schemas, string clrType)
+    {
+        if (schema.Enum is not null)
+            return true;
+        if (schema.Reference is not null && schemas.TryGetValue(schema.Reference, out var target) && target.Enum is not null)
+            return true;
+        var scalar = clrType.TrimEnd('?');
+        return scalar is "string" or "int" or "long" or "float" or "double" or "decimal" or "bool"
+            or "global::System.Guid" or "global::System.DateOnly" or "global::System.DateTimeOffset" or "global::System.Uri";
     }
 
     private static string BuildHandlerInvocation(OpenApiOperation operation)

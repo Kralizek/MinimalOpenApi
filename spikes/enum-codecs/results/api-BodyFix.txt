@@ -1,0 +1,241 @@
+enum EnumSpike.Tests.Probe.Contracts.Accented : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Café = 0 
+  WithSpace = 1 
+  Quoted = 2 
+  Backslash = 3 
+  Emoji = 4 
+  ΣΊΣΥΦΟΣ = 5 
+enum EnumSpike.Tests.Probe.Contracts.AliasOverlap : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  InTransit = 0 
+  Intransit = 1 
+class EnumSpike.Tests.Probe.Contracts.BindingEcho : Object [IEquatable`1]
+  .ctor()
+  BindingEcho <Clone>$()
+  String Accented { get; init; }
+  String Cookie { get; init; }
+  String Defaulted { get; init; }
+  String Empty { get; init; }
+  String Header { get; init; }
+  String Headers { get; init; }
+  String Label { get; init; }
+  String Numeric { get; init; }
+  String Optional { get; init; }
+  String Path { get; init; }
+  String Queries { get; init; }
+  String Query { get; init; }
+  String Shadow { get; init; }
+  virtual Boolean Equals(BindingEcho other)
+  virtual Boolean Equals(Object obj)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+enum EnumSpike.Tests.Probe.Contracts.CaseShadow : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Active = 0 
+  ACTIVE = 1 
+class EnumSpike.Tests.Probe.Contracts.Cat : Object [IEquatable`1]
+  .ctor()
+  Cat <Clone>$()
+  Int32 Lives { get; init; }
+  String Name { get; init; }
+  virtual Boolean Equals(Cat other)
+  virtual Boolean Equals(Object obj)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+class EnumSpike.Tests.Probe.Contracts.Created : Object [IEquatable`1]
+  .ctor()
+  Created <Clone>$()
+  CreatedKind Kind { get; init; }
+  Int32 Id { get; init; }
+  virtual Boolean Equals(Created other)
+  virtual Boolean Equals(Object obj)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+enum EnumSpike.Tests.Probe.Contracts.CreatedKind : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Created = 0 JsonStringEnumMemberNameAttribute(created)
+class EnumSpike.Tests.Probe.Contracts.Deleted : Object [IEquatable`1]
+  .ctor()
+  Deleted <Clone>$()
+  DeletedKind Kind { get; init; }
+  Int32 Id { get; init; }
+  virtual Boolean Equals(Deleted other)
+  virtual Boolean Equals(Object obj)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+enum EnumSpike.Tests.Probe.Contracts.DeletedKind : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Deleted = 0 JsonStringEnumMemberNameAttribute(deleted)
+class EnumSpike.Tests.Probe.Contracts.Dog : Object [IEquatable`1]
+  .ctor()
+  Dog <Clone>$()
+  String Breed { get; init; }
+  String Name { get; init; }
+  virtual Boolean Equals(Dog other)
+  virtual Boolean Equals(Object obj)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+enum EnumSpike.Tests.Probe.Contracts.EmptyValue : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Empty = 0 
+  None = 1 
+struct EnumSpike.Tests.Probe.Contracts.Event : ValueType [IUnion]
+  @JsonUnionAttribute(TypeClassifier=EventJsonClassifier)
+  .ctor(Created value)
+  .ctor(Deleted value)
+  Object Value { get; }
+class EnumSpike.Tests.Probe.Contracts.EventJsonClassifier : JsonTypeClassifierFactory`1 []
+  .ctor()
+  virtual JsonTypeClassifier CreateJsonClassifier(JsonTypeClassifierContext context, JsonSerializerOptions options)
+class EnumSpike.Tests.Probe.Contracts.Holder : Object [IEquatable`1]
+  .ctor()
+  Dictionary<String,ShipmentState> Map { get; init; }
+  Holder <Clone>$()
+  HolderInlineItemsItem[] InlineItems { get; init; }
+  Nullable<Accented> Accented { get; init; }
+  Nullable<AliasOverlap> Overlap { get; init; }
+  Nullable<CaseShadow> Shadow { get; init; }
+  Nullable<EmptyValue> Empty { get; init; }
+  Nullable<HolderRegion> Region { get; init; }
+  Nullable<NumericCode> Numeric { get; init; }
+  Nullable<PetStatus> Status { get; init; }
+  Nullable<ShipmentState> State { get; init; }
+  Nullable<StatusOrDog> StatusOrDog { get; init; }
+  Nullable<StatusOrFlag> StatusOrFlag { get; init; }
+  Nullable<Switch> Switch { get; init; }
+  Nullable<SwitchOrDog> SwitchOrDog { get; init; }
+  ShipmentState[] List { get; init; }
+  ShipmentState[][] Nested { get; init; }
+  virtual Boolean Equals(Holder other)
+  virtual Boolean Equals(Object obj)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+enum EnumSpike.Tests.Probe.Contracts.HolderInlineItemsItem : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Small = 0 
+  ExtraLarge = 1 
+enum EnumSpike.Tests.Probe.Contracts.HolderRegion : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Eu = 0 
+  UsEast = 1 
+enum EnumSpike.Tests.Probe.Contracts.NumericCode : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Value1 = 0 
+  Value2 = 1 
+  Value10 = 2 
+enum EnumSpike.Tests.Probe.Contracts.PetStatus : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  Available = 0 JsonStringEnumMemberNameAttribute(available)
+  Adopted = 1 JsonStringEnumMemberNameAttribute(adopted)
+  OnHold = 2 JsonStringEnumMemberNameAttribute(on-hold)
+enum EnumSpike.Tests.Probe.Contracts.ShipmentState : Enum [IComparable,IConvertible,IFormattable,ISpanFormattable]
+  @JsonConverterAttribute(JsonStringEnumConverter)
+  InTransit = 0 
+  Delivered = 1 
+struct EnumSpike.Tests.Probe.Contracts.StatusOrDog : ValueType [IUnion]
+  @JsonUnionAttribute()
+  .ctor(Dog value)
+  .ctor(PetStatus value)
+  Object Value { get; }
+struct EnumSpike.Tests.Probe.Contracts.StatusOrFlag : ValueType [IUnion]
+  @JsonUnionAttribute()
+  .ctor(Boolean value)
+  .ctor(PetStatus value)
+  Object Value { get; }
+struct EnumSpike.Tests.Probe.Contracts.StatusOrPet : ValueType [IUnion]
+  @JsonUnionAttribute(TypeClassifier=JsonUnionTypeStructuralClassifier)
+  .ctor(Cat value)
+  .ctor(Dog value)
+  .ctor(PetStatus value)
+  Object Value { get; }
+struct EnumSpike.Tests.Probe.Contracts.SwitchOrDog : ValueType [IUnion]
+  @JsonUnionAttribute()
+  .ctor(Dog value)
+  .ctor(Switch value)
+  Object Value { get; }
+static class EnumSpike.Tests.Probe.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions : Object []
+  static IServiceCollection AddGeneratedEndpoints(IServiceCollection services)
+class EnumSpike.Tests.Probe.Endpoints.ProbeBodyEndpointBase : Object []
+  .ctor()
+  virtual Task<Ok<ShipmentState>> HandleAsync(ShipmentState request, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeBodyEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeEventEndpointBase : Object []
+  .ctor()
+  virtual Task<Ok<Event>> HandleAsync(Event request, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeEventEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeFormEndpointBase : Object []
+  .ctor()
+  nested Request
+  virtual Task<Ok<BindingEcho>> HandleAsync(Request request, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeFormEndpointBase+Request : Object [IEquatable`1]
+  .ctor()
+  Nullable<ShipmentState> Optional { get; init; }
+  Request <Clone>$()
+  ShipmentState State { get; init; }
+  ShipmentState[] States { get; init; }
+  String Label { get; init; }
+  virtual Boolean Equals(Object obj)
+  virtual Boolean Equals(Request other)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+class EnumSpike.Tests.Probe.Endpoints.ProbeFormEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeHolderEndpointBase : Object []
+  .ctor()
+  virtual Task<Ok<Holder>> HandleAsync(Holder request, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeHolderEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeParamsEndpointBase : Object []
+  .ctor()
+  nested Parameters
+  virtual Task<Ok<BindingEcho>> HandleAsync(ShipmentState state, Parameters parameters, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeParamsEndpointBase+Parameters : Object [IEquatable`1]
+  .ctor()
+  Nullable<Accented> U { get; init; }
+  Nullable<CaseShadow> Cs { get; init; }
+  Nullable<EmptyValue> E { get; init; }
+  Nullable<NumericCode> N { get; init; }
+  Nullable<ShipmentState> D { get; init; }
+  Nullable<ShipmentState> Q { get; init; }
+  Nullable<ShipmentState> SessionState { get; init; }
+  Nullable<ShipmentState> XState { get; init; }
+  Parameters <Clone>$()
+  ShipmentState[] Qs { get; init; }
+  ShipmentState[] XStates { get; init; }
+  String Tag { get; init; }
+  virtual Boolean Equals(Object obj)
+  virtual Boolean Equals(Parameters other)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+class EnumSpike.Tests.Probe.Endpoints.ProbeParamsEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeRequiredEndpointBase : Object []
+  .ctor()
+  nested Parameters
+  virtual Task<Ok<BindingEcho>> HandleAsync(Parameters parameters, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeRequiredEndpointBase+Parameters : Object [IEquatable`1]
+  .ctor()
+  Parameters <Clone>$()
+  ShipmentState Qr { get; init; }
+  ShipmentState XRequired { get; init; }
+  virtual Boolean Equals(Object obj)
+  virtual Boolean Equals(Parameters other)
+  virtual Int32 GetHashCode()
+  virtual String ToString()
+class EnumSpike.Tests.Probe.Endpoints.ProbeRequiredEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeStatusOrPetEndpointBase : Object []
+  .ctor()
+  virtual Task<Ok<StatusOrPet>> HandleAsync(StatusOrPet request, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeStatusOrPetEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+class EnumSpike.Tests.Probe.Endpoints.ProbeStringBodyEndpointBase : Object []
+  .ctor()
+  virtual Task<Ok<BindingEcho>> HandleAsync(String request, CancellationToken cancellationToken)
+class EnumSpike.Tests.Probe.Endpoints.ProbeStringBodyEndpointConfigurationBase : Object []
+  virtual Void Configure(RouteHandlerBuilder endpoint)
+static class EnumSpike.Tests.Probe.ProbeMinimalOpenApi : Object []
+  static Void Register()

@@ -234,9 +234,20 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(handlers.Collect())
             .Combine(projectKind.Combine(referencedEntryPoints).Combine(typeMappings));
 
-        // 6. Generate source files
-        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport), (spc, pair) =>
+        // Spike #141: experimental enum codec mode (unset = baseline output).
+        var enumCodecMode = context.AnalyzerConfigOptionsProvider.Select(static (provider, _) =>
         {
+            provider.GlobalOptions.TryGetValue(CodeGen.Experimental.ExperimentalEnumCodecs.PropertyKey, out var value);
+            return CodeGen.Experimental.ExperimentalEnumCodecs.Parse(value);
+        });
+
+        // 6. Generate source files
+        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport).Combine(enumCodecMode), (spc, modePair) =>
+        {
+            var (pair, mode) = modePair;
+            CodeGen.Experimental.ExperimentalEnumCodecs.Current = mode;
+            try
+            {
             var (input, supportsJsonUnions) = pair;
             var isLibrary = input.Right.Left.Left.IsLibrary;
             var referenced = input.Right.Left.Right;
@@ -258,6 +269,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 spc.AddSource(
                     "MinimalOpenApi/UnionPolyfills.g.cs",
                     SourceText.From(UnionPolyfillsSource, System.Text.Encoding.UTF8));
+            }
+            }
+            finally
+            {
+                CodeGen.Experimental.ExperimentalEnumCodecs.Current = CodeGen.Experimental.EnumCodecMode.Off;
             }
         });
     }

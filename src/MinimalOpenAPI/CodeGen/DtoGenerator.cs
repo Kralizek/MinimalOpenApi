@@ -1,6 +1,7 @@
 using System.Text;
 
 using MinimalOpenAPI.Abstractions.Models;
+using MinimalOpenAPI.Generator.CodeGen.Experimental;
 
 namespace MinimalOpenAPI.Generator.CodeGen;
 
@@ -63,6 +64,7 @@ internal static class DtoGenerator
         sb.AppendLine();
         sb.AppendLine($"namespace {rootNamespace}.{specName}.Contracts;");
         sb.AppendLine();
+        EnumCodecEmitter.CurrentNamespace = $"{rootNamespace}.{specName}.Contracts"; // spike #141
 
         var emitted = new HashSet<string>(StringComparer.Ordinal);
         var allOfConflicts = new List<AllOfPropertyConflict>();
@@ -270,7 +272,17 @@ internal static class DtoGenerator
                 : unionCase.TypeName)
             .ToArray();
 
-        if (definition.ClassifierKind == UnionClassifierKind.Structural)
+        // Spike #141: generated enum cases use a custom converter, which native classification
+        // cannot reason about, so such unions get a generated classifier.
+        var experimentalEnumClassifier = ExperimentalEnumCodecs.CodecsEnabled
+            && definition.ClassifierKind != UnionClassifierKind.Discriminator
+            && definition.Cases.Any(static unionCase => unionCase.EnumSchema is not null);
+
+        if (experimentalEnumClassifier)
+        {
+            sb.AppendLine($"[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof({name}JsonClassifier))]");
+        }
+        else if (definition.ClassifierKind == UnionClassifierKind.Structural)
         {
             sb.AppendLine("[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof(global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier))]");
         }
@@ -286,6 +298,15 @@ internal static class DtoGenerator
         TypeMapper.AppendGeneratedAttributes(sb);
         sb.AppendLine($"public union {name}({string.Join(", ", caseTypes)});");
         sb.AppendLine();
+
+        if (experimentalEnumClassifier)
+        {
+            var classifierName = name + "JsonClassifier";
+            if (topLevelNormalisedNames.Contains(classifierName) || !emitted.Add(classifierName))
+                generatedSymbolCollisions.Add(classifierName);
+            else
+                EnumCodecEmitter.EmitEnumUnionClassifier(sb, name, definition, caseTypes);
+        }
 
         if (definition.ClassifierKind == UnionClassifierKind.Discriminator)
         {
@@ -336,17 +357,26 @@ internal static class DtoGenerator
         sb.AppendLine("                if (caseType is not null || input.TokenType != global::System.Text.Json.JsonTokenType.String)");
         sb.AppendLine($"                    throw new global::System.Text.Json.JsonException(\"Expected one string '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
         sb.AppendLine();
-        sb.AppendLine("                caseType = input.GetString() switch");
+        var aliases = ExperimentalEnumCodecs.CodecsEnabled; // spike #141
+        if (aliases)
+            sb.AppendLine("                var text = input.GetString();");
+        sb.AppendLine(aliases ? "                caseType = text switch" : "                caseType = input.GetString() switch");
         sb.AppendLine("                {");
         foreach (var mapping in definition.DiscriminatorMappings)
         {
             sb.AppendLine($"                    {ToCSharpStringLiteral(mapping.Value)} => typeof({caseTypes[mapping.CaseIndex]}),");
         }
-        sb.AppendLine($"                    _ => throw new global::System.Text.Json.JsonException(\"Unknown '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\")");
+        var unknown = $"throw new global::System.Text.Json.JsonException(\"Unknown '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\")";
+        sb.AppendLine(aliases ? $"                    _ => ResolveAlias(text) ?? {unknown}" : $"                    _ => {unknown}");
         sb.AppendLine("                };");
         sb.AppendLine("            }");
         sb.AppendLine();
         sb.AppendLine($"            return caseType ?? throw new global::System.Text.Json.JsonException(\"Missing '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
+        if (aliases)
+        {
+            sb.AppendLine();
+            EnumCodecEmitter.EmitDiscriminatorAliasFallback(sb, definition, caseTypes, "            ");
+        }
         sb.AppendLine("        };");
         sb.AppendLine("}");
         sb.AppendLine();
@@ -575,6 +605,13 @@ internal static class DtoGenerator
                 && generatedSymbolCollisions is not null
                 && topLevelNormalisedNames.Contains(name))
                 generatedSymbolCollisions.Add(name);
+            return;
+        }
+
+        if (ExperimentalEnumCodecs.CodecsEnabled) // spike #141
+        {
+            EnumCodecEmitter.EmitEnum(sb, name, schema, preserveWireValues,
+                $"[global::System.CodeDom.Compiler.GeneratedCode(\"{TypeMapper.GeneratorName}\", \"{TypeMapper.GeneratorVersion}\")]");
             return;
         }
 

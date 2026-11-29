@@ -1,0 +1,188 @@
+# mode=BodyFix runtime=.NET 11.0.0 System.Text.Json=11.0.0.0
+area	location	strategy	input	outcome
+binding	path	moa	in-transit	400
+binding	query	moa	in-transit	400
+binding	header	moa	in-transit	400
+binding	query-required	moa	in-transit	400
+binding	form	moa	in-transit	400
+binding	form-optional	moa	in-transit	400
+binding	path	moa	In-Transit	400
+binding	query	moa	In-Transit	400
+binding	header	moa	In-Transit	400
+binding	query-required	moa	In-Transit	400
+binding	form	moa	In-Transit	400
+binding	form-optional	moa	In-Transit	400
+binding	path	moa	IN-TRANSIT	400
+binding	query	moa	IN-TRANSIT	400
+binding	header	moa	IN-TRANSIT	400
+binding	query-required	moa	IN-TRANSIT	400
+binding	form	moa	IN-TRANSIT	400
+binding	form-optional	moa	IN-TRANSIT	400
+binding	path	moa	InTransit	200 InTransit
+binding	query	moa	InTransit	200 InTransit
+binding	header	moa	InTransit	200 InTransit
+binding	query-required	moa	InTransit	200 InTransit
+binding	form	moa	InTransit	200 InTransit
+binding	form-optional	moa	InTransit	200 InTransit
+binding	path	moa	intransit	400
+binding	query	moa	intransit	400
+binding	header	moa	intransit	400
+binding	query-required	moa	intransit	400
+binding	form	moa	intransit	200 InTransit
+binding	form-optional	moa	intransit	200 InTransit
+binding	path	moa	INTRANSIT	400
+binding	query	moa	INTRANSIT	400
+binding	header	moa	INTRANSIT	400
+binding	query-required	moa	INTRANSIT	400
+binding	form	moa	INTRANSIT	200 InTransit
+binding	form-optional	moa	INTRANSIT	200 InTransit
+binding	path	moa	delivered	400
+binding	query	moa	delivered	400
+binding	header	moa	delivered	400
+binding	query-required	moa	delivered	400
+binding	form	moa	delivered	200 Delivered
+binding	form-optional	moa	delivered	200 Delivered
+binding	path	moa	Delivered	200 Delivered
+binding	query	moa	Delivered	200 Delivered
+binding	header	moa	Delivered	200 Delivered
+binding	query-required	moa	Delivered	200 Delivered
+binding	form	moa	Delivered	200 Delivered
+binding	form-optional	moa	Delivered	200 Delivered
+binding	path	moa	DELIVERED	400
+binding	query	moa	DELIVERED	400
+binding	header	moa	DELIVERED	400
+binding	query-required	moa	DELIVERED	400
+binding	form	moa	DELIVERED	200 Delivered
+binding	form-optional	moa	DELIVERED	200 Delivered
+binding	path	moa	0	200 InTransit
+binding	query	moa	0	200 InTransit
+binding	header	moa	0	200 InTransit
+binding	query-required	moa	0	200 InTransit
+binding	form	moa	0	200 InTransit
+binding	form-optional	moa	0	200 InTransit
+binding	path	moa	1	200 Delivered
+binding	query	moa	1	200 Delivered
+binding	header	moa	1	200 Delivered
+binding	query-required	moa	1	200 Delivered
+binding	form	moa	1	200 Delivered
+binding	form-optional	moa	1	200 Delivered
+binding	path	moa	42	200 42
+binding	query	moa	42	200 42
+binding	header	moa	42	200 42
+binding	query-required	moa	42	200 42
+binding	form	moa	42	200 42
+binding	form-optional	moa	42	200 42
+binding	path	moa	-1	200 -1
+binding	query	moa	-1	200 -1
+binding	header	moa	-1	200 -1
+binding	query-required	moa	-1	200 -1
+binding	form	moa	-1	200 -1
+binding	form-optional	moa	-1	200 -1
+binding	path	moa	1.0	400
+binding	query	moa	1.0	400
+binding	header	moa	1.0	400
+binding	query-required	moa	1.0	400
+binding	form	moa	1.0	400
+binding	form-optional	moa	1.0	400
+binding	path	moa	 delivered	400
+binding	query	moa	 delivered	400
+binding	query-required	moa	 delivered	400
+binding	form	moa	 delivered	200 Delivered
+binding	form-optional	moa	 delivered	200 Delivered
+binding	path	moa	delivered 	400
+binding	query	moa	delivered 	400
+binding	query-required	moa	delivered 	400
+binding	form	moa	delivered 	200 Delivered
+binding	form-optional	moa	delivered 	200 Delivered
+binding	path	moa	InTransit,Delivered	200 Delivered
+binding	query	moa	InTransit,Delivered	200 Delivered
+binding	header	moa	InTransit,Delivered	200 Delivered
+binding	query-required	moa	InTransit,Delivered	200 Delivered
+binding	form	moa	InTransit,Delivered	200 Delivered
+binding	form-optional	moa	InTransit,Delivered	200 Delivered
+binding	path	moa	in transit	400
+binding	query	moa	in transit	400
+binding	header	moa	in transit	400
+binding	query-required	moa	in transit	400
+binding	form	moa	in transit	400
+binding	form-optional	moa	in transit	400
+binding	path	moa	délivered	400
+binding	query	moa	délivered	400
+binding	query-required	moa	délivered	400
+binding	form	moa	délivered	400
+binding	form-optional	moa	délivered	400
+binding	query	moa		400
+binding	header	moa		200 null
+binding	query-required	moa		400
+binding	form	moa		400
+binding	form-optional	moa		200 null
+binding	path-raw	moa	in%2Dtransit	400
+binding	query-raw	moa	in%2Dtransit	400
+binding	path-raw	moa	%69n-transit	400
+binding	query-raw	moa	%69n-transit	400
+binding	path-raw	moa	in-transit%20	400
+binding	query-raw	moa	in-transit%20	400
+binding	path-raw	moa	in+transit	400
+binding	query-raw	moa	in+transit	400
+binding	query(NumericCode)	moa	1	200 Value2
+binding	query(NumericCode)	moa	2	200 Value10
+binding	query(NumericCode)	moa	10	200 10
+binding	query(NumericCode)	moa	0	200 Value1
+binding	query(NumericCode)	moa	3	200 3
+binding	query(NumericCode)	moa	Value1	200 Value1
+binding	query(NumericCode)	moa	value10	400
+binding	query(NumericCode)	moa	01	200 Value2
+binding	query(CaseShadow)	moa	Active	200 Active
+binding	query(CaseShadow)	moa	ACTIVE	200 ACTIVE
+binding	query(CaseShadow)	moa	active	400
+binding	query(CaseShadow)	moa	aCTIVE	400
+binding	query(CaseShadow)	moa	0	200 Active
+binding	query(CaseShadow)	moa	1	200 ACTIVE
+binding	query(EmptyValue)	moa		400
+binding	query(EmptyValue)	moa	none	400
+binding	query(EmptyValue)	moa	None	200 None
+binding	query(EmptyValue)	moa	NONE	400
+binding	query(EmptyValue)	moa	Empty	200 Empty
+binding	query(EmptyValue)	moa	empty	400
+binding	query(Accented)	moa	café	400
+binding	query(Accented)	moa	CAFÉ	400
+binding	query(Accented)	moa	Café	200 Café
+binding	query(Accented)	moa	cafe	400
+binding	query(Accented)	moa	with space	400
+binding	query(Accented)	moa	WithSpace	200 WithSpace
+binding	query(Accented)	moa	quote"d	400
+binding	query(Accented)	moa	back\slash	400
+binding	query(Accented)	moa	emoji-😀	400
+binding	query(Accented)	moa	EMOJI-😀	400
+binding	query(Accented)	moa	Emoji	200 Emoji
+binding	query(Accented)	moa	ΣΊΣΥΦΟΣ	200 ΣΊΣΥΦΟΣ
+binding	query(Accented)	moa	σίσυφος	400
+binding	query(Accented)	moa	Σίσυφος	400
+binding	query	moa	<missing>	200 null
+binding	query	moa	<no '='>	400
+binding	query(default: delivered)	moa	<missing>	200 null
+binding	query-required	moa	<missing>	400
+binding	header-required	moa	<missing>	400
+binding	form	moa	<missing>	400
+binding	query-array	moa	qs=in-transit&qs=Delivered	400
+binding	query-array	moa	qs=in-transit,delivered	400
+binding	query-array	moa	qs=bogus&qs=delivered	400
+binding	query-array	moa	qs=1&qs=0	200 [Delivered,InTransit]
+binding	query-array	moa	qs=	400
+binding	header-array	moa	in-transit | Delivered	400
+binding	header-array	moa	in-transit,delivered	400
+binding	header-array	moa	bogus	400
+binding	form-array	moa	in-transit | Delivered	400
+binding	form-array	moa	in-transit,delivered	400
+binding	form-array	moa	bogus	400
+binding	cookie	moa	session-state=in-transit	200 null
+binding	cookie	moa	?SessionState=Delivered	200 Delivered
+binding	query(tag minLength 3)	moa	ab	200 ab
+binding	json-body(top-level enum)	moa	"in-transit"	400
+binding	json-body(top-level enum)	moa	"InTransit"	200 "InTransit"
+binding	json-body(top-level enum)	moa	"DELIVERED"	200 "Delivered"
+binding	json-body(top-level enum)	moa	1	200 "Delivered"
+binding	json-body(top-level enum)	moa	"bogus"	400
+binding	json-body(top-level enum)	moa	?request=Delivered (query)	400
+binding	json-body(top-level string)	moa	"hello"	200 hello
+binding	json-body(top-level string)	moa	?request=fromquery (query)	200 hello
