@@ -312,6 +312,26 @@ public class EnumCodecGenerationTests
     }
 
     [Test]
+    public void OrdinalIgnoreCase_never_equates_a_non_ascii_character_with_an_ascii_one()
+    {
+        // The codecs rely on this runtime property: for a text length whose spellings are all ASCII,
+        // text with non-ASCII characters is rejected before comparing ignoring case.
+        var equal = new List<string>();
+        for (var c = 0x80; c <= 0xFFFF; c++)
+        {
+            if (c is >= 0xD800 and <= 0xDFFF)
+                continue;
+            for (var a = 0x20; a < 0x7F; a++)
+            {
+                if (string.Equals(((char)c).ToString(), ((char)a).ToString(), StringComparison.OrdinalIgnoreCase))
+                    equal.Add($"U+{c:X4} ~ U+{a:X4}");
+            }
+        }
+
+        Assert.That(equal, Is.Empty);
+    }
+
+    [Test]
     public void Generated_codecs_are_deterministic()
     {
         string[] values = ["in-transit", "delivered", "Active", "ACTIVE", "café", "1", "", "on_hold", "onHold"];

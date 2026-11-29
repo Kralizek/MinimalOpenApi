@@ -353,8 +353,8 @@ internal static class EnumCodecEmitter
         }
 
         /// <summary>
-        /// Many ASCII candidates of one length: ASCII text is upper-cased and matched in a switch;
-        /// other text (which can still equal an ASCII spelling ignoring case) is compared one by one.
+        /// Many ASCII candidates of one length: the text is upper-cased and matched in a switch (or, for
+        /// very long spellings, compared one by one).
         /// </summary>
         private void WriteAsciiIgnoreCaseMethod(string name, int length, IReadOnlyList<EnumSpelling> candidates, IReadOnlyList<EnumSpelling> keyed)
         {
@@ -362,15 +362,22 @@ internal static class EnumCodecEmitter
             Line("{");
             if (length <= MaxStackFoldLength)
             {
+                // OrdinalIgnoreCase never equates a non-ASCII character with an ASCII one, so text with
+                // non-ASCII characters cannot match; ASCII text compares equal once upper-cased.
                 var foldedName = $"{name}Folded";
-                Line("    if (global::System.Text.Ascii.IsValid(value))");
+                Line("    if (!global::System.Text.Ascii.IsValid(value))");
                 Line("    {");
-                Line($"        global::System.Span<char> folded = stackalloc char[{length}];");
-                Line("        global::System.Text.Ascii.ToUpper(value, folded, out _);");
-                Line($"        return {foldedName}(folded, out result);");
+                Line("        result = default;");
+                Line("        return false;");
                 Line("    }");
                 Line();
+                Line($"    global::System.Span<char> folded = stackalloc char[{length}];");
+                Line("    global::System.Text.Ascii.ToUpper(value, folded, out _);");
+                Line($"    return {foldedName}(folded, out result);");
+                Line("}");
+                Line();
                 Defer(foldedName, () => WriteExactMethod(foldedName, keyed));
+                return;
             }
 
             var parts = Chunk(candidates, MaxCasesPerMethod);
