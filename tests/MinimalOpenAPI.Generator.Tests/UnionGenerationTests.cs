@@ -406,6 +406,37 @@ public sealed class UnionGenerationTests
             Does.Contain("operations/getValue/responses/400").And.Contain("only supported in application/json request and response bodies"));
     }
 
+    [TestCase("Value")]
+    [TestCase("Alias")]
+    [TestCase("AliasOfAlias")]
+    public void AllOf_branch_referencing_a_union_or_its_alias_reports_MOA025(string branch)
+    {
+        var spec = $$"""
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Value:
+                  oneOf:
+                    - type: integer
+                    - type: boolean
+                Alias:
+                  $ref: '#/components/schemas/Value'
+                AliasOfAlias:
+                  $ref: '#/components/schemas/Alias'
+                Holder:
+                  allOf:
+                    - $ref: '#/components/schemas/{{branch}}'
+                    - type: object
+                      properties:
+                        name: { type: string }
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("components/schemas/Holder/allOf[0]").And.Contain("a schema union cannot be an allOf branch"));
+    }
+
     private static (Microsoft.CodeAnalysis.GeneratorDriverRunResult Result, Microsoft.CodeAnalysis.Compilation OutputCompilation)
         RunGenerator(string spec, string fileName)
         => GeneratorTestHelper.RunGenerator("// no handler", [(fileName, spec)]);

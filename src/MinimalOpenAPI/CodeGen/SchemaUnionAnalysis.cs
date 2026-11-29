@@ -198,8 +198,9 @@ internal sealed class SchemaUnionAnalysis
             for (var i = 0; i < schema.AllOf.Count; i++)
             {
                 var branch = schema.AllOf[i];
-                if (TypeMapper.IsUnionSchema(branch)
-                    || (branch.Reference is { } reference && document.Schemas.TryGetValue(reference, out var target) && TypeMapper.IsUnionSchema(target)))
+                // A branch that is a union, references one, or references an alias of one: flattening it
+                // would silently drop the union, so it is reported instead.
+                if (TypeMapper.IsUnionSchema(branch) || IsAliasOfUnion(branch, document.Schemas))
                     unsupportedSchemas.Add(new UnsupportedUnionSchema($"{path}/allOf[{i}]", "a schema union cannot be an allOf branch"));
                 else
                     Visit(branch, $"{path}/allOf[{i}]", name + "AllOf" + i, scope);
