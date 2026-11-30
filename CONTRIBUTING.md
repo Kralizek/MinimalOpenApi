@@ -7,6 +7,14 @@ Contributions are welcome — thanks for taking the time!
 - [.NET SDK](https://dotnet.microsoft.com/download) (see `global.json` for the required version)
 - A C# IDE or editor (Visual Studio, Rider, VS Code with C# Dev Kit)
 
+### Dev container
+
+Alternatively, open the repository in the dev container defined in `.devcontainer/` (VS Code Dev Containers, GitHub Codespaces or the `devcontainer` CLI). It provides the .NET 11 SDK, the .NET 10 runtime, the tools used by the `scripts/` smoke tests, `clang` for Native AOT publishing, the GitHub CLI and Claude Code. Sample apps started with `dotnet run` listen on port 8080.
+
+Claude Code in the container does not use the host's login: run `claude` and log in with whichever account you want. The login is kept in a Docker volume across rebuilds. To keep several accounts side by side, set `DEVCONTAINER_CLAUDE_PROFILE` (for example `personal` or `work`) on the host before opening the container. Each profile gets its own volume, and changing it requires rebuilding the container.
+
+On Windows, prefer **Dev Containers: Clone Repository in Container Volume**. A bind-mounted Windows checkout has CRLF line endings, which makes `dotnet format --verify-no-changes` report whitespace errors on Linux, and file I/O is much slower.
+
 ## Building locally
 
 ```bash

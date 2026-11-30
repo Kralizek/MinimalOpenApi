@@ -1,0 +1,2 @@
+# Shell scripts run under bash (CI, dev container, WSL); a CRLF checkout breaks them.
+*.sh text eol=lf
