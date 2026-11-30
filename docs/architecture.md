@@ -744,12 +744,13 @@ codecs, rejecting a spelling of several cases. Each classifier calls `EnumCodec.
 System.Text.Json does for it.
 
 **Binding.** `EnumBindingEmitter` plans, per operation, the inputs whose C# type is a generated enum or an
-array of one: path parameters bind the adapter and pass `.Value`; the `[AsParameters]` record and the
+array of one: path parameters bind the adapter, which converts implicitly to the enum (lifted for nullable
+adapters; arrays are projected with `EnumParameter.Unwrap`); the `[AsParameters]` record and the
 multipart records containing enum fields (`MultipartFormModel`, shared with the handler base) are bound
 through internal binding models in `{Operation}EndpointBinding`, nested in the generated mapping class,
 that mirror names, binding attributes, defaults, validation attributes and `required` members and
 implement `IHandlerArgument<T>` to project to the handler's records. Optional enum form fields use
-`OptionalEnumParameter` (empty field = no value). The multipart required-field filter keeps the argument
+a non-nullable `OptionalEnumParameter` (missing or empty field = no value, converting to `null`). The multipart required-field filter keeps the argument
 positions and creates an empty binding model for a missing form. Operations without enum inputs are
 mapped as before. Endpoint filters and `IParameterBindingMetadata` observe the binding types;
 `GetHandlerArgument<T>` returns the handler's view.

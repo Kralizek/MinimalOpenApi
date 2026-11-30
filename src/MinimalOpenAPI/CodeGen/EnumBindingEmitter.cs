@@ -119,26 +119,29 @@ internal sealed class EnumBindingEmitter
             return null;
 
         var codec = EnumCodecEmitter.CodecTypeName(_contractsNamespace, element.Substring($"global::{_contractsNamespace}.".Length));
-        var adapter = !isArray && nullable && optionalForm ? OptionalAdapter : Adapter;
-        var elementAdapter = $"{adapter}<{element}, {codec}>";
-        return new BindingType(
-            isArray ? $"{elementAdapter}[]{(nullable ? "?" : string.Empty)}" : $"{elementAdapter}{(nullable ? "?" : string.Empty)}",
-            isArray,
-            nullable);
+        if (isArray)
+            return new BindingType($"{Adapter}<{element}, {codec}>[]{(nullable ? "?" : string.Empty)}", IsArray: true);
+
+        // An optional form field binds a non-nullable OptionalEnumParameter: a missing field leaves the
+        // default adapter, an empty one binds an adapter without value, and both convert to null.
+        if (nullable && optionalForm)
+            return new BindingType($"{OptionalAdapter}<{element}, {codec}>", IsArray: false);
+
+        return new BindingType($"{Adapter}<{element}, {codec}>{(nullable ? "?" : string.Empty)}", IsArray: false);
     }
 }
 
 /// <summary>The adapter type bound for a generated enum input.</summary>
 /// <param name="Type">The C# type the mapping binds (an adapter, an adapter array, nullable or not).</param>
 /// <param name="IsArray">Whether the input is an array of the enum.</param>
-/// <param name="Nullable">Whether the bound type is nullable.</param>
-internal sealed record BindingType(string Type, bool IsArray, bool Nullable)
+internal sealed record BindingType(string Type, bool IsArray)
 {
-    /// <summary>The expression projecting the bound <paramref name="value"/> to the handler's enum type.</summary>
+    /// <summary>
+    /// The expression projecting the bound <paramref name="value"/> to the handler's enum type: the
+    /// adapters convert implicitly (lifted for nullable adapters); arrays are projected element by element.
+    /// </summary>
     public string Project(string value)
-        => IsArray ? $"global::MinimalOpenAPI.Enums.EnumParameter.Unwrap({value})"
-            : Nullable ? $"{value}?.Value"
-            : $"{value}.Value";
+        => IsArray ? $"global::MinimalOpenAPI.Enums.EnumParameter.Unwrap({value})" : value;
 }
 
 /// <summary>How one operation binds its generated enum inputs.</summary>

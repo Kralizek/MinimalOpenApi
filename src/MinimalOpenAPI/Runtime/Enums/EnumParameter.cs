@@ -31,6 +31,13 @@ public readonly struct EnumParameter<TEnum, TCodec> : IParsable<EnumParameter<TE
     /// <summary>Returns <see cref="Value"/>.</summary>
     public TEnum ToHandlerArgument() => Value;
 
+    /// <summary>
+    /// Returns the bound member. The conversion is lossless; it also applies, lifted, from a nullable
+    /// adapter to a nullable enum. Runtime casts and pattern matching do not use it: use
+    /// <see cref="Value"/> or <see cref="IHandlerArgument{T}"/> there.
+    /// </summary>
+    public static implicit operator TEnum(EnumParameter<TEnum, TCodec> parameter) => parameter.Value;
+
     /// <summary>Parses wire text with the enum's codec.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out EnumParameter<TEnum, TCodec> result)
     {
@@ -70,11 +77,18 @@ public readonly struct OptionalEnumParameter<TEnum, TCodec> : IParsable<Optional
     /// <summary>Creates an adapter for <paramref name="value"/>.</summary>
     public OptionalEnumParameter(TEnum? value) => Value = value;
 
-    /// <summary>The bound member, or <see langword="null"/> for an empty field.</summary>
+    /// <summary>The bound member, or <see langword="null"/> for an empty field (and for the default adapter).</summary>
     public TEnum? Value { get; }
 
     /// <summary>Returns <see cref="Value"/>.</summary>
     public TEnum? ToHandlerArgument() => Value;
+
+    /// <summary>
+    /// Returns the bound member, or <see langword="null"/> when the field was empty or missing (the
+    /// default adapter has no value). Runtime casts and pattern matching do not use it: use
+    /// <see cref="Value"/> or <see cref="IHandlerArgument{T}"/> there.
+    /// </summary>
+    public static implicit operator TEnum?(OptionalEnumParameter<TEnum, TCodec> parameter) => parameter.Value;
 
     /// <summary>Parses wire text with the enum's codec; empty text that the codec rejects has no value.</summary>
     public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out OptionalEnumParameter<TEnum, TCodec> result)

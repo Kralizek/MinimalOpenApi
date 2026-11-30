@@ -244,6 +244,39 @@ public class EnumInfrastructureTests
     }
 
     [Test]
+    public void Adapters_convert_implicitly_to_the_enum()
+    {
+        Shipment required = new EnumParameter<Shipment, ShipmentCodec>(Shipment.Delivered);
+        EnumParameter<Shipment, ShipmentCodec>? present = new EnumParameter<Shipment, ShipmentCodec>(Shipment.InTransit);
+        EnumParameter<Shipment, ShipmentCodec>? missing = null;
+        Shipment? lifted = present;
+        Shipment? liftedNull = missing;
+        Shipment? optional = new OptionalEnumParameter<Shipment, ShipmentCodec>(Shipment.Tag);
+        Shipment? empty = new OptionalEnumParameter<Shipment, ShipmentCodec>(null);
+        Shipment? unbound = default(OptionalEnumParameter<Shipment, ShipmentCodec>);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(required, Is.EqualTo(Shipment.Delivered));
+            Assert.That(lifted, Is.EqualTo(Shipment.InTransit), "lifted from a nullable adapter");
+            Assert.That(liftedNull, Is.Null);
+            Assert.That(optional, Is.EqualTo(Shipment.Tag));
+            Assert.That(empty, Is.Null, "empty form field");
+            Assert.That(unbound, Is.Null, "missing form field: the default adapter has no value");
+        });
+    }
+
+    [Test]
+    public void Runtime_casts_do_not_use_the_implicit_conversions()
+    {
+        // Boxed adapters (as endpoint filters see them) are not enums: Value and IHandlerArgument remain the way.
+        object boxed = new EnumParameter<Shipment, ShipmentCodec>(Shipment.Delivered);
+
+        Assert.That(boxed is Shipment, Is.False);
+        Assert.That(((IHandlerArgument<Shipment>)boxed).ToHandlerArgument(), Is.EqualTo(Shipment.Delivered));
+    }
+
+    [Test]
     public void Unwrap_projects_adapter_arrays()
     {
         Assert.That(EnumParameter.Unwrap<Shipment, ShipmentCodec>(null), Is.Null);

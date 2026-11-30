@@ -94,7 +94,7 @@ public class EnumBindingGenerationTests
         var (mapping, _) = Generate();
 
         Assert.That(mapping, Does.Contain($"static ({Adapter} state,"));
-        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(state.Value, ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters>)parameters).ToHandlerArgument(), ct));"));
+        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(state, ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters>)parameters).ToHandlerArgument(), ct));"));
     }
 
     [Test]
@@ -114,9 +114,9 @@ public class EnumBindingGenerationTests
         Assert.That(mapping, Does.Contain("public global::Domain.Mapped? Mapped { get; init; }"), "mapped enums are not adapted");
         Assert.That(mapping, Does.Contain("public string? Inline { get; init; }"), "inline enum parameters are strings");
         Assert.That(mapping, Does.Contain("global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters>.ToHandlerArgument() => new()"));
-        Assert.That(mapping, Does.Contain("Filter = Filter?.Value,"));
+        Assert.That(mapping, Does.Contain("Filter = Filter,"));
         Assert.That(mapping, Does.Contain("Many = global::MinimalOpenAPI.Enums.EnumParameter.Unwrap(Many),"));
-        Assert.That(mapping, Does.Contain("XState = XState.Value,"));
+        Assert.That(mapping, Does.Contain("XState = XState,"));
         Assert.That(mapping, Does.Contain("Page = Page,"));
 
         // The handler's public types are unchanged.
@@ -144,7 +144,7 @@ public class EnumBindingGenerationTests
         Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] UploadEndpointBinding.Request request,"));
         Assert.That(mapping, Does.Contain("=> handler.HandleAsync(((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.Request>?)request)?.ToHandlerArgument()!, ct));"));
         Assert.That(mapping, Does.Contain($"public required {Adapter} State {{ get; init; }}"));
-        Assert.That(mapping, Does.Contain("public global::MinimalOpenAPI.Enums.OptionalEnumParameter<global::TestProject.Openapi.Contracts.State, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StateCodec>? Optional { get; init; }"),
+        Assert.That(mapping, Does.Contain("public global::MinimalOpenAPI.Enums.OptionalEnumParameter<global::TestProject.Openapi.Contracts.State, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StateCodec> Optional { get; init; }"),
             "an empty optional form field still means no value");
         Assert.That(mapping, Does.Contain("public RequestMeta? Meta { get; init; }"), "a nested record with an enum gets a twin");
         Assert.That(mapping, Does.Contain("Meta = ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.RequestMeta>?)Meta)?.ToHandlerArgument(),"));
@@ -208,5 +208,62 @@ public class EnumBindingGenerationTests
 
         Assert.That(mapping, Does.Contain("public string? ToHandlerArgument { get; init; }"));
         Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+    }
+
+    [Test]
+    public void Adapters_project_through_implicit_conversions_and_the_mapping_compiles()
+    {
+        // Required, optional and nullable-schema inputs project with the adapters' implicit conversions
+        // (lifted for nullable adapters); arrays are still projected element by element.
+        const string spec = """
+            openapi: 3.0.3
+            info: { title: Conversions, version: "1" }
+            paths:
+              /items/{state}:
+                get:
+                  operationId: getItems
+                  parameters:
+                    - { name: state, in: path, required: true, schema: { $ref: '#/components/schemas/State' } }
+                    - { name: required, in: query, required: true, schema: { $ref: '#/components/schemas/State' } }
+                    - { name: optional, in: query, schema: { $ref: '#/components/schemas/State' } }
+                    - { name: nullable, in: header, required: true, schema: { $ref: '#/components/schemas/NullableState' } }
+                    - { name: many, in: query, schema: { type: array, items: { $ref: '#/components/schemas/State' } } }
+                  responses:
+                    "204": { description: Done }
+              /upload:
+                post:
+                  operationId: upload
+                  requestBody:
+                    content:
+                      multipart/form-data:
+                        schema:
+                          type: object
+                          required: [required, nullable]
+                          properties:
+                            required: { $ref: '#/components/schemas/State' }
+                            optional: { $ref: '#/components/schemas/State' }
+                            nullable: { $ref: '#/components/schemas/NullableState' }
+                            many: { type: array, items: { $ref: '#/components/schemas/State' } }
+                  responses:
+                    "204": { description: Done }
+            components:
+              schemas:
+                State: { type: string, enum: [in-transit, delivered] }
+                NullableState: { type: string, nullable: true, enum: [in-transit, delivered] }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator(string.Empty, [("openapi.yaml", spec)]);
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(mapping, Does.Contain("=> handler.HandleAsync(state, "), "path: EnumParameter -> State");
+            Assert.That(mapping, Does.Contain("Required = Required,"), "required: EnumParameter -> State");
+            Assert.That(mapping, Does.Contain("Optional = Optional,"), "optional: EnumParameter? -> State? (lifted) and OptionalEnumParameter -> State?");
+            Assert.That(mapping, Does.Contain("Nullable = Nullable,"));
+            Assert.That(mapping, Does.Contain("Many = global::MinimalOpenAPI.Enums.EnumParameter.Unwrap(Many),"), "arrays");
+            Assert.That(mapping, Does.Not.Contain(".Value"));
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        });
     }
 }
