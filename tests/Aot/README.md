@@ -20,6 +20,7 @@ Native AOT is not supported yet, so the native results are a report, not a gate.
 | `MinimalOpenAPI.Aot.Host` | **Host** layout: `Generate="Endpoints"` and a `JsonSerializerContext` (`ProbeJsonContext.cs`) listing the contracts of the library. This is the layout that works best today. |
 | `MinimalOpenAPI.Aot.SingleProject` | **SingleProject** layout: everything in one project, without a JSON context because a context there cannot see generated types (`SYSLIB1030`). |
 | `MinimalOpenAPI.Aot.Precompiled` | **Precompiled** layout: simulates design option B. It compiles the files that the generator emitted for SingleProject as ordinary source and removes the generator, so the Request Delegate Generator and the JSON source generator can see them. |
+| `MinimalOpenAPI.Aot.PreCompilation` | **PreCompilation** layout: the same files as Precompiled, but added during compilation by `MinimalOpenAPI.Aot.PreCompilationRelay`, a source generator that uses Roslyn's `RegisterPreCompilationSourceOutput`. It shows whether other generators consume pre-compilation output with no build step outside the compiler. The API needs Roslyn 5.9 (SDK 10.0.4xx or 11.0.100) and is experimental (`RSEXPERIMENTAL007`, [dotnet/roslyn#83089](https://github.com/dotnet/roslyn/issues/83089)). |
 | `MinimalOpenAPI.Aot.Tests` | Runs every check on JIT under `dotnet test`. A check that later fails only in a native binary is then an AOT gap, not a broken check. |
 
 ## Self-test phases

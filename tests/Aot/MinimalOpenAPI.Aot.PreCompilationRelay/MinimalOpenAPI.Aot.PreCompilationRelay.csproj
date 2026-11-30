@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A test-only source generator for the PreCompilation layout: it re-emits files that the MinimalOpenAPI
+    generator produced for MinimalOpenAPI.Aot.SingleProject through RegisterPreCompilationSourceOutput
+    (Roslyn 5.9, SDK 10.0.4xx / 11.0.100), to establish whether the Request Delegate Generator and the
+    System.Text.Json source generator consume pre-compilation output.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0</TargetFrameworks>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
+    <RootNamespace>AotProbe.PreCompilationRelay</RootNamespace>
+    <!-- RegisterPreCompilationSourceOutput is experimental (https://github.com/dotnet/roslyn/issues/83089). -->
+    <NoWarn>$(NoWarn);RSEXPERIMENTAL007</NoWarn>
+  </PropertyGroup>
+
+  <!-- Directory.Build.props adds System.Text.Json for net10.0 only; nothing else applies to netstandard2.0. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

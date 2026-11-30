@@ -7,6 +7,8 @@
 #   - Precompiled: SingleProject's generated files compiled as ordinary source with the MinimalOpenAPI
 #     generator removed (design option B), so the Request Delegate Generator and the JSON source
 #     generator see them, plus a JsonSerializerContext;
+#   - PreCompilation: the same files, added by a source generator through Roslyn's experimental
+#     RegisterPreCompilationSourceOutput instead of as Compile items;
 #   1. publishes the app with PublishAot=true and records every trim/AOT warning, grouped by origin
 #      (generated code, the MinimalOpenAPI runtime, the probe's own code, or the framework);
 #   2. runs the self-test (tests/Aot/Shared/ProbeChecks.cs) against the JIT build and the native binary.
@@ -59,7 +61,7 @@ case "$(uname -m)" in
   aarch64|arm64) rid="linux-arm64" ;;
 esac
 
-variants=(Host SingleProject Precompiled)
+variants=(Host SingleProject Precompiled PreCompilation)
 frameworks=(net10.0 net11.0)
 jit_failed=0
 
@@ -76,7 +78,7 @@ extract_warnings() {
         # Generated files are under obj/.../generated/MinimalOpenAPI/, or compiled as source by the
         # Precompiled layout from obj/generated/<tfm>/MinimalOpenAPI/. Generated types live in the
         # AotProbe.<Document> namespaces.
-        if grep -qE '/generated/(net[0-9.]+/)?MinimalOpenAPI/|AotProbe\.(Json|Parameters|Files|Multipart|Unions|Configuration)\.|MinimalOpenApiGenerated' <<<"$line"; then
+        if grep -qE '/generated/(net[0-9.]+/)?MinimalOpenAPI/|MinimalOpenAPI.Generator.MinimalOpenApiGenerator/|AotProbe\.(Json|Parameters|Files|Multipart|Unions|Configuration)\.|MinimalOpenApiGenerated' <<<"$line"; then
           origin="generated"
         elif grep -qE '/src/MinimalOpenAPI/|MinimalOpenAPI\.(Enums|MinimalOpenApi|OpenApi|ServiceCollection|EndpointRouteBuilder|HandlerArgument)|: MinimalOpenAPI\.' <<<"$line"; then
           origin="runtime"
