@@ -1,0 +1,27 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - files
+  version: "1.0.0"
+  description: A file response and a schema-less problem response (#128).
+paths:
+  /files/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getFile
+      responses:
+        "200":
+          description: File result.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Not found.
+          content:
+            application/problem+json: {}

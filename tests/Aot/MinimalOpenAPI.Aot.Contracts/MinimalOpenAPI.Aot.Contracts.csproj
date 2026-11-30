@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Generated DTOs only, so the JSON source generator of a referencing host can see them (SYSLIB1030 otherwise). -->
+  <PropertyGroup>
+    <AotProbeGenerate>Contracts</AotProbeGenerate>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <Import Project="../../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
+  <Import Project="../ProbeDocuments.targets" />
+
+</Project>

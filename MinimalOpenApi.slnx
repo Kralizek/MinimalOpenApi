@@ -25,6 +25,15 @@
     <Project Path="src/MinimalOpenAPI.Parser.Yaml/MinimalOpenAPI.Parser.Yaml.csproj" />
     <Project Path="src/MinimalOpenAPI.Parser.Json/MinimalOpenAPI.Parser.Json.csproj" />
   </Folder>
+  <Folder Name="/tests/Aot/">
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.Host/MinimalOpenAPI.Aot.Host.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.Precompiled/MinimalOpenAPI.Aot.Precompiled.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.PreCompilation/MinimalOpenAPI.Aot.PreCompilation.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.PreCompilationRelay/MinimalOpenAPI.Aot.PreCompilationRelay.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.SingleProject/MinimalOpenAPI.Aot.SingleProject.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.Tests/MinimalOpenAPI.Aot.Tests.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MinimalOpenAPI.ClassLibrary.IntegrationTests/MinimalOpenAPI.ClassLibrary.IntegrationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.EnumIntegrationTests/MinimalOpenAPI.EnumIntegrationTests.csproj" />

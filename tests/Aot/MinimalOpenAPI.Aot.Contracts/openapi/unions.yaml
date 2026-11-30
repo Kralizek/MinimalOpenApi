@@ -1,0 +1,80 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - schema unions
+  version: "1.0.0"
+  description: A discriminator union inside Results<Ok<T>, NoContent> and a scalar union (#128).
+paths:
+  /shapes:
+    post:
+      operationId: echoShape
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Shape'
+      responses:
+        "200":
+          description: The classified shape.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shape'
+        "204":
+          description: A circle of radius 0.
+
+  /scalars:
+    post:
+      operationId: echoScalar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Scalar'
+      responses:
+        "200":
+          description: The classified scalar union.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scalar'
+
+components:
+  schemas:
+    Circle:
+      type: object
+      required: [kind, radius]
+      properties:
+        kind:
+          type: string
+        radius:
+          type: number
+          format: double
+
+    Square:
+      type: object
+      required: [kind, side]
+      properties:
+        kind:
+          type: string
+        side:
+          type: number
+          format: double
+
+    Shape:
+      oneOf:
+        - $ref: '#/components/schemas/Circle'
+        - $ref: '#/components/schemas/Square'
+      discriminator:
+        propertyName: kind
+        mapping:
+          circle: '#/components/schemas/Circle'
+          square: '#/components/schemas/Square'
+
+    # Named Scalar, not Value: a union component named Value does not compile (CS0542, member named like its type).
+    Scalar:
+      anyOf:
+        - type: integer
+          format: int32
+        - type: boolean

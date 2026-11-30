@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Runs the Native AOT probe's checks on JIT as part of `dotnet test`, so they stay correct: a check that
+    then fails only in the native binary (scripts/aot-probe.sh) is an AOT gap, not a broken check.
+  -->
+  <PropertyGroup>
+    <RootNamespace>AotProbe.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MinimalOpenAPI.Aot.Host/MinimalOpenAPI.Aot.Host.csproj" />
+  </ItemGroup>
+
+</Project>

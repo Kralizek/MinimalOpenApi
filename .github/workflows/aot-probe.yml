@@ -1,0 +1,45 @@
+name: Native AOT probe
+
+# Publishes the tests/Aot probe with PublishAot=true on net10.0 and net11.0, runs its HTTP self-test
+# against the native binaries and reports trim/AOT warnings by origin (issue #128). Manual for now:
+# Native AOT is not supported yet, so the native results are a report, not a gate. The job fails only
+# when the probe's checks fail on JIT.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aot-probe:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # MinVer needs the full tag history.
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Install Native AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Run the probe
+        run: bash scripts/aot-probe.sh artifacts/aot-probe
+
+      - name: Job summary
+        if: always()
+        run: cat artifacts/aot-probe/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aot-probe
+          path: artifacts/aot-probe

@@ -1,0 +1,31 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!--
+    Native AOT probe for issue #128. These projects build as ordinary JIT projects in the solution, so
+    `dotnet build -warnaserror` stays green. scripts/aot-probe.sh publishes them with PublishAot=true (through AotProbePublish),
+    collects every trim/AOT warning and runs the HTTP self-test against the native binaries.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- Same root namespace everywhere, so generated types are AotProbe.Probe.Contracts/Endpoints in every layout. -->
+    <RootNamespace>AotProbe</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+
+  <!-- Schema unions on net10.0 need System.Text.Json 11 (see Directory.Packages.props). -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <!-- -p:PackedMinimalOpenApiVersion=x.y.z probes the packed package instead of the project reference. -->
+  <ItemGroup Condition="'$(PackedMinimalOpenApiVersion)' != ''">
+    <PackageReference Include="MinimalOpenAPI" VersionOverride="[$(PackedMinimalOpenApiVersion)]" />
+  </ItemGroup>
+
+</Project>

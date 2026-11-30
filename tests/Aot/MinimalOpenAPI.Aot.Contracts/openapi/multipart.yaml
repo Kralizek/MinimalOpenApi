@@ -1,0 +1,58 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - multipart
+  version: "1.0.0"
+  description: A multipart form with IFormFile, a file list, a field and a nested field (#128).
+paths:
+  /uploads:
+    post:
+      operationId: upload
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                attachments:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                description:
+                  type: string
+                metadata:
+                  type: object
+                  properties:
+                    title:
+                      type: string
+      responses:
+        "200":
+          description: Summary of the received form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSummary'
+
+components:
+  schemas:
+    UploadSummary:
+      type: object
+      required: [fileName, length, attachmentCount]
+      properties:
+        fileName:
+          type: string
+        length:
+          type: integer
+          format: int64
+        attachmentCount:
+          type: integer
+          format: int32
+        description:
+          type: string
+        title:
+          type: string

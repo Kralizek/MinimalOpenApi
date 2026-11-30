@@ -1,0 +1,20 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - endpoint configuration
+  version: "1.0.0"
+  description: An operation whose generated endpoint configuration base adds an endpoint filter (#128).
+paths:
+  /configured:
+    get:
+      operationId: configured
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
