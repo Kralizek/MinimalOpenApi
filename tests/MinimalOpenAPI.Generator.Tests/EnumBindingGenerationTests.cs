@@ -94,7 +94,7 @@ public class EnumBindingGenerationTests
         var (mapping, _) = Generate();
 
         Assert.That(mapping, Does.Contain($"static ({Adapter} state,"));
-        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(state.Value, parameters.ToHandlerArgument(), ct));"));
+        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(state.Value, ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters>)parameters).ToHandlerArgument(), ct));"));
     }
 
     [Test]
@@ -113,7 +113,7 @@ public class EnumBindingGenerationTests
         Assert.That(mapping, Does.Contain("[global::System.ComponentModel.DataAnnotations.Range("), "and their validation attributes");
         Assert.That(mapping, Does.Contain("public global::Domain.Mapped? Mapped { get; init; }"), "mapped enums are not adapted");
         Assert.That(mapping, Does.Contain("public string? Inline { get; init; }"), "inline enum parameters are strings");
-        Assert.That(mapping, Does.Contain("public global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters ToHandlerArgument() => new()"));
+        Assert.That(mapping, Does.Contain("global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.GetItemsEndpointBase.Parameters>.ToHandlerArgument() => new()"));
         Assert.That(mapping, Does.Contain("Filter = Filter?.Value,"));
         Assert.That(mapping, Does.Contain("Many = global::MinimalOpenAPI.Enums.EnumParameter.Unwrap(Many),"));
         Assert.That(mapping, Does.Contain("XState = XState.Value,"));
@@ -142,12 +142,12 @@ public class EnumBindingGenerationTests
         var (mapping, _) = Generate();
 
         Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] UploadEndpointBinding.Request request,"));
-        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(request?.ToHandlerArgument()!, ct));"));
+        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.Request>?)request)?.ToHandlerArgument()!, ct));"));
         Assert.That(mapping, Does.Contain($"public required {Adapter} State {{ get; init; }}"));
         Assert.That(mapping, Does.Contain("public global::MinimalOpenAPI.Enums.OptionalEnumParameter<global::TestProject.Openapi.Contracts.State, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StateCodec>? Optional { get; init; }"),
             "an empty optional form field still means no value");
         Assert.That(mapping, Does.Contain("public RequestMeta? Meta { get; init; }"), "a nested record with an enum gets a twin");
-        Assert.That(mapping, Does.Contain("Meta = Meta?.ToHandlerArgument(),"));
+        Assert.That(mapping, Does.Contain("Meta = ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.RequestMeta>?)Meta)?.ToHandlerArgument(),"));
         Assert.That(mapping, Does.Contain("public global::TestProject.Openapi.Endpoints.UploadEndpointBase.RequestOther? Other { get; init; }"), "nested records without enums are bound as they are");
         Assert.That(mapping, Does.Not.Contain("internal sealed class RequestOther"));
     }
@@ -163,4 +163,50 @@ public class EnumBindingGenerationTests
         Assert.That(mapping, Does.Contain("context.Arguments[0] ??= new UploadOptionalEndpointBinding.Request();"));
     }
 
+    [Test]
+    public void Inputs_named_like_the_projection_method_still_compile()
+    {
+        // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly, so authored names
+        // that become a ToHandlerArgument property do not collide with it.
+        const string spec = """
+            openapi: 3.0.3
+            info: { title: Collision, version: "1" }
+            paths:
+              /items:
+                get:
+                  operationId: getItems
+                  parameters:
+                    - { name: state, in: query, schema: { $ref: '#/components/schemas/State' } }
+                    - { name: toHandlerArgument, in: query, schema: { type: string } }
+                  responses:
+                    "204": { description: Done }
+              /upload:
+                post:
+                  operationId: upload
+                  requestBody:
+                    content:
+                      multipart/form-data:
+                        schema:
+                          type: object
+                          properties:
+                            state: { $ref: '#/components/schemas/State' }
+                            toHandlerArgument: { type: string }
+                            meta:
+                              type: object
+                              properties:
+                                kind: { $ref: '#/components/schemas/State' }
+                                ToHandlerArgument: { type: string }
+                  responses:
+                    "204": { description: Done }
+            components:
+              schemas:
+                State: { type: string, enum: [in-transit, delivered] }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator(string.Empty, [("openapi.yaml", spec)]);
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+
+        Assert.That(mapping, Does.Contain("public string? ToHandlerArgument { get; init; }"));
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+    }
 }

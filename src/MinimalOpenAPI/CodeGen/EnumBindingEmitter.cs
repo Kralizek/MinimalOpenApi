@@ -190,6 +190,21 @@ internal sealed class OperationEnumBinding
     /// <summary>The type of the bound multipart binding model.</summary>
     public string FormType => $"{ClassName}.{TypeMapper.GetInlineRequestBodyTypeName()}";
 
+    /// <summary>The expression projecting the bound <c>[AsParameters]</c> model <paramref name="variable"/> to the handler's record.</summary>
+    public string ProjectParameters(string variable) => Project(variable, $"{_handlerType}.Parameters", nullable: false);
+
+    /// <summary>The expression projecting the bound multipart model <paramref name="variable"/> to the handler's record.</summary>
+    public string ProjectForm(string variable) => Project(variable, $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: true) + "!";
+
+    // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly: their properties are named
+    // after authored parameters and fields, so a public method could collide with one of them.
+    private static string HandlerArgument(string handlerType) => $"global::MinimalOpenAPI.IHandlerArgument<{handlerType}>";
+
+    private static string Project(string variable, string handlerType, bool nullable)
+        => nullable
+            ? $"(({HandlerArgument(handlerType)}?){variable})?.ToHandlerArgument()"
+            : $"(({HandlerArgument(handlerType)}){variable}).ToHandlerArgument()";
+
     /// <summary>Emits the operation's binding models.</summary>
     public void Emit(StringBuilder sb)
     {
@@ -243,7 +258,7 @@ internal sealed class OperationEnumBinding
             sb.AppendLine();
         }
 
-        sb.AppendLine($"{indent}public {_handlerType}.Parameters ToHandlerArgument() => new()");
+        sb.AppendLine($"{indent}{_handlerType}.Parameters {HandlerArgument($"{_handlerType}.Parameters")}.ToHandlerArgument() => new()");
         sb.AppendLine($"{indent}{{");
         foreach (var (parameter, _, binding) in _parameters!)
         {
@@ -271,8 +286,7 @@ internal sealed class OperationEnumBinding
                 var twin = _twins!.Contains(nested);
                 boundType = (twin ? nested : $"{_handlerType}.{nested}") + (field.Nullable ? "?" : string.Empty);
                 projection = !twin ? field.CSharpName
-                    : field.Nullable ? $"{field.CSharpName}?.ToHandlerArgument()"
-                    : $"{field.CSharpName}.ToHandlerArgument()";
+                    : Project(field.CSharpName, $"{_handlerType}.{nested}", field.Nullable);
             }
             else if (_emitter.Resolve(field.CSharpType, optionalForm: field.Nullable) is { } binding)
             {
@@ -291,7 +305,7 @@ internal sealed class OperationEnumBinding
             projections.Add($"{indent}    {field.CSharpName} = {projection},");
         }
 
-        sb.AppendLine($"{indent}public {_handlerType}.{record.TypeName} ToHandlerArgument() => new()");
+        sb.AppendLine($"{indent}{_handlerType}.{record.TypeName} {HandlerArgument($"{_handlerType}.{record.TypeName}")}.ToHandlerArgument() => new()");
         sb.AppendLine($"{indent}{{");
         foreach (var projection in projections)
             sb.AppendLine(projection);
