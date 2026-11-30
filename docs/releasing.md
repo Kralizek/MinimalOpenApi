@@ -40,28 +40,34 @@ Before releasing:
 
 1. Ensure the intended release commit is on `master` and CI is green.
 2. Update `CHANGELOG.md` in a release-prep PR: rename `## Unreleased` to the version the workflow will calculate (for example `## 1.2.0`, without a `v` prefix) and add a new, empty `## Unreleased` section above it.
-3. Move new analyzer diagnostics from `AnalyzerReleases.Unshipped.md` to `AnalyzerReleases.Shipped.md` under the target version when appropriate.
-4. Update README/NuGet README examples, feature-support documentation, and known limitations when needed.
-5. Close or move issues assigned to the release milestone.
+3. Optionally, add a hand-written intro for the release in `.github/release-notes/<version>.md` (for example a summary and a `## Highlights` list) in the same PR. See [Release notes](#release-notes).
+4. Move new analyzer diagnostics from `AnalyzerReleases.Unshipped.md` to `AnalyzerReleases.Shipped.md` under the target version when appropriate.
+5. Update README/NuGet README examples, feature-support documentation, and known limitations when needed.
+6. Close or move issues assigned to the release milestone.
 
 Keep an empty `## Unreleased` section at the top of the changelog.
 
 ### Release notes
 
-The GitHub Release notes are composed of two parts:
+The GitHub Release notes are composed of up to three parts:
 
-1. a `## Changelog` heading followed by the `CHANGELOG.md` section for the released version, extracted by [`extract-changelog-section`](https://github.com/Kralizek/github-actions/tree/master/actions/extract-changelog-section);
-2. GitHub's generated notes (merged pull requests, contributors and the full changelog link), starting from the channel baseline.
+1. an optional, hand-written intro from `.github/release-notes/<version>.md`, used only when a file exists for the exact version being released (for example `.github/release-notes/1.2.0.md`). Use `##` headings such as `## Highlights` so they sit at the same level as the parts below. An empty intro file fails the release;
+2. a `## Changelog` heading followed by the `CHANGELOG.md` section for the released version, extracted by [`extract-changelog-section`](https://github.com/Kralizek/github-actions/tree/master/actions/extract-changelog-section);
+3. GitHub's generated notes (merged pull requests, contributors and the full changelog link), starting from the channel baseline.
 
 For a **stable** release, the `## <version>` section is required. If it is missing or empty, the workflow fails before building or publishing anything. This catches a forgotten release-prep PR and a version bump that does not match the changelog (for example, choosing `patch` when the changelog says `## 1.2.0`).
 
-For a **prerelease** such as `1.2.0-beta.1`, the workflow uses the first non-empty section among `## 1.2.0-beta.1`, `## 1.2.0` and `## Unreleased`. If none is found, the release contains only the generated notes.
+For a **prerelease** such as `1.2.0-beta.1`, the workflow uses the first non-empty section among `## 1.2.0-beta.1`, `## 1.2.0` and `## Unreleased`. If none is found, the release contains only the intro (when present) and the generated notes.
+
+A dry run shows the composed intro and changelog notes in the job summary under **Release notes preview**.
+
+`.github/release-notes/1.0.0.md` holds the highlights originally published with `v1.0.0` and is a reference for future intros.
 
 ## Release validation
 
 Every workflow-driven release, including a dry run, performs the important release gates before anything is published:
 
-1. extract the release's changelog notes (and fail a stable release without a `## <version>` section);
+1. extract the release's changelog notes (and fail a stable release without a `## <version>` section) and compose them with the optional release intro;
 2. shared restore, format verification, build, and tests;
 3. pack `MinimalOpenAPI` with the calculated release version;
 4. run `scripts/validate-package.sh` against the produced package;
