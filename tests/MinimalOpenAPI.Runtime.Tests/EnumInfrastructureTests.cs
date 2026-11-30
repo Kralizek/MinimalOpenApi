@@ -204,11 +204,23 @@ public class EnumInfrastructureTests
     [Test]
     public void UsesCodecConverter_tells_the_generated_converter_from_an_application_converter()
     {
-        var application = new JsonSerializerOptions(Web);
+        // Explicit resolvers: the result must not depend on another test having used shared options first.
+        var generated = new JsonSerializerOptions(JsonSerializerDefaults.Web) { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
+        var application = new JsonSerializerOptions(generated);
         application.Converters.Add(new JsonStringEnumConverter());
 
-        Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(Web), Is.True);
+        Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(generated), Is.True);
         Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(application), Is.False);
+    }
+
+    [Test]
+    public void UsesCodecConverter_assumes_the_generated_converter_without_type_metadata()
+    {
+        // Options without a resolver have no metadata to contradict the enum's own [JsonConverter].
+        var unresolved = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        unresolved.Converters.Add(new JsonStringEnumConverter());
+
+        Assert.That(EnumCodec.UsesCodecConverter<Shipment, ShipmentCodec>(unresolved), Is.True);
     }
 
     [Test]
