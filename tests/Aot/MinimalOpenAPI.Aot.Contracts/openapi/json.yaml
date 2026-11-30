@@ -1,0 +1,120 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - JSON
+  version: "1.0.0"
+  description: JSON bodies and responses, allOf, readOnly/writeOnly, enums, dictionaries and problem details (#128).
+paths:
+  /ping:
+    get:
+      operationId: ping
+      responses:
+        "200":
+          description: Plain JSON response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pong'
+
+  /items:
+    post:
+      operationId: createItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Item'
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        "400":
+          description: Problem details without a schema.
+          content:
+            application/problem+json: {}
+
+  /items/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getItem
+      responses:
+        "200":
+          description: Found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        "404":
+          description: Problem details with an inline schema.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [itemId]
+                properties:
+                  itemId:
+                    type: string
+                    format: uuid
+    delete:
+      operationId: deleteItem
+      responses:
+        "204":
+          description: No content.
+
+components:
+  schemas:
+    Pong:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    ItemState:
+      type: string
+      enum: [in-stock, sold-out]
+
+    Entity:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+
+    Item:
+      allOf:
+        - $ref: '#/components/schemas/Entity'
+        - type: object
+          required: [name, state]
+          properties:
+            name:
+              type: string
+              minLength: 1
+            state:
+              $ref: '#/components/schemas/ItemState'
+            secret:
+              type: string
+              writeOnly: true
+            attributes:
+              type: object
+              additionalProperties:
+                type: string
+            tags:
+              type: array
+              items:
+                type: string

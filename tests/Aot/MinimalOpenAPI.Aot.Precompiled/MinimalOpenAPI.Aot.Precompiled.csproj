@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Simulates design option B of #128 (emitting MinimalOpenAPI's code before compilation). It compiles the
+    files that the MinimalOpenAPI generator produced for MinimalOpenAPI.Aot.SingleProject as ordinary source,
+    with the generator itself removed. The Request Delegate Generator and the System.Text.Json source
+    generator can then see the generated endpoints and contracts, so this layout shows which AOT gaps
+    remain once generated code is visible to other generators.
+  -->
+  <PropertyGroup>
+    <!-- Only for the schema-file copy and the endpoint checks of the build targets; nothing is generated here. -->
+    <AotProbeGenerate>Contracts;Endpoints</AotProbeGenerate>
+    <DefineConstants>$(DefineConstants);PRECOMPILED</DefineConstants>
+    <!-- The generated files are compiled as user code; they must not be emitted a second time. -->
+    <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
+    <!-- The build-order reference to a web project would otherwise pull in its static web assets. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+
+  <!-- scripts/aot-probe.sh sets AotProbePublish; a global PublishAot would also reach the netstandard2.0 generator projects (NETSDK1207). -->
+  <PropertyGroup Condition="'$(AotProbePublish)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <!-- Imported for the runtime reference and the schema-file copy; its generator is removed below. -->
+  <Import Project="../../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
+  <Import Project="../ProbeDocuments.targets" />
+
+  <ItemGroup>
+    <!-- Builds first, so its generated files exist. Not referenced as an assembly. -->
+    <ProjectReference Include="../MinimalOpenAPI.Aot.SingleProject/MinimalOpenAPI.Aot.SingleProject.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      SetTargetFramework="TargetFramework=$(TargetFramework)"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;AotProbePublish" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" LinkBase="Shared" />
+    <Compile Include="../MinimalOpenAPI.Aot.Host/ProbeJsonContext.cs" Link="ProbeJsonContext.cs" />
+  </ItemGroup>
+
+  <Target Name="AotProbeCompileMinimalOpenApiOutput" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <!-- The MinimalOpenAPI generator, from the project reference or the package. -->
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'MinimalOpenAPI'" />
+      <Compile Include="../MinimalOpenAPI.Aot.SingleProject/obj/generated/$(TargetFramework)/MinimalOpenAPI/**/*.g.cs" />
+    </ItemGroup>
+    <Error Condition="!Exists('../MinimalOpenAPI.Aot.SingleProject/obj/generated/$(TargetFramework)/MinimalOpenAPI')"
+           Text="MinimalOpenAPI.Aot.SingleProject has not emitted its generated files for $(TargetFramework)." />
+  </Target>
+
+</Project>

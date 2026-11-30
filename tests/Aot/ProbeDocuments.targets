@@ -1,0 +1,25 @@
+<Project>
+
+  <!--
+    The probe's OpenAPI documents, one per feature area, so the self-test can map each area on its own
+    (see ProbeApp.Areas). Every probe project imports this file and sets AotProbeGenerate:
+      Contracts            MinimalOpenAPI.Aot.Contracts
+      Endpoints            MinimalOpenAPI.Aot.Host (DTOs from the Contracts library)
+      Contracts;Endpoints  MinimalOpenAPI.Aot.SingleProject and MinimalOpenAPI.Aot.Precompiled
+    Absolute paths keep the schema ids (a hash of the path) equal in every project.
+  -->
+  <PropertyGroup>
+    <_AotProbeDocuments>$(MSBuildThisFileDirectory)MinimalOpenAPI.Aot.Contracts/openapi/</_AotProbeDocuments>
+    <_AotProbePublishAs Condition="$(AotProbeGenerate.Contains('Endpoints'))">/openapi/json.yaml</_AotProbePublishAs>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <OpenApi Include="$(_AotProbeDocuments)json.yaml" Namespace="Json" Generate="$(AotProbeGenerate)" PublishAs="$(_AotProbePublishAs)" />
+    <OpenApi Include="$(_AotProbeDocuments)parameters.yaml" Namespace="Parameters" Generate="$(AotProbeGenerate)" />
+    <OpenApi Include="$(_AotProbeDocuments)files.yaml" Namespace="Files" Generate="$(AotProbeGenerate)" />
+    <OpenApi Include="$(_AotProbeDocuments)multipart.yaml" Namespace="Multipart" Generate="$(AotProbeGenerate)" />
+    <OpenApi Include="$(_AotProbeDocuments)unions.yaml" Namespace="Unions" Generate="$(AotProbeGenerate)" />
+    <OpenApi Include="$(_AotProbeDocuments)configuration.yaml" Namespace="Configuration" Generate="$(AotProbeGenerate)" />
+  </ItemGroup>
+
+</Project>

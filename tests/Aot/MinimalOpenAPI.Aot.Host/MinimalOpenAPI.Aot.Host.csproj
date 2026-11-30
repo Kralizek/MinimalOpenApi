@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The AOT layout that works best today: contracts in a class library, endpoints and handlers in the host,
+    and a JsonSerializerContext in the host listing the generated types.
+  -->
+  <PropertyGroup>
+    <AotProbeGenerate>Endpoints</AotProbeGenerate>
+  </PropertyGroup>
+
+  <!-- scripts/aot-probe.sh sets AotProbePublish; a global PublishAot would also reach the netstandard2.0 generator projects (NETSDK1207). -->
+  <PropertyGroup Condition="'$(AotProbePublish)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <Import Project="../../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
+  <Import Project="../ProbeDocuments.targets" />
+
+  <ItemGroup>
+    <ProjectReference Include="../MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,69 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - parameters
+  version: "1.0.0"
+  description: Path, query, header and cookie parameters, a component parameter and an enum query (#128).
+paths:
+  /parameters/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int32
+    get:
+      operationId: echoParameters
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 10
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/Availability'
+        - name: X-Trace
+          in: header
+          schema:
+            type: string
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        "200":
+          description: Echo of every bound parameter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ParameterEcho'
+
+components:
+  parameters:
+    SessionCookie:
+      name: session
+      in: cookie
+      schema:
+        type: string
+
+  schemas:
+    Availability:
+      type: string
+      enum: [in-stock, sold-out]
+
+    ParameterEcho:
+      type: object
+      required: [id, limit]
+      properties:
+        id:
+          type: integer
+          format: int32
+        limit:
+          type: integer
+          format: int32
+        state:
+          $ref: '#/components/schemas/Availability'
+        trace:
+          type: string
+        session:
+          type: string

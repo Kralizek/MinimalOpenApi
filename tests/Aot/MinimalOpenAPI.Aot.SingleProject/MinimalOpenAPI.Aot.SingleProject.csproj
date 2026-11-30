@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Everything in one project, the layout of most applications. A JsonSerializerContext here cannot see
+    the generated contracts (SYSLIB1030), so this layout has none: it shows what a single project needs.
+  -->
+  <PropertyGroup>
+    <AotProbeGenerate>Contracts;Endpoints</AotProbeGenerate>
+    <DefineConstants>$(DefineConstants);SINGLE_PROJECT</DefineConstants>
+    <!-- A path without configuration or RID: MinimalOpenAPI.Aot.Precompiled compiles the generated files from here. -->
+    <CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)/obj/generated/$(TargetFramework)</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
+
+  <!-- scripts/aot-probe.sh sets AotProbePublish; a global PublishAot would also reach the netstandard2.0 generator projects (NETSDK1207). -->
+  <PropertyGroup Condition="'$(AotProbePublish)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
+  <Import Project="../../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
+  <Import Project="../ProbeDocuments.targets" />
+
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+</Project>
