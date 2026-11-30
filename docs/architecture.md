@@ -56,6 +56,7 @@ tests/
   MinimalOpenAPI.Generator.Tests/   ← generator unit tests (Roslyn driver)
   MinimalOpenAPI.Runtime.Tests/     ← runtime unit tests
   MinimalOpenAPI.IntegrationTests/  ← WebApplicationFactory integration tests
+  MinimalOpenAPI.EnumIntegrationTests/ ← generated enums, scalar bodies, unions and binding over HTTP (net10.0 + net11.0)
 ```
 
 > **Package names vs directory names.**  The project in `src/MinimalOpenAPI/` is
@@ -528,7 +529,7 @@ If none exists, the configuration lookup is simply skipped.
 | `number` + `float` | `float` |
 | `boolean` | `bool` |
 | `array` | `<itemType>[]` |
-| schema with `enum` values | C# `enum` decorated with `[JsonConverter(typeof(JsonStringEnumConverter))]` |
+| schema with `enum` values | C# `enum` read and written with its generated codec (see below) |
 | `$ref` | the referenced schema name, fully qualified with the contracts namespace |
 | `object` + `additionalProperties: { primitive/array schema }` | `global::System.Collections.Generic.Dictionary<string, T>` where `T` is the mapped value type |
 | `object` + `additionalProperties: { inline object schema }` | `global::System.Collections.Generic.Dictionary<string, TValue>` where `TValue` is a generated record (see below) |
@@ -536,11 +537,12 @@ If none exists, the configuration lookup is simply skipped.
 
 **`enum` schemas**
 
-A schema with an `enum` list generates a C# `enum` decorated with
-`[JsonConverter(typeof(JsonStringEnumConverter))]`.  Top-level component schemas
+A schema with an `enum` list generates a C# `enum`.  Top-level component schemas
 produce a named enum in the `Contracts` namespace.  Inline enum schemas on object
 properties produce a derived enum named `{ContainingSchema}{PascalCase(PropertyName)}`
-(e.g. `Product.category` → `ProductCategory`).
+(e.g. `Product.category` → `ProductCategory`).  Inline enum *parameters* and inline enum fields of
+operation-local schemas remain `string`.  The wire format is described in
+[Generated enums](enums.md); how it is generated is below.
 
 `[ExcludeFromCodeCoverage]` is intentionally not placed on `enum` declarations
 because C# only allows that attribute on `class`, `struct`, `constructor`,
@@ -690,7 +692,71 @@ types are all unsupported is generated without a body and reports MOA018.
 
 The JSON and YAML parsers preserve the composition keyword, alternative order and references. `SchemaUnionAnalysis` validates CLR representability and assigns names to inline unions by their component or operation and schema position. The DTO emitter, handler emitter and endpoint mapper resolve the same definitions in each direction. Typical inline names use a `Union` suffix; inline object alternatives are emitted as `Case1`, `Case2`, etc. The `allOf` flattener preserves union schema identity for name resolution and rejects conflicting definitions involving a union rather than dropping the union shape.
 
-The DTO emitter uses System.Text.Json 11 union metadata and either default scalar selection, the structural classifier or an authored-discriminator classifier. The classifier selects a CLR case; it is not a JSON Schema evaluator. HTTP status unions still use ASP.NET Core `Results<>`. The emitter supplies compiler marker polyfills once per consumer compilation when emitting union types for .NET 10; it does not add a runtime JSON package dependency to ordinary consumers.
+The DTO emitter uses System.Text.Json 11 union metadata and either default scalar selection, the structural classifier or an authored-discriminator classifier; unions with a generated enum case use a generated classifier (below). The classifier selects a CLR case; it is not a JSON Schema evaluator. HTTP status unions still use ASP.NET Core `Results<>`. The emitter supplies compiler marker polyfills once per consumer compilation when emitting union types for .NET 10; it does not add a runtime JSON package dependency to ordinary consumers.
+
+### Generated enums and their codecs
+
+The wire format of generated enums ([Generated enums](enums.md)) has one source of truth: a codec the
+generator emits for each enum, from its authored values.
+
+**Model.** `EnumCodecModel` resolves, at generation time, the members (one per distinct authored value;
+an identifier already taken by an earlier member gets the smallest free numeric suffix, so enums that
+compiled before keep their members), the exact spellings in precedence order (authored values, then
+C# names no authored value spells), the C# names shadowed by another member's authored value, and the
+case-insensitive groups of the ASCII spellings, each identifying one member or none (ambiguous). It also
+decides whether text with surrounding white space is retried (not when an authored value has such
+white space).
+
+**Codec.** `EnumCodecEmitter` writes one `public sealed class {Enum}Codec : IEnumCodec<{Enum}>` per enum
+into a per-document `public static class MinimalOpenApiEnumCodecs` in the contracts namespace (MOA014 if
+a schema has that name), hidden with `[EditorBrowsable(Never)]`. Parsing is switches over
+`ReadOnlySpan<char>` and ordinal comparisons; formatting is a switch to string and to UTF-8 (`"…"u8`)
+literals. No reflection, lookup tables, `Enum.TryParse` or `Enum.ToString` are used. Method sizes are
+bounded so the JIT optimizes every method (a switch over hundreds of spellings is compiled with
+"MinOpts"): above 64 exact spellings parsing switches by text length first, a length with more than 64
+spellings is split into ordinally sorted parts selected by binary search, and formatting is split by
+value range above 256 members. Case-insensitive matching:
+
+- a length whose spellings are all ASCII uses the generation-time groups: up to 8 candidates are
+  compared one by one with `OrdinalIgnoreCase`, more are matched by upper-casing the text into a stack
+  buffer and switching. `OrdinalIgnoreCase` never equates a non-ASCII character with an ASCII one (a
+  test checks this on every supported runtime), so text with non-ASCII characters is rejected there;
+- a length with any non-ASCII spelling compares every spelling at run time and accepts the text only
+  when the matches belong to one member, so the result follows the runtime's casing tables rather than
+  those of the compiler host (which may be .NET Framework in Visual Studio).
+
+**Runtime.** `MinimalOpenAPI.Enums` (in the runtime assembly) holds the reusable, reflection-free pieces
+the generated code uses through the codec's static abstract members: `CodecEnumJsonConverter<TEnum,
+TCodec>` (the enum's `[JsonConverter]`; reads strings and property names, rejects numbers, writes UTF-8
+so the writer's encoder escapes it, throws for undefined values), `EnumParameter<TEnum, TCodec>` and
+`OptionalEnumParameter<TEnum, TCodec>` (`IParsable<T>` binding adapters) and `EnumCodec` helpers.
+Every member also carries `[JsonStringEnumMemberName]` for application-registered
+`JsonStringEnumConverter`s, except values with surrounding white space, which that converter rejects.
+
+**Unions.** A union with a generated enum case (other than a discriminator union) gets a
+`{Union}JsonClassifier`. With several object cases it builds `JsonUnionTypeStructuralClassifier` over a
+copy of the options with `JsonStringEnumConverter<TEnum>(null, allowIntegerValues: false)` inserted for
+the enum, so the native classifier sees a strings-only case; the copy only classifies. Otherwise it is a
+token-kind switch. Discriminator classifiers match the exact mapping keys, then (for generated enum
+discriminator properties, recorded as `UnionDiscriminatorMapping.EnumMember`) the discriminator enums'
+codecs, rejecting a spelling of several cases. Each classifier calls `EnumCodec.UsesCodecConverter`
+(type metadata, trim/AOT safe) and, when the application replaced the enum's converter, classifies as
+System.Text.Json does for it.
+
+**Binding.** `EnumBindingEmitter` plans, per operation, the inputs whose C# type is a generated enum or an
+array of one: path parameters bind the adapter, which converts implicitly to the enum (lifted for nullable
+adapters; arrays are projected with `EnumParameter.Unwrap`); the `[AsParameters]` record and the
+multipart records containing enum fields (`MultipartFormModel`, shared with the handler base) are bound
+through internal binding models in `{Operation}EndpointBinding`, nested in the generated mapping class,
+that mirror names, binding attributes, defaults, validation attributes and `required` members and
+implement `IHandlerArgument<T>` to project to the handler's records. Optional enum form fields use
+a non-nullable `OptionalEnumParameter` (missing or empty field = no value, converting to `null`). The multipart required-field filter keeps the argument
+positions and creates an empty binding model for a missing form. Operations without enum inputs are
+mapped as before. Endpoint filters and `IParameterBindingMetadata` observe the binding types;
+`GetHandlerArgument<T>` returns the handler's view.
+
+JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
+are read from the body and not inferred from the route or query string.
 
 ## 8. Diagnostics
 
@@ -825,6 +891,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.Generator.Tests` | Roslyn driver tests: known `openapi.yaml` and `openapi.json` fixtures are fed to the generator via `CSharpGeneratorDriver`; the emitted source is checked for expected class names, method signatures, and DI registrations. |
 | `MinimalOpenAPI.Runtime.Tests` | Unit tests for `ServiceCollectionExtensions` (registration callback wiring). |
 | `MinimalOpenAPI.IntegrationTests` | `WebApplicationFactory` tests that boot the sample Todo API end-to-end and make HTTP requests, verifying status codes and JSON payloads. |
+| `MinimalOpenAPI.EnumIntegrationTests` | Generated enums end to end on `net10.0` and `net11.0` with System.Text.Json 11: JSON in every location, schema unions, route/query/header/cookie/form binding, error handling, endpoint filters and metadata, and scalar JSON request bodies. |
 
 The CI pipeline (`ci.yml`) builds with `--warnaserror` so no warning can be
 silently introduced.

@@ -22,7 +22,7 @@ public class EnumGenerationTests
     }
 
     [Test]
-    public void TopLevelEnumSchema_HasJsonStringEnumConverterAttribute_Yaml()
+    public void TopLevelEnumSchema_HasCodecJsonConverterAttribute_Yaml()
     {
         var additionalFiles = new[] { ("openapi.yaml", OpenApiFixtures.GetOrderWithEnumYaml) };
         var (result, _) = GeneratorTestHelper.RunGenerator(
@@ -31,7 +31,7 @@ public class EnumGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        Assert.That(source, Does.Contain("[JsonConverter(typeof(JsonStringEnumConverter))]"));
+        Assert.That(source, Does.Contain("[JsonConverter(typeof(global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.OrderStatus, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.OrderStatusCodec>))]"));
     }
 
     [Test]
@@ -95,7 +95,7 @@ public class EnumGenerationTests
     }
 
     [Test]
-    public void InlineEnumProperty_HasJsonStringEnumConverterAttribute_Yaml()
+    public void InlineEnumProperty_HasCodecJsonConverterAttribute_Yaml()
     {
         var additionalFiles = new[] { ("openapi.yaml", OpenApiFixtures.GetProductWithInlineEnumYaml) };
         var (result, _) = GeneratorTestHelper.RunGenerator(
@@ -104,7 +104,7 @@ public class EnumGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        Assert.That(source, Does.Contain("[JsonConverter(typeof(JsonStringEnumConverter))]"));
+        Assert.That(source, Does.Contain("[JsonConverter(typeof(global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.ProductCategory, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.ProductCategoryCodec>))]"));
     }
 
     [Test]
@@ -149,7 +149,7 @@ public class EnumGenerationTests
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
         Assert.That(source, Does.Contain("public enum OrderStatus"));
-        Assert.That(source, Does.Contain("[JsonConverter(typeof(JsonStringEnumConverter))]"));
+        Assert.That(source, Does.Contain("[JsonConverter(typeof(global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.OrderStatus, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.OrderStatusCodec>))]"));
     }
 
     [Test]
@@ -194,7 +194,7 @@ public class EnumGenerationTests
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
         Assert.That(source, Does.Contain("public enum ProductCategory"));
-        Assert.That(source, Does.Contain("[JsonConverter(typeof(JsonStringEnumConverter))]"));
+        Assert.That(source, Does.Contain("[JsonConverter(typeof(global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.ProductCategory, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.ProductCategoryCodec>))]"));
     }
 
     [Test]

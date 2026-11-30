@@ -1,0 +1,104 @@
+openapi: 3.1.0
+info: { title: Enum unions, version: "1" }
+paths: {}
+components:
+  schemas:
+    PetStatus: { type: string, enum: [available, adopted, on-hold] }
+    Dog:
+      type: object
+      required: [name, breed]
+      properties:
+        name: { type: string }
+        breed: { type: string }
+    Cat:
+      type: object
+      required: [name, lives]
+      properties:
+        name: { type: string }
+        lives: { type: integer }
+    # Several object cases: System.Text.Json's structural classifier, composed by MinimalOpenAPI.
+    StatusOrPet:
+      oneOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/Dog'
+        - $ref: '#/components/schemas/Cat'
+    # At most one object case: classification by JSON token.
+    StatusOrDog:
+      oneOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/Dog'
+    StatusOrFlag:
+      anyOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - type: boolean
+    Holder:
+      type: object
+      required: [value]
+      properties:
+        value: { $ref: '#/components/schemas/StatusOrPet' }
+        values:
+          type: array
+          items: { $ref: '#/components/schemas/StatusOrDog' }
+    # Discriminators on generated enum properties.
+    Created:
+      type: object
+      required: [kind, id]
+      properties:
+        kind: { type: string, enum: [created] }
+        id: { type: integer }
+    Deleted:
+      type: object
+      required: [kind, id]
+      properties:
+        kind: { type: string, enum: [deleted, removed] }
+        id: { type: integer }
+    Event:
+      oneOf:
+        - $ref: '#/components/schemas/Created'
+        - $ref: '#/components/schemas/Deleted'
+      discriminator:
+        propertyName: kind
+        mapping:
+          created: '#/components/schemas/Created'
+          deleted: '#/components/schemas/Deleted'
+          removed: '#/components/schemas/Deleted'
+    # "XY" and "xY" are aliases of both x-y (CaseA) and xy (CaseB): ambiguous.
+    CaseA:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [x-y] }
+    CaseB:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [xy] }
+    Overlapping:
+      oneOf:
+        - $ref: '#/components/schemas/CaseA'
+        - $ref: '#/components/schemas/CaseB'
+      discriminator:
+        propertyName: kind
+        mapping:
+          x-y: '#/components/schemas/CaseA'
+          xy: '#/components/schemas/CaseB'
+    # A plain string discriminator has no aliases.
+    Text:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string }
+    Number:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string }
+    Plain:
+      oneOf:
+        - $ref: '#/components/schemas/Text'
+        - $ref: '#/components/schemas/Number'
+      discriminator:
+        propertyName: type
+        mapping:
+          text: '#/components/schemas/Text'
+          number: '#/components/schemas/Number'

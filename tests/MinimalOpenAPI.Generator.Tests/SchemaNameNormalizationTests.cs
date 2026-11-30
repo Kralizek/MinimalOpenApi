@@ -514,14 +514,15 @@ public class SchemaNameNormalizationTests
     /// Asserts that the output compilation produced by the generator has no unexpected
     /// errors.  CS0246, CS0234, and CS0400 (type/namespace not found) are accepted because
     /// the test compilation intentionally omits external assembly references (ASP.NET Core,
-    /// System.Text.Json, etc.).  Any other error — especially CS1xxx syntax errors —
+    /// System.Text.Json, etc.). CS0538 is the same cause: an explicit implementation of an interface
+    /// from the omitted MinimalOpenAPI runtime (IHandlerArgument<T> on binding models). Any other error — especially CS1xxx syntax errors —
     /// indicates that an unnormalised dotted schema name leaked into the emitted C#.
     /// </summary>
     private static void AssertNoUnexpectedCompilationErrors(Compilation outputCompilation)
     {
         var unexpected = outputCompilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error
-                     && d.Id is not ("CS0246" or "CS0234" or "CS0400"))
+                     && d.Id is not ("CS0246" or "CS0234" or "CS0400" or "CS0538"))
             .ToList();
 
         Assert.That(unexpected, Is.Empty,

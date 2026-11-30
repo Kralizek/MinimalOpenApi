@@ -145,10 +145,10 @@ public sealed class UnionGenerationTests
     }
 
     [Test]
-    public void Only_discriminator_enums_keep_their_authored_values_on_the_wire()
+    public void Every_enum_keeps_its_authored_values_on_the_wire_whether_or_not_a_union_reads_it()
     {
-        // Union classifiers compare the raw discriminator string, so the case record must read and
-        // write the same value. Every other enum keeps master's behaviour (C# member names) until #141.
+        // #141: an enum's wire format does not depend on union participation. Discriminator enums,
+        // other inline enums and unrelated component enums all name their authored values.
         const string spec = """
             openapi: 3.1.0
             components:
@@ -177,8 +177,10 @@ public sealed class UnionGenerationTests
 
         Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"house-cat\")]"));
         Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"sea-dog\")]"));
-        Assert.That(source, Does.Not.Contain("\"short-hair\""));
-        Assert.That(source, Does.Not.Contain("\"x-large\""));
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"short-hair\")]"));
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"x-large\")]"));
+        Assert.That(source, Does.Contain("CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.CatCoat, "));
+        Assert.That(source, Does.Contain("CodecEnumJsonConverter<global::TestProject.Openapi.Contracts.Size, "));
         Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Id == "MOA025"), Is.False);
     }
 
@@ -645,8 +647,7 @@ public sealed class UnionGenerationTests
     [TestCase("- type: string", "string")]
     [TestCase("- type: integer", "int")]
     [TestCase("- type: boolean", "bool")]
-    [TestCase("- $ref: '#/components/schemas/Status'", "Status")]
-    public void Scalar_or_enum_and_one_object_alternative_emit_a_token_classified_union(string scalar, string scalarType)
+    public void Scalar_and_one_object_alternative_emit_a_token_classified_union(string scalar, string scalarType)
     {
         var spec = PetSpec($"""
                     {scalar}
@@ -691,10 +692,10 @@ public sealed class UnionGenerationTests
     }
 
     [Test]
-    public void Enum_alternative_keeps_its_authored_values_while_other_enums_do_not()
+    public void Enum_alternative_and_other_enums_keep_their_authored_values()
     {
-        // The union reads JSON strings into the enum case, so the case must use the schema's values.
-        // Enums the union does not read keep master's behaviour until #141.
+        // #141: the union reads JSON strings into the enum case with the enum's codec; enums the union
+        // does not read use the same codec-based wire format.
         const string spec = """
             openapi: 3.1.0
             components:
@@ -713,7 +714,7 @@ public sealed class UnionGenerationTests
         Assert.That(result.Diagnostics, Is.Empty);
         Assert.That(source, Does.Contain("public union StateOrFlag(State, bool);"));
         Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"in-transit\")]"));
-        Assert.That(source, Does.Not.Contain("\"x-large\""));
+        Assert.That(source, Does.Contain("[JsonStringEnumMemberName(\"x-large\")]"));
     }
 
     [TestCase("- type: string")]
@@ -1138,6 +1139,117 @@ public sealed class UnionGenerationTests
 
         Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
             Does.Contain("components/schemas/Holder/allOf[0]").And.Contain("a schema union cannot be an allOf branch"));
+    }
+
+    [Test]
+    public void Generated_enum_and_one_object_alternative_emit_a_token_classifier()
+    {
+        // #141: the enum case is read by the codec converter, which native classification cannot reason
+        // about, so the union gets a generated classifier routing JSON tokens like the default one.
+        var spec = PetSpec("""
+                    - $ref: '#/components/schemas/Status'
+                    - $ref: '#/components/schemas/Dog'
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof(ValueJsonClassifier))]"));
+        Assert.That(source, Does.Contain("public union Value(Status, Dog);"));
+        Assert.That(source, Does.Contain("public sealed class ValueJsonClassifier : global::System.Text.Json.Serialization.JsonTypeClassifierFactory<Value>"));
+        Assert.That(source, Does.Contain("var codecs = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<global::TestProject.Openapi.Contracts.Status, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StatusCodec>(options);"));
+        Assert.That(source, Does.Contain("global::System.Text.Json.JsonTokenType.String => typeof(global::TestProject.Openapi.Contracts.Status),"));
+        Assert.That(source, Does.Contain("global::System.Text.Json.JsonTokenType.String or global::System.Text.Json.JsonTokenType.Number => typeof(global::TestProject.Openapi.Contracts.Status),"));
+        Assert.That(source, Does.Not.Contain("JsonUnionTypeStructuralClassifier"));
+    }
+
+    [Test]
+    public void Generated_enum_and_several_object_alternatives_compose_the_structural_classifier()
+    {
+        var spec = PetSpec("""
+                    - $ref: '#/components/schemas/Status'
+                    - $ref: '#/components/schemas/Dog'
+                    - $ref: '#/components/schemas/Cat'
+            """);
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Contain("[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof(ValueJsonClassifier))]"));
+        Assert.That(source, Does.Contain("return new global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier().CreateJsonClassifier(context, options);"));
+        Assert.That(source, Does.Contain("var classification = new global::System.Text.Json.JsonSerializerOptions(options);"));
+        Assert.That(source, Does.Contain("classification.Converters.Insert(0, new global::System.Text.Json.Serialization.JsonStringEnumConverter<global::TestProject.Openapi.Contracts.Status>(namingPolicy: null, allowIntegerValues: false));"));
+        Assert.That(source, Does.Contain("return new global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier().CreateJsonClassifier(context, classification);"));
+    }
+
+    [Test]
+    public void Mapped_enum_alternatives_keep_native_classification()
+    {
+        var spec = PetSpec("""
+                    - $ref: '#/components/schemas/Status'
+                    - $ref: '#/components/schemas/Dog'
+            """);
+        var mappedEnum = """
+            namespace Domain;
+            [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+            public enum Status { Active, Closed }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(mappedEnum, [("openapi.yaml", spec)], includeJsonUnionReference: true,
+            typeMappings: [("openapi.yaml", "Status", "Domain.Status")]);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(source, Does.Contain("[global::System.Text.Json.Serialization.JsonUnion]"));
+        Assert.That(source, Does.Not.Contain("ValueJsonClassifier"));
+    }
+
+    [Test]
+    public void Discriminators_on_generated_enum_properties_resolve_aliases_with_the_codecs()
+    {
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                Cat:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [house-cat] }
+                Dog:
+                  type: object
+                  properties:
+                    kind: { type: string }
+                Pet:
+                  oneOf:
+                    - $ref: '#/components/schemas/Cat'
+                    - $ref: '#/components/schemas/Dog'
+                  discriminator:
+                    propertyName: kind
+                    mapping: { house-cat: '#/components/schemas/Cat', sea-dog: '#/components/schemas/Dog' }
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(source, Does.Contain("\"house-cat\" => typeof(Cat),"), "exact mapping keys first");
+        Assert.That(source, Does.Contain("_ => ResolveAlias(text) ?? throw new global::System.Text.Json.JsonException(\"Unknown 'kind' discriminator.\"),"));
+        Assert.That(source, Does.Contain("var codec0 = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<global::TestProject.Openapi.Contracts.CatKind, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.CatKindCodec>(options);"));
+        Assert.That(source, Does.Contain("value0 == global::TestProject.Openapi.Contracts.CatKind.HouseCat"));
+        Assert.That(source, Does.Not.Contain("DogKind"), "a plain string discriminator has no aliases");
+    }
+
+    [Test]
+    public void Discriminators_on_plain_strings_keep_exact_matching()
+    {
+        var (result, _) = RunGenerator(PetSpec("""
+                    - $ref: '#/components/schemas/Dog'
+                    - $ref: '#/components/schemas/Cat'
+            """), "openapi.yaml");
+
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(source, Does.Not.Contain("ResolveAlias"));
     }
 
     private static (Microsoft.CodeAnalysis.GeneratorDriverRunResult Result, Microsoft.CodeAnalysis.Compilation OutputCompilation)

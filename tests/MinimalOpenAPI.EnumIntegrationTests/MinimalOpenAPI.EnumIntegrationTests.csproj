@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    End-to-end tests for contract-aware generated enums (#141) and scalar JSON request bodies:
+    JSON, unions, and route/query/header/form binding through real Minimal API hosts, on both
+    supported frameworks with System.Text.Json 11 (the union API needs it on net10.0 as well).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PackedMinimalOpenApiVersion)' != ''">
+    <PackageReference Include="MinimalOpenAPI" VersionOverride="[$(PackedMinimalOpenApiVersion)]" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
+
+  <ItemGroup>
+    <OpenApi Include="scalar-bodies.yaml" Namespace="ScalarBodies" />
+    <OpenApi Include="enum-json.yaml" Namespace="Json" />
+    <OpenApi Include="enum-unions.yaml" Namespace="Unions" />
+    <OpenApi Include="enum-binding.yaml" Namespace="Binding" />
+    <!-- An externally mapped enum keeps its own converter: MinimalOpenAPI does not impose its wire rules. -->
+    <MinimalOpenApiType Include="Switch" OpenApiFile="enum-json.yaml" ClrType="MinimalOpenAPI.EnumIntegrationTests.MappedSwitch" />
+  </ItemGroup>
+
+</Project>

@@ -14,8 +14,8 @@ internal enum UnionClassifierKind
 /// or <c>enum</c>), or <see langword="null"/> for an object case.
 /// </param>
 /// <param name="EnumSchema">
-/// The component schema of a generated enum case, whose members must keep their authored values
-/// on the wire; <see langword="null"/> for other cases and for mapped enums.
+/// The component schema of a generated enum case, which the union classifier reads with the
+/// enum's codec; <see langword="null"/> for other cases and for mapped enums.
 /// </param>
 internal sealed record UnionCaseDefinition(
     string TypeName,
@@ -27,7 +27,14 @@ internal sealed record UnionCaseDefinition(
 internal sealed record InlineUnionDefinition(
     string Name, SchemaGenerationScope Scope, SchemaUnionDefinition Definition);
 
-internal sealed record UnionDiscriminatorMapping(string Value, int CaseIndex);
+/// <param name="Value">The authored discriminator value.</param>
+/// <param name="CaseIndex">The case the value selects.</param>
+/// <param name="EnumMember">
+/// The member of the case's generated discriminator enum (<c>{Case}{Property}</c>) that has this value,
+/// or <see langword="null"/> when the discriminator property is a plain string or the case is mapped
+/// to an existing CLR type.
+/// </param>
+internal sealed record UnionDiscriminatorMapping(string Value, int CaseIndex, string? EnumMember = null);
 
 internal sealed record SchemaUnionDefinition(
     IReadOnlyList<UnionCaseDefinition> Cases,
@@ -55,21 +62,6 @@ internal sealed class SchemaUnionAnalysis
     public IReadOnlyList<UnsupportedUnionSchema> UnsupportedSchemas { get; }
     public bool HasUnions => _definitions.Count > 0 || _inline.Count > 0;
     public IEnumerable<InlineUnionDefinition> InlineDefinitions => _inline.Values;
-
-    public IEnumerable<(string Reference, string Property, SchemaGenerationScope Scope)> DiscriminatorProperties
-        => _definitions.Select(entry => (Scope: entry.Key.Item2, Definition: entry.Value))
-            .Concat(_inline.Values.Select(entry => (entry.Scope, entry.Definition)))
-            .Where(entry => entry.Definition.DiscriminatorPropertyName is not null)
-            .SelectMany(entry => entry.Definition.Cases.Select(item =>
-                (item.ComponentReference!, entry.Definition.DiscriminatorPropertyName!, entry.Scope)));
-
-    /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="schema"/> is a generated enum used as a
-    /// union alternative. The union reads JSON strings into it, so it must use the authored values.
-    /// </summary>
-    public bool IsEnumCase(OpenApiSchema schema)
-        => _definitions.Values.Concat(_inline.Values.Select(static entry => entry.Definition))
-            .Any(definition => definition.Cases.Any(item => ReferenceEquals(item.EnumSchema, schema)));
 
     public string? ResolveInline(OpenApiSchema schema, SchemaGenerationScope scope, string? contractsNamespace = null)
     {
@@ -375,6 +367,15 @@ internal sealed class SchemaUnionAnalysis
 
             if (!TryResolveDiscriminator(discriminator, alternatives, objectSchemas, scope, directionality, out var mappings, out reason))
                 return false;
+
+            // A generated case reads its discriminator property with the generated enum's codec, which
+            // the classifier consults for spellings other than the exact mapping keys.
+            mappings = mappings
+                .Select(mapping => directionality.ResolveMapped(alternatives[mapping.CaseIndex].Reference!) is null
+                    && objectSchemas[mapping.CaseIndex].Properties[discriminator.PropertyName!].Enum is { } values
+                        ? mapping with { EnumMember = EnumCodecModel.Create(values).MemberForValue(mapping.Value) }
+                        : mapping)
+                .ToList();
 
             definition = new SchemaUnionDefinition(
                 cases,

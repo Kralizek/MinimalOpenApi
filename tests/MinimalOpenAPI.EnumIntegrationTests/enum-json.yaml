@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info: { title: Enum JSON, version: "1" }
+paths:
+  /json/holder:
+    post:
+      operationId: echoHolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Holder' }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Holder' }
+  /json/state:
+    post:
+      operationId: echoState
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShipmentState' }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShipmentState' }
+  /json/states:
+    post:
+      operationId: echoStates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '#/components/schemas/ShipmentState' }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ShipmentState' }
+  /json/undefined:
+    get:
+      operationId: getUndefinedState
+      responses:
+        "200":
+          description: A value that is not a member of the enum
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShipmentState' }
+  /json/switch:
+    post:
+      operationId: echoSwitch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Switch' }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Switch' }
+components:
+  schemas:
+    ShipmentState: { type: string, enum: [in-transit, delivered] }
+    NumericCode: { type: string, enum: ["1", "2", "10"] }
+    CaseShadow: { type: string, enum: [Active, ACTIVE] }
+    EmptyValue: { type: string, enum: ["", none] }
+    Accented: { type: string, enum: [café, naïve] }
+    AliasOverlap: { type: string, enum: [in-transit, intransit] }
+    # Mapped to an existing CLR enum with <MinimalOpenApiType>: its own converter owns the wire format.
+    Switch: { type: string, enum: ["on", "off"] }
+    Holder:
+      type: object
+      required: [state]
+      properties:
+        state: { $ref: '#/components/schemas/ShipmentState' }
+        optionalState: { $ref: '#/components/schemas/ShipmentState' }
+        region: { type: string, enum: [eu, us-east] }
+        list:
+          type: array
+          items: { $ref: '#/components/schemas/ShipmentState' }
+        tags:
+          type: array
+          items: { type: string, enum: [x-ray, y-axis] }
+        nested:
+          type: array
+          items:
+            type: array
+            items: { $ref: '#/components/schemas/ShipmentState' }
+        map:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/ShipmentState' }
+        code: { $ref: '#/components/schemas/NumericCode' }
+        shadow: { $ref: '#/components/schemas/CaseShadow' }
+        empty: { $ref: '#/components/schemas/EmptyValue' }
+        accented: { $ref: '#/components/schemas/Accented' }
+        overlap: { $ref: '#/components/schemas/AliasOverlap' }
+        switch: { $ref: '#/components/schemas/Switch' }

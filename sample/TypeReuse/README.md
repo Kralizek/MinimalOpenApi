@@ -14,8 +14,8 @@ the existing ones in parameters, bodies, results and generated DTO properties.
 schema's wire representation. MinimalOpenAPI emits no schema-derived validation for mapped values and
 does not compare the type with the schema.
 
-- Route, query and header values bind through `TryParse` / `IParsable<T>`. Enums are parsed by their
-  case-sensitive member names, which is why `Realm` is only used in bodies here; map a parameter whose
+- Route, query and header values bind through `TryParse` / `IParsable<T>`. A mapped enum is parsed by its
+  case-sensitive member names (generated enums read their authored values), which is why `Realm` is only used in bodies here; map a parameter whose
   wire values differ from the member names to a type with `TryParse`, like `GameContext`.
 - JSON bodies use System.Text.Json: put `[JsonConverter]` on the type, or register the converter with
   `builder.Services.ConfigureHttpJsonOptions(...)`.

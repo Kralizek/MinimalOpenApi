@@ -11,7 +11,12 @@ fi
 
 version="${packages[0]#artifacts/MinimalOpenAPI.}"
 version="${version%.nupkg}"
-project=tests/MinimalOpenAPI.UnionCompatibilityTests/MinimalOpenAPI.UnionCompatibilityTests.csproj
+# HTTP tests that compile generated contracts against the packed package: schema unions, and generated
+# enums (whose codecs, converter and binding adapters live in the package's runtime assembly).
+projects=(
+  tests/MinimalOpenAPI.UnionCompatibilityTests/MinimalOpenAPI.UnionCompatibilityTests.csproj
+  tests/MinimalOpenAPI.EnumIntegrationTests/MinimalOpenAPI.EnumIntegrationTests.csproj
+)
 
 # Restore into an empty package cache: NuGet checks its global packages folder before any feed, so a
 # MinimalOpenAPI package of the same version restored earlier would be used instead of the one in artifacts/.
@@ -19,5 +24,7 @@ packages_dir="$(mktemp -d)"
 trap 'rm -rf "$packages_dir"' EXIT
 export NUGET_PACKAGES="$packages_dir"
 
-dotnet restore "$project" --configfile sample/SmokeTest/nuget.config "-p:PackedMinimalOpenApiVersion=$version"
-dotnet test "$project" --no-restore --configuration Release "-p:PackedMinimalOpenApiVersion=$version" --warnaserror
+for project in "${projects[@]}"; do
+  dotnet restore "$project" --configfile sample/SmokeTest/nuget.config "-p:PackedMinimalOpenApiVersion=$version"
+  dotnet test "$project" --no-restore --configuration Release "-p:PackedMinimalOpenApiVersion=$version" --warnaserror
+done

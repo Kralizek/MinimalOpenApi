@@ -24,11 +24,11 @@ This sample demonstrates how OpenAPI schema shapes become generated C# DTOs.
 |----------------|--------------------------|
 | `AccountRequest` | Omits `id` and `createdAt` (readOnly fields) |
 | `AccountResponse` | Omits `password` (writeOnly field) |
-| `AccountRole` | C# `enum` with `[JsonStringEnumConverter]` |
+| `AccountRole` | C# `enum` read and written as its authored values (`admin`, `member`, `viewer`) by its generated codec |
 | `Product` | Neutral record (no readOnly/writeOnly in that schema) |
 | `ProductDimensions` | Generated from the nested inline `dimensions` object |
 | `ProductAttributesValue` | Generated from the inline object in `additionalProperties` |
-| `ProductStatus` | C# `enum` with `[JsonStringEnumConverter]` |
+| `ProductStatus` | C# `enum`; `"active"`, `"Active"` and `"ACTIVE"` are read, `"active"` is written ([Generated enums](../../docs/enums.md)) |
 | `CatalogDetail` | Flattened from `allOf` — has both `Catalog` and extension properties |
 
 ## How to run

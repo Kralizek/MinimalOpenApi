@@ -42,15 +42,22 @@ internal static class EndpointMappingGenerator
         sb.AppendLine("        var services = builder.ServiceProvider;");
         sb.AppendLine();
 
+        var enumBindings = EnumBindingEmitter.Create(schemas, directionality, contractsNs);
+        var bindings = new List<OperationEnumBinding>();
         foreach (var op in operations)
         {
-            GenerateEndpointMapping(sb, op, rootNamespace, specName, contractsNs, directionality, schemas, unions);
+            var binding = enumBindings.Plan(op, $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(op.OperationId)}", directionality, schemas);
+            if (binding is not null)
+                bindings.Add(binding);
+            GenerateEndpointMapping(sb, op, rootNamespace, specName, contractsNs, directionality, schemas, unions, binding);
             sb.AppendLine();
         }
 
         sb.AppendLine("    }");
         if (operations.Any(op => TypeMapper.ShouldGenerateMultipartFormBody(op.RequestBody)))
             MultipartRequiredFieldsFilterEmitter.EmitHelpers(sb);
+        foreach (var binding in bindings)
+            binding.Emit(sb);
         sb.AppendLine("}");
         return sb.ToString();
     }
@@ -63,7 +70,8 @@ internal static class EndpointMappingGenerator
         string contractsNs,
         SchemaDirectionalityAnalysis directionality,
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
-        SchemaUnionAnalysis? unions)
+        SchemaUnionAnalysis? unions,
+        OperationEnumBinding? enumBinding)
     {
         // Fully-qualified name of the handler base class (e.g. "global::NS.Spec.Endpoints.CreateOrderEndpointBase").
         var handlerFqn = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(operation.OperationId)}";
@@ -92,8 +100,8 @@ internal static class EndpointMappingGenerator
         InlineSchemaResolver ResolverFor(SchemaGenerationScope scope)
             => s => unions?.ResolveInline(s, scope, contractsNs) ?? inlineResolver(s);
 
-        var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, ResolverFor(SchemaGenerationScope.Request));
-        var handlerInvocation = BuildHandlerInvocation(operation);
+        var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, enumBinding, ResolverFor(SchemaGenerationScope.Request));
+        var handlerInvocation = BuildHandlerInvocation(operation, enumBinding);
         var httpMethod = TypeMapper.ToPascalCase(operation.HttpMethod.ToLowerInvariant());
         var varName = TypeMapper.ToCamelCase(TypeMapper.HandlerClassName(operation.OperationId));
 
@@ -181,7 +189,7 @@ internal static class EndpointMappingGenerator
                 varName,
                 operation.RequestBody!.Schema!,
                 requestArgumentIndex,
-                $"{handlerFqn}.{TypeMapper.GetInlineRequestBodyTypeName()}",
+                enumBinding is { BindsForm: true } ? enumBinding.FormType : $"{handlerFqn}.{TypeMapper.GetInlineRequestBodyTypeName()}",
                 directionality,
                 schemas);
         }
@@ -199,25 +207,36 @@ internal static class EndpointMappingGenerator
         string handlerClass,
         string contractsNs,
         SchemaDirectionalityAnalysis directionality,
+        OperationEnumBinding? enumBinding,
         InlineSchemaResolver? inlineResolver = null)
     {
         var parts = new List<string>();
 
         foreach (var p in operation.Parameters.Where(p => p.Location == ParameterLocation.Path))
-            parts.Add($"{TypeMapper.MapSchema(p.Schema, contractsNamespace: contractsNs, resolveReference: directionality.References(SchemaGenerationScope.Neutral))} {TypeMapper.ToCamelCase(p.Name)}");
+        {
+            var type = enumBinding?.PathBinding(p.Name)?.Type
+                ?? TypeMapper.MapSchema(p.Schema, contractsNamespace: contractsNs, resolveReference: directionality.References(SchemaGenerationScope.Neutral));
+            parts.Add($"{type} {TypeMapper.ToCamelCase(p.Name)}");
+        }
 
         if (operation.Parameters.Any(p => p.Location != ParameterLocation.Path))
-            parts.Add($"[global::Microsoft.AspNetCore.Http.AsParameters] {handlerClass}.Parameters parameters");
+        {
+            var type = enumBinding is { BindsParameters: true } ? enumBinding.ParametersType : $"{handlerClass}.Parameters";
+            parts.Add($"[global::Microsoft.AspNetCore.Http.AsParameters] {type} parameters");
+        }
 
         if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody))
         {
+            // The body is bound explicitly: Minimal APIs infer the route or query string, not the body,
+            // for types they can parse from text (string, numbers, enums, Guid, ...), so a scalar JSON
+            // body would otherwise never be read. For object bodies [FromBody] is what they infer anyway.
             parts.Add(
-                $"{TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
+                $"[global::Microsoft.AspNetCore.Mvc.FromBody] {TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
         }
         else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
-            parts.Add(
-                $"[global::Microsoft.AspNetCore.Mvc.FromForm] {handlerClass}.{TypeMapper.GetInlineRequestBodyTypeName()} request");
+            var type = enumBinding is { BindsForm: true } ? enumBinding.FormType : $"{handlerClass}.{TypeMapper.GetInlineRequestBodyTypeName()}";
+            parts.Add($"[global::Microsoft.AspNetCore.Mvc.FromForm] {type} request");
         }
 
         parts.Add($"{handlerClass} handler");
@@ -226,18 +245,22 @@ internal static class EndpointMappingGenerator
         return string.Join(",\n            ", parts);
     }
 
-    private static string BuildHandlerInvocation(OpenApiOperation operation)
+    private static string BuildHandlerInvocation(OpenApiOperation operation, OperationEnumBinding? enumBinding)
     {
         var args = new List<string>();
 
+        // Bound enum adapters and binding models are projected to the handler's types.
         foreach (var p in operation.Parameters.Where(p => p.Location == ParameterLocation.Path))
-            args.Add(TypeMapper.ToCamelCase(p.Name));
+        {
+            var name = TypeMapper.ToCamelCase(p.Name);
+            args.Add(enumBinding?.PathBinding(p.Name)?.Project(name) ?? name);
+        }
 
         if (operation.Parameters.Any(p => p.Location != ParameterLocation.Path))
-            args.Add("parameters");
+            args.Add(enumBinding is { BindsParameters: true } ? enumBinding.ProjectParameters("parameters") : "parameters");
 
         if (TypeMapper.ShouldGenerateBody(operation.RequestBody))
-            args.Add("request");
+            args.Add(enumBinding is { BindsForm: true } ? enumBinding.ProjectForm("request") : "request");
 
         args.Add("ct");
 

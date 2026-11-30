@@ -1,0 +1,145 @@
+openapi: 3.0.3
+info: { title: Enum binding, version: "1" }
+paths:
+  /binding/{state}:
+    get:
+      operationId: bindParameters
+      parameters:
+        - { name: state, in: path, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: q, in: query, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - name: qs
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/ShipmentState' }
+        - { name: n, in: query, schema: { $ref: '#/components/schemas/NumericCode' } }
+        - { name: e, in: query, schema: { $ref: '#/components/schemas/EmptyValue' } }
+        - { name: u, in: query, schema: { $ref: '#/components/schemas/Accented' } }
+        - { name: X-State, in: header, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - name: X-States
+          in: header
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/ShipmentState' }
+        - { name: session-state, in: cookie, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: tag, in: query, schema: { type: string, default: none } }
+        - { name: region, in: query, schema: { type: string, enum: [eu, us-east] } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /binding-required:
+    get:
+      operationId: bindRequired
+      parameters:
+        - { name: qr, in: query, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: X-Required, in: header, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /binding-form:
+    post:
+      operationId: bindForm
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state: { $ref: '#/components/schemas/ShipmentState' }
+                optional: { $ref: '#/components/schemas/ShipmentState' }
+                states:
+                  type: array
+                  items: { $ref: '#/components/schemas/ShipmentState' }
+                label: { type: string }
+                metadata:
+                  type: object
+                  properties:
+                    kind: { $ref: '#/components/schemas/ShipmentState' }
+                    note: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /binding-optional-form:
+    post:
+      operationId: bindOptionalForm
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                optional: { $ref: '#/components/schemas/ShipmentState' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /plain/{id}:
+    get:
+      operationId: bindPlain
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: name, in: query, schema: { type: string } }
+        - { name: tag, in: query, schema: { type: string, default: none } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+  /plain-form:
+    post:
+      operationId: bindPlainForm
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                label: { type: string }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
+components:
+  schemas:
+    ShipmentState: { type: string, enum: [in-transit, delivered] }
+    NumericCode: { type: string, enum: ["1", "2", "10"] }
+    EmptyValue: { type: string, enum: ["", none] }
+    Accented: { type: string, enum: [café, naïve] }
+    BindingEcho:
+      type: object
+      properties:
+        path: { $ref: '#/components/schemas/ShipmentState' }
+        q: { $ref: '#/components/schemas/ShipmentState' }
+        qs:
+          type: array
+          items: { $ref: '#/components/schemas/ShipmentState' }
+        n: { $ref: '#/components/schemas/NumericCode' }
+        e: { $ref: '#/components/schemas/EmptyValue' }
+        u: { $ref: '#/components/schemas/Accented' }
+        header: { $ref: '#/components/schemas/ShipmentState' }
+        headers:
+          type: array
+          items: { $ref: '#/components/schemas/ShipmentState' }
+        cookie: { $ref: '#/components/schemas/ShipmentState' }
+        text: { type: string }
+        region: { type: string }
+        optional: { $ref: '#/components/schemas/ShipmentState' }
+        kind: { $ref: '#/components/schemas/ShipmentState' }
+        file: { type: string }

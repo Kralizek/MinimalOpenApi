@@ -64,7 +64,7 @@ internal static class DtoGenerator
         sb.AppendLine($"namespace {rootNamespace}.{specName}.Contracts;");
         sb.AppendLine();
 
-        var emitted = new HashSet<string>(StringComparer.Ordinal);
+        var emitted = new EmittedDtoTypes($"{rootNamespace}.{specName}.Contracts");
         var allOfConflicts = new List<AllOfPropertyConflict>();
         var generatedSymbolCollisions = new List<string>();
         var hasUnionTypes = false;
@@ -87,7 +87,7 @@ internal static class DtoGenerator
             if (kvp.Value.Enum is not null)
             {
                 var normalizedName = schemaNameMap.GetTypeName(kvp.Key);
-                GenerateEnum(sb, normalizedName, kvp.Value, emitted, preserveWireValues: unionAnalysis.IsEnumCase(kvp.Value));
+                GenerateEnum(sb, normalizedName, kvp.Value, emitted);
             }
             else if (TypeMapper.IsUnionSchema(kvp.Value))
             {
@@ -230,6 +230,8 @@ internal static class DtoGenerator
             }
         }
 
+        AppendEnumCodecs(sb, emitted, topLevelNormalisedNames, generatedSymbolCollisions);
+
         return new DtoGenerationResult(sb.ToString(), allOfConflicts, generatedSymbolCollisions, hasUnionTypes);
 
         void EmitInlineCases(SchemaUnionDefinition definition, SchemaGenerationScope scope)
@@ -254,7 +256,7 @@ internal static class DtoGenerator
         SchemaUnionDefinition definition,
         SchemaDirectionalityAnalysis directionality,
         SchemaGenerationScope scope,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         List<string> generatedSymbolCollisions,
         HashSet<string> topLevelNormalisedNames)
     {
@@ -270,13 +272,22 @@ internal static class DtoGenerator
                 : unionCase.TypeName)
             .ToArray();
 
-        if (definition.ClassifierKind == UnionClassifierKind.Structural)
-        {
-            sb.AppendLine("[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof(global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier))]");
-        }
-        else if (definition.ClassifierKind == UnionClassifierKind.Discriminator)
+        // A generated enum case is read by the codec converter, a custom converter that System.Text.Json
+        // assumes can read every JSON token, so native classification cannot route tokens to it.
+        var enumCases = definition.Cases
+            .Select((unionCase, index) => (unionCase, index))
+            .Where(static entry => entry.unionCase.EnumSchema is not null)
+            .Select(entry => (Type: $"global::{emitted.ContractsNamespace}.{caseTypes[entry.index]}", Codec: EnumCodecEmitter.CodecTypeName(emitted.ContractsNamespace, caseTypes[entry.index])))
+            .ToList();
+        var enumClassifier = enumCases.Count > 0 && definition.ClassifierKind != UnionClassifierKind.Discriminator;
+
+        if (enumClassifier || definition.ClassifierKind == UnionClassifierKind.Discriminator)
         {
             sb.AppendLine($"[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof({name}JsonClassifier))]");
+        }
+        else if (definition.ClassifierKind == UnionClassifierKind.Structural)
+        {
+            sb.AppendLine("[global::System.Text.Json.Serialization.JsonUnion(TypeClassifier = typeof(global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier))]");
         }
         else
         {
@@ -287,31 +298,142 @@ internal static class DtoGenerator
         sb.AppendLine($"public union {name}({string.Join(", ", caseTypes)});");
         sb.AppendLine();
 
-        if (definition.ClassifierKind == UnionClassifierKind.Discriminator)
+        if (enumClassifier || definition.ClassifierKind == UnionClassifierKind.Discriminator)
         {
             var classifierName = name + "JsonClassifier";
             if (topLevelNormalisedNames.Contains(classifierName) || !emitted.Add(classifierName))
                 generatedSymbolCollisions.Add(classifierName);
+            else if (enumClassifier)
+                GenerateEnumCaseClassifier(sb, name, definition, caseTypes, enumCases);
             else
-                GenerateDiscriminatorClassifier(sb, name, definition, caseTypes);
+                GenerateDiscriminatorClassifier(sb, name, definition, caseTypes, emitted.ContractsNamespace);
         }
+    }
+
+    /// <summary>
+    /// Emits the classifier of a union with a generated enum case. It keeps native classification:
+    /// with several object cases it builds System.Text.Json's structural classifier over a copy of
+    /// the options in which the enum case reads JSON strings only (the copy is used to classify, never
+    /// to read values); otherwise it routes JSON tokens by kind like the default classifier does.
+    /// When the application replaced the enum's converter (for example with a JsonStringEnumConverter
+    /// in JsonSerializerOptions.Converters), the classifier is the one System.Text.Json would use for
+    /// that converter, so classification and deserialization agree.
+    /// </summary>
+    private static void GenerateEnumCaseClassifier(
+        StringBuilder sb,
+        string unionName,
+        SchemaUnionDefinition definition,
+        IReadOnlyList<string> caseTypes,
+        IReadOnlyList<(string Type, string Codec)> enumCases)
+    {
+        var codecConverters = string.Join(
+            " && ",
+            enumCases.Select(static enumCase => $"global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<{enumCase.Type}, {enumCase.Codec}>(options)"));
+
+        sb.AppendLine($"/// <summary>Classifies JSON values into the cases of <see cref=\"{unionName}\"/>, reading the enum case with its codec.</summary>");
+        TypeMapper.AppendGeneratedAttributes(sb);
+        sb.AppendLine($"public sealed class {unionName}JsonClassifier : global::System.Text.Json.Serialization.JsonTypeClassifierFactory<{unionName}>");
+        sb.AppendLine("{");
+        sb.AppendLine("    public override global::System.Text.Json.Serialization.JsonTypeClassifier CreateJsonClassifier(");
+        sb.AppendLine("        global::System.Text.Json.Serialization.JsonTypeClassifierContext context,");
+        sb.AppendLine("        global::System.Text.Json.JsonSerializerOptions options)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        var codecs = {codecConverters};");
+        sb.AppendLine();
+
+        if (definition.ClassifierKind == UnionClassifierKind.Structural)
+        {
+            sb.AppendLine("        if (!codecs)");
+            sb.AppendLine("            return new global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier().CreateJsonClassifier(context, options);");
+            sb.AppendLine();
+            sb.AppendLine("        // Classification only: the enum case reads JSON strings, as the codec converter does.");
+            sb.AppendLine("        var classification = new global::System.Text.Json.JsonSerializerOptions(options);");
+            foreach (var enumCase in enumCases)
+                sb.AppendLine($"        classification.Converters.Insert(0, new global::System.Text.Json.Serialization.JsonStringEnumConverter<{enumCase.Type}>(namingPolicy: null, allowIntegerValues: false));");
+            sb.AppendLine("        classification.MakeReadOnly();");
+            sb.AppendLine("        return new global::System.Text.Json.Serialization.JsonUnionTypeStructuralClassifier().CreateJsonClassifier(context, classification);");
+        }
+        else
+        {
+            string? objectCase = null;
+            string? booleanCase = null;
+            for (var i = 0; i < definition.Cases.Count; i++)
+            {
+                if (definition.Cases[i].ScalarKind is null)
+                    objectCase = caseTypes[i];
+                else if (definition.Cases[i].ScalarKind == "boolean")
+                    booleanCase = caseTypes[i];
+            }
+
+            var enumType = enumCases[0].Type;
+            sb.AppendLine("        if (codecs)");
+            WriteTokenClassifier("String", "            ");
+            sb.AppendLine();
+            sb.AppendLine("        // An application converter reads the enum case: classify as System.Text.Json does for its");
+            sb.AppendLine("        // enum converter, which also reads numbers.");
+            WriteTokenClassifier("String or global::System.Text.Json.JsonTokenType.Number", "        ");
+
+            void WriteTokenClassifier(string enumTokens, string indent)
+            {
+                sb.AppendLine($"{indent}return static (ref global::System.Text.Json.Utf8JsonReader reader) => reader.TokenType switch");
+                sb.AppendLine($"{indent}{{");
+                sb.AppendLine($"{indent}    global::System.Text.Json.JsonTokenType.{enumTokens} => typeof({enumType}),");
+                if (objectCase is not null)
+                    sb.AppendLine($"{indent}    global::System.Text.Json.JsonTokenType.StartObject => typeof({objectCase}),");
+                if (booleanCase is not null)
+                    sb.AppendLine($"{indent}    global::System.Text.Json.JsonTokenType.True or global::System.Text.Json.JsonTokenType.False => typeof({booleanCase}),");
+                sb.AppendLine($"{indent}    _ => null,");
+                sb.AppendLine($"{indent}}};");
+            }
+        }
+
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        sb.AppendLine();
     }
 
     private static void GenerateDiscriminatorClassifier(
         StringBuilder sb,
         string unionName,
         SchemaUnionDefinition definition,
-        IReadOnlyList<string> caseTypes)
+        IReadOnlyList<string> caseTypes,
+        string contractsNamespace)
     {
         var propertyNameLiteral = ToCSharpStringLiteral(definition.DiscriminatorPropertyName!);
         var propertyNameBytes = propertyNameLiteral + "u8";
+
+        // Discriminator properties that are generated enums: values other than the exact mapping keys
+        // are resolved with their codecs, so the classifier accepts what the case's property reads.
+        var aliases = definition.DiscriminatorMappings
+            .Where(static mapping => mapping.EnumMember is not null)
+            .Select(mapping =>
+            {
+                var enumName = caseTypes[mapping.CaseIndex] + TypeMapper.ToPascalCase(definition.DiscriminatorPropertyName!);
+                return (Mapping: mapping, Type: $"global::{contractsNamespace}.{enumName}", Codec: EnumCodecEmitter.CodecTypeName(contractsNamespace, enumName));
+            })
+            .ToList();
+        var enumTypes = aliases.Select(static alias => (alias.Type, alias.Codec)).Distinct().ToList();
 
         sb.AppendLine($"public sealed class {unionName}JsonClassifier : global::System.Text.Json.Serialization.JsonTypeClassifierFactory<{unionName}>");
         sb.AppendLine("{");
         sb.AppendLine("    public override global::System.Text.Json.Serialization.JsonTypeClassifier CreateJsonClassifier(");
         sb.AppendLine("        global::System.Text.Json.Serialization.JsonTypeClassifierContext context,");
         sb.AppendLine("        global::System.Text.Json.JsonSerializerOptions options)");
-        sb.AppendLine("        => (ref global::System.Text.Json.Utf8JsonReader reader) =>");
+        if (aliases.Count > 0)
+        {
+            sb.AppendLine("    {");
+            sb.AppendLine("        // Unless the application replaced their converters, the discriminator enums read more");
+            sb.AppendLine("        // spellings than the authored values; exact mapping keys still take precedence.");
+            for (var i = 0; i < enumTypes.Count; i++)
+                sb.AppendLine($"        var codec{i} = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<{enumTypes[i].Type}, {enumTypes[i].Codec}>(options);");
+            sb.AppendLine();
+            sb.AppendLine("        return (ref global::System.Text.Json.Utf8JsonReader reader) =>");
+        }
+        else
+        {
+            sb.AppendLine("        => (ref global::System.Text.Json.Utf8JsonReader reader) =>");
+        }
+
         sb.AppendLine("        {");
         sb.AppendLine("            var input = reader;");
         sb.AppendLine("            if (input.TokenType != global::System.Text.Json.JsonTokenType.StartObject)");
@@ -336,18 +458,57 @@ internal static class DtoGenerator
         sb.AppendLine("                if (caseType is not null || input.TokenType != global::System.Text.Json.JsonTokenType.String)");
         sb.AppendLine($"                    throw new global::System.Text.Json.JsonException(\"Expected one string '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
         sb.AppendLine();
-        sb.AppendLine("                caseType = input.GetString() switch");
+        var unknown = $"throw new global::System.Text.Json.JsonException(\"Unknown '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\")";
+        if (aliases.Count > 0)
+        {
+            sb.AppendLine("                var text = input.GetString();");
+            sb.AppendLine("                caseType = text switch");
+        }
+        else
+        {
+            sb.AppendLine("                caseType = input.GetString() switch");
+        }
+
         sb.AppendLine("                {");
         foreach (var mapping in definition.DiscriminatorMappings)
         {
             sb.AppendLine($"                    {ToCSharpStringLiteral(mapping.Value)} => typeof({caseTypes[mapping.CaseIndex]}),");
         }
-        sb.AppendLine($"                    _ => throw new global::System.Text.Json.JsonException(\"Unknown '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\")");
+        sb.AppendLine(aliases.Count > 0 ? $"                    _ => ResolveAlias(text) ?? {unknown}," : $"                    _ => {unknown}");
         sb.AppendLine("                };");
         sb.AppendLine("            }");
         sb.AppendLine();
         sb.AppendLine($"            return caseType ?? throw new global::System.Text.Json.JsonException(\"Missing '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
         sb.AppendLine("        };");
+
+        if (aliases.Count > 0)
+        {
+            // A spelling that selects several cases is rejected rather than resolved by declaration order.
+            sb.AppendLine();
+            sb.AppendLine("        global::System.Type? ResolveAlias(string? text)");
+            sb.AppendLine("        {");
+            sb.AppendLine("            if (text is null)");
+            sb.AppendLine("                return null;");
+            sb.AppendLine();
+            sb.AppendLine("            global::System.Type? match = null;");
+            for (var i = 0; i < aliases.Count; i++)
+            {
+                var (mapping, type, codec) = aliases[i];
+                var caseType = caseTypes[mapping.CaseIndex];
+                sb.AppendLine($"            if (codec{enumTypes.IndexOf((type, codec))} && {codec}.TryParse(global::System.MemoryExtensions.AsSpan(text), out var value{i}) && value{i} == {type}.{mapping.EnumMember})");
+                sb.AppendLine("            {");
+                sb.AppendLine($"                if (match is not null && match != typeof({caseType}))");
+                sb.AppendLine("                    return null;");
+                sb.AppendLine($"                match = typeof({caseType});");
+                sb.AppendLine("            }");
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("            return match;");
+            sb.AppendLine("        }");
+            sb.AppendLine("    }");
+        }
+
         sb.AppendLine("}");
         sb.AppendLine();
     }
@@ -389,7 +550,7 @@ internal static class DtoGenerator
         string name,
         OpenApiSchema schema,
         Dictionary<string, OpenApiSchema> allSchemas,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         List<AllOfPropertyConflict> allOfConflicts,
         SchemaDirectionalityAnalysis directionality,
         SchemaGenerationScope scope,
@@ -416,10 +577,7 @@ internal static class DtoGenerator
             if (propKvp.Value.Enum is not null)
             {
                 var inlineEnumName = name + TypeMapper.ToPascalCase(propKvp.Key);
-                var preserveWireValues = unions?.DiscriminatorProperties.Any(discriminator =>
-                    discriminator.Property == propKvp.Key
-                    && directionality.ResolveSchemaReference(discriminator.Reference, discriminator.Scope) == name) == true;
-                GenerateEnum(sb, inlineEnumName, propKvp.Value, emitted, topLevelNormalisedNames, generatedSymbolCollisions, preserveWireValues);
+                GenerateEnum(sb, inlineEnumName, propKvp.Value, emitted, topLevelNormalisedNames, generatedSymbolCollisions);
             }
         }
 
@@ -516,7 +674,7 @@ internal static class DtoGenerator
         OpenApiSchema itemSchema,
         string itemName,
         Dictionary<string, OpenApiSchema> allSchemas,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         List<AllOfPropertyConflict> allOfConflicts,
         SchemaDirectionalityAnalysis directionality,
         SchemaGenerationScope scope,
@@ -562,10 +720,9 @@ internal static class DtoGenerator
         StringBuilder sb,
         string name,
         OpenApiSchema schema,
-        HashSet<string> emitted,
+        EmittedDtoTypes emitted,
         HashSet<string>? topLevelNormalisedNames = null,
-        List<string>? generatedSymbolCollisions = null,
-        bool preserveWireValues = false)
+        List<string>? generatedSymbolCollisions = null)
     {
         if (!emitted.Add(name))
         {
@@ -578,23 +735,62 @@ internal static class DtoGenerator
             return;
         }
 
+        var model = EnumCodecModel.Create(schema.Enum!);
+        emitted.Enums.Add((name, model));
+
+        // The codec converter reads and writes the authored values. Every member also names its
+        // authored value for System.Text.Json, so that a JsonStringEnumConverter a consumer registers
+        // in JsonSerializerOptions.Converters (which takes precedence over this attribute) writes
+        // them too. The built-in converter rejects names with surrounding white space; such members
+        // keep their C# name there.
+        var enumType = $"global::{emitted.ContractsNamespace}.{name}";
+        var codecType = EnumCodecEmitter.CodecTypeName(emitted.ContractsNamespace, name);
         sb.AppendLine($"/// <summary>Generated enum for schema <c>{name}</c>.</summary>");
         sb.AppendLine($"[global::System.CodeDom.Compiler.GeneratedCode(\"{TypeMapper.GeneratorName}\", \"{TypeMapper.GeneratorVersion}\")]");
-        sb.AppendLine("[JsonConverter(typeof(JsonStringEnumConverter))]");
+        sb.AppendLine($"[JsonConverter(typeof(global::MinimalOpenAPI.Enums.CodecEnumJsonConverter<{enumType}, {codecType}>))]");
         sb.AppendLine($"public enum {name}");
         sb.AppendLine("{");
 
-        var values = schema.Enum!;
-        for (var i = 0; i < values.Count; i++)
+        var members = model.Members;
+        for (var i = 0; i < members.Count; i++)
         {
-            var member = TypeMapper.ToEnumMemberName(values[i]);
-            if (preserveWireValues)
-                sb.AppendLine($"    [JsonStringEnumMemberName({ToCSharpStringLiteral(values[i])})]");
-            sb.Append($"    {member}");
-            sb.AppendLine(i < values.Count - 1 ? "," : string.Empty);
+            if (IsValidJsonStringEnumMemberName(members[i].Value))
+                sb.AppendLine($"    [JsonStringEnumMemberName({CSharpStringLiteral.Quote(members[i].Value)})]");
+            sb.Append($"    {members[i].Name}");
+            sb.AppendLine(i < members.Count - 1 ? "," : string.Empty);
         }
 
         sb.AppendLine("}");
+        sb.AppendLine();
+    }
+
+    // System.Text.Json's JsonStringEnumConverter throws for names with leading or trailing white space.
+    private static bool IsValidJsonStringEnumMemberName(string value)
+        => value.Length == 0 || (!char.IsWhiteSpace(value[0]) && !char.IsWhiteSpace(value[value.Length - 1]));
+
+    /// <summary>Appends the codec container holding the codec of every enum emitted so far.</summary>
+    private static void AppendEnumCodecs(
+        StringBuilder sb,
+        EmittedDtoTypes emitted,
+        HashSet<string> topLevelNormalisedNames,
+        List<string> generatedSymbolCollisions)
+    {
+        if (emitted.Enums.Count == 0)
+            return;
+
+        if (topLevelNormalisedNames.Contains(EnumCodecEmitter.ContainerName) || !emitted.Add(EnumCodecEmitter.ContainerName))
+        {
+            generatedSymbolCollisions.Add(EnumCodecEmitter.ContainerName);
+            return;
+        }
+
+        var codecs = new StringBuilder();
+        foreach (var (name, model) in emitted.Enums)
+            EnumCodecEmitter.AppendCodec(codecs, name, $"global::{emitted.ContractsNamespace}.{name}", model);
+
+        // The last codec ends with a blank line.
+        EnumCodecEmitter.RemoveTrailingLineBreak(codecs);
+        EnumCodecEmitter.AppendContainer(sb, codecs.ToString());
         sb.AppendLine();
     }
 
@@ -652,6 +848,23 @@ internal static class DtoGenerator
 
         sb.AppendLine("}");
     }
+}
+
+/// <summary>
+/// The names of the types emitted into a document's contracts so far, and the enums among them,
+/// whose codecs are emitted together once all types are known.
+/// </summary>
+internal sealed class EmittedDtoTypes : HashSet<string>
+{
+    public EmittedDtoTypes(string contractsNamespace)
+        : base(StringComparer.Ordinal)
+        => ContractsNamespace = contractsNamespace;
+
+    /// <summary>The namespace of the contracts.</summary>
+    public string ContractsNamespace { get; }
+
+    /// <summary>The emitted enums in emission order, with the model their codec is generated from.</summary>
+    public List<(string Name, EnumCodecModel Model)> Enums { get; } = [];
 }
 
 internal sealed record DtoGenerationResult(

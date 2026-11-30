@@ -378,71 +378,13 @@ internal static class HandlerBaseGenerator
         List<MultipartUnsupportedShape> unsupportedShapes,
         string? contractsNamespace = null)
     {
-        // Collect all nested form records in dependency order (deepest first).
-        // Each entry: (resolved schema, C# type name, original propSchema for lookup).
-        var nestedFormTypes = new List<(OpenApiSchema Schema, string TypeName, OpenApiSchema OriginalPropSchema)>();
-        CollectMultipartFormNestedTypes(schema, typeName, directionality, allSchemas, nestedFormTypes);
-
-        // Build a resolver: given a propSchema (by identity), returns the C# type name for
-        // its generated form record, or null if it is not a nested object type.
-        FormTypeResolver resolveFormType = propSchema =>
+        // Nested records come first (dependency order), the request record last.
+        var records = MultipartFormModel.Create(typeName, schema, directionality, allSchemas, unsupportedShapes, contractsNamespace);
+        for (var i = 0; i < records.Count; i++)
         {
-            foreach (var (_, nestedTypeName, originalPropSchema) in nestedFormTypes)
-                if (ReferenceEquals(originalPropSchema, propSchema)) return nestedTypeName;
-            return null;
-        };
-
-        // Emit nested types first (dependencies already in correct order).
-        foreach (var (nestedSchema, nestedTypeName, _) in nestedFormTypes)
-        {
-            AppendSingleMultipartFormRecord(sb, nestedTypeName, nestedSchema, directionality, allSchemas, resolveFormType, unsupportedShapes, contractsNamespace);
-            sb.AppendLine();
-        }
-
-        // Emit the root Request record.
-        AppendSingleMultipartFormRecord(sb, typeName, schema, directionality, allSchemas, resolveFormType, unsupportedShapes, contractsNamespace);
-    }
-
-    /// <summary>
-    /// Recursively collects all form-specific nested record types required by
-    /// <paramref name="schema"/>'s object properties in dependency order.
-    /// </summary>
-    private static void CollectMultipartFormNestedTypes(
-        OpenApiSchema schema,
-        string parentTypeName,
-        SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas,
-        List<(OpenApiSchema Schema, string TypeName, OpenApiSchema OriginalPropSchema)> collected)
-    {
-        foreach (var propKvp in schema.Properties)
-        {
-            var propName = propKvp.Key;
-            var propSchema = propKvp.Value;
-            if (!directionality.ShouldIncludeProperty(propSchema, SchemaGenerationScope.Request))
-                continue;
-
-            var nestedTypeName = parentTypeName + TypeMapper.ToPascalCase(propName);
-
-            // Resolve the property to an object schema (inline or via $ref). A component mapped to an
-            // existing CLR type is bound as that type, not as a nested form record.
-            OpenApiSchema? resolvedSchema = null;
-            if (propSchema.Reference is not null)
-            {
-                if (directionality.IsMapped(propSchema.Reference))
-                    continue;
-                allSchemas.TryGetValue(propSchema.Reference, out resolvedSchema);
-            }
-            else if (TypeMapper.IsInlineObject(propSchema))
-            {
-                resolvedSchema = propSchema;
-            }
-
-            if (resolvedSchema is null || !TypeMapper.IsInlineObject(resolvedSchema))
-                continue;
-
-            // Recurse first so dependencies are emitted before the type that uses them.
-            CollectMultipartFormNestedTypes(resolvedSchema, nestedTypeName, directionality, allSchemas, collected);
-            collected.Add((resolvedSchema, nestedTypeName, propSchema));
+            AppendSingleMultipartFormRecord(sb, records[i]);
+            if (i < records.Count - 1)
+                sb.AppendLine();
         }
     }
 
@@ -450,62 +392,21 @@ internal static class HandlerBaseGenerator
     /// Emits a single form-data <c>sealed record</c> with <c>[FromForm(Name = "...")]</c>
     /// attributes on every property.
     /// </summary>
-    private static void AppendSingleMultipartFormRecord(
-        StringBuilder sb,
-        string typeName,
-        OpenApiSchema schema,
-        SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas,
-        FormTypeResolver resolveFormType,
-        List<MultipartUnsupportedShape> unsupportedShapes,
-        string? contractsNamespace = null)
+    private static void AppendSingleMultipartFormRecord(StringBuilder sb, MultipartFormRecord record)
     {
-        sb.AppendLine($"    /// <summary>Form data DTO for the <c>{typeName}</c> record of this operation.</summary>");
+        sb.AppendLine($"    /// <summary>Form data DTO for the <c>{record.TypeName}</c> record of this operation.</summary>");
         TypeMapper.AppendGeneratedAttributes(sb, "    ");
-        sb.AppendLine($"    public sealed record {typeName}");
+        sb.AppendLine($"    public sealed record {record.TypeName}");
         sb.AppendLine("    {");
 
-        foreach (var propKvp in schema.Properties)
+        foreach (var field in record.Fields)
         {
-            var propName = propKvp.Key;
-            var propSchema = propKvp.Value;
-            if (!directionality.ShouldIncludeProperty(propSchema, SchemaGenerationScope.Request))
-                continue;
+            sb.AppendLine($"        [global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"{field.Name}\")]");
 
-            var isRequired = schema.Required.Contains(propName, StringComparer.OrdinalIgnoreCase);
-            var nullable = directionality.IsNullable(propSchema) || !isRequired;
-            var csharpName = TypeMapper.ToPascalCase(propName);
-
-            string csharpTypeName;
-
-            var nestedFormTypeName = resolveFormType(propSchema);
-            if (nestedFormTypeName is not null)
-            {
-                // Nested object type — use the generated form-specific record.
-                csharpTypeName = nullable ? $"{nestedFormTypeName}?" : nestedFormTypeName;
-            }
-            else if (IsUnsupportedMultipartFormShape(propSchema, allSchemas, directionality.IsMapped))
-            {
-                // Cannot bind via form data — emit a diagnostic entry and skip.
-                unsupportedShapes.Add(new MultipartUnsupportedShape(typeName, propName));
-                continue;
-            }
+            if (field.IsRequiredMember)
+                sb.AppendLine($"        public required {field.CSharpType} {field.CSharpName} {{ get; init; }}");
             else
-            {
-                // Scalar, IFormFile, IReadOnlyList<IFormFile>, or referenced scalar/enum.
-                csharpTypeName = TypeMapper.MapFormFieldSchema(
-                    propSchema,
-                    nullable: nullable,
-                    contractsNamespace: contractsNamespace,
-                    resolveReference: directionality.References(SchemaGenerationScope.Neutral));
-            }
-
-            sb.AppendLine($"        [global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"{propName}\")]");
-
-            if (isRequired && !nullable)
-                sb.AppendLine($"        public required {csharpTypeName} {csharpName} {{ get; init; }}");
-            else
-                sb.AppendLine($"        public {csharpTypeName} {csharpName} {{ get; init; }}");
+                sb.AppendLine($"        public {field.CSharpType} {field.CSharpName} {{ get; init; }}");
         }
 
         sb.AppendLine("    }");
@@ -575,7 +476,7 @@ internal static class HandlerBaseGenerator
         sb.AppendLine("    }");
     }
 
-    private static string? GetBindingAttribute(OpenApiParameter p) => p.Location switch
+    internal static string? GetBindingAttribute(OpenApiParameter p) => p.Location switch
     {
         ParameterLocation.Query => $"[global::Microsoft.AspNetCore.Mvc.FromQuery(Name = \"{p.Name}\")]",
         ParameterLocation.Header => $"[global::Microsoft.AspNetCore.Mvc.FromHeader(Name = \"{p.Name}\")]",
@@ -590,7 +491,7 @@ internal static class HandlerBaseGenerator
     /// Returns a C# default-value expression for a parameter's <c>default</c> keyword, or
     /// <see langword="null"/> when the default cannot be safely represented as a literal.
     /// </summary>
-    private static string? GetDefaultInitializer(OpenApiSchema schema)
+    internal static string? GetDefaultInitializer(OpenApiSchema schema)
     {
         if (schema.Default is null) return null;
         if (schema.Reference is not null) return null; // $ref parameters — skip

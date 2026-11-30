@@ -196,6 +196,7 @@ public class LayerSplitStressTests
         var files = Directory.EnumerateFiles(Path.Combine(root, "sample"), "*.*", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests", "MinimalOpenAPI.IntegrationTests"), "*.*", SearchOption.TopDirectoryOnly))
             .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests", "MinimalOpenAPI.UnionCompatibilityTests"), "*.*", SearchOption.TopDirectoryOnly))
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "tests", "MinimalOpenAPI.EnumIntegrationTests"), "*.*", SearchOption.TopDirectoryOnly))
             .Where(f => f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase))
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                         && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))

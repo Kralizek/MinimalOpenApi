@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info: { title: Scalar request bodies, version: "1" }
+paths:
+  /scalar/string:
+    post:
+      operationId: echoString
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: string }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema: { type: string }
+  /scalar/number:
+    post:
+      operationId: echoNumber
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: integer }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema: { type: integer }
+  /scalar/optional-string:
+    post:
+      operationId: echoOptionalString
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: string, nullable: true }
+      responses:
+        "200":
+          description: The body, or "(null)"
+          content:
+            application/json:
+              schema: { type: string }
+  /scalar/strings:
+    post:
+      operationId: echoStrings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { type: string }
+      responses:
+        "200":
+          description: The body
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }

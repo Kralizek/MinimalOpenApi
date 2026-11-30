@@ -145,13 +145,30 @@ public sealed class UnionHttpCompatibilityTests
     public Task EnumAndObjectUnion_RoundTripsTheAuthoredEnumValue(string route, string json, string expectedCase)
         => AssertRoundTripAsync(route, json, expectedCase);
 
+    // #141: the enum case reads the same spellings as the enum everywhere else (C# names, unambiguous
+    // case-insensitive matches, surrounding white space) and is written with its authored value.
+    [TestCase("\"OnHold\"")]
+    [TestCase("\"ON-HOLD\"")]
+    [TestCase("\"onhold\"")]
+    [TestCase("\" on-hold \"")]
+    public async Task EnumAndObjectUnion_ReadsEnumAliasesAndWritesTheAuthoredValue(string json)
+    {
+        using var response = await PostJsonAsync("/status-or-pet", json);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(response.Headers.GetValues("X-Union-Case").Single(), Is.EqualTo("PetStatus"));
+        Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("\"on-hold\""));
+    }
+
     [TestCase("/id-or-pet", "42")]
     [TestCase("/id-or-pet", "true")]
     [TestCase("/id-or-pet", """{"name":"Rex"}""")]
     [TestCase("/flag-or-pet", "\"yes\"")]
     [TestCase("/status-or-pet", "\"unknown\"")]
-    [TestCase("/status-or-pet", "\"OnHold\"")]
     [TestCase("/status-or-pet", "true")]
+    [TestCase("/status-or-pet", "1")]
+    [TestCase("/status-or-pet", "\"2\"")]
+    [TestCase("/status-or-pet", "\"On Hold\"")]
     [TestCase("/status-or-pet", """{"name":"Rex","breed":"Husky","lives":9}""")]
     [TestCase("/switch-or-flag", "\"maybe\"")]
     public Task MixedScalarAndObjectUnion_RejectsUnclassifiablePayloads(string route, string json)

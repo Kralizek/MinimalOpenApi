@@ -148,7 +148,7 @@ Handlers and endpoint configurations may be implemented in the library or in any
 Map a named component schema to an existing type with `<MinimalOpenApiType Include="SchemaName" ClrType="Namespace.Type" />` (add `OpenApiFile` when several documents are configured). Use it for strongly typed identifiers (a string schema mapped to a domain type) and to reuse existing DTOs, enums and value objects instead of generated duplicates.
 
 - The schema generates no type; every reference to it, including parameters, bodies, results, properties, array items and dictionary values, uses the mapped type. Do **not** write adapters between a generated type and the domain type for mapped schemas.
-- The type owns its wire format. Make route, query and header values parseable with `TryParse` / `IParsable<T>`; ASP.NET Core rejects invalid values with 400 before the handler. Enum parameters are parsed by case-sensitive member name, so use a `TryParse` type when the wire values differ. Give JSON-bound types a converter (`[JsonConverter]` or `ConfigureHttpJsonOptions`) that reads and writes the authored representation; `[JsonStringEnumMemberName]` for enum values.
+- The type owns its wire format. Make route, query and header values parseable with `TryParse` / `IParsable<T>`; ASP.NET Core rejects invalid values with 400 before the handler. A mapped enum parameter is parsed by case-sensitive member name, so use a `TryParse` type when the wire values differ (generated enums read their authored values). Give JSON-bound types a converter (`[JsonConverter]` or `ConfigureHttpJsonOptions`) that reads and writes the authored representation; `[JsonStringEnumMemberName]` for enum values.
 - No schema-derived validation is emitted for mapped values. Requiredness and nullability still follow the usage site.
 - Do not change the authored contract to match the CLR type; the contract stays authoritative and is published unchanged.
 - With `Generate="Contracts"` / `"Endpoints"`, declare mappings only in the Contracts project.
@@ -181,7 +181,7 @@ Agents should inspect the generated signatures rather than guessing them.
 General rules:
 
 - component object schemas produce records;
-- string enums produce C# enums;
+- string enums produce C# enums whose wire format is the document's values everywhere (JSON, unions, route, query, header, cookie and form); C# names and unambiguous case variants are also read, numbers are not (see `docs/enums.md`);
 - inline request bodies produce nested `Request` records;
 - non-path parameters are grouped into a nested `Parameters` record;
 - path parameters are direct handler arguments;
@@ -389,6 +389,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 - Cookie parameters require application-specific binding or `HttpContext` access.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.
+- Endpoint filters of operations with generated enum inputs see binding types in `context.Arguments`; read them with `context.GetHandlerArgument<T>(index)`. Do not replace those arguments with the handler's types.
 
 ## Troubleshooting
 
@@ -417,6 +418,8 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 | `MOA025` | Unsupported schema union | Check the reported schema path and use a supported JSON shape with distinguishable cases. |
 | `MOA026` | Missing System.Text.Json union API | Reference System.Text.Json 11 or later on .NET 10, or target .NET 11 or later. |
 | `NotImplementedException` at runtime | Missing override or call to base implementation | Override `HandleAsync` and remove the base call. |
+| `InvalidCastException` from `context.GetArgument<T>` in an endpoint filter | The operation has generated enum inputs, which are bound through adapters and binding models | Use `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`). |
+| A JSON enum value is rejected or written differently than expected | Generated enums read and write the authored values; an application-wide `JsonStringEnumConverter` replaces that converter | Send the authored value (or the C# name); remove the global converter to use the contract's rules. See `docs/enums.md`. |
 | Duplicate route at startup | Manual and generated mapping both register the operation | Remove the manual mapping. |
 | Library endpoints return 404, or the log warns that `MapMinimalOpenApiEndpoints()` mapped no endpoints | The MinimalOpenAPI generator does not run in the host | Let the package flow to the host (no `PrivateAssets` on its analyzers), or call each document's `<SpecName>MinimalOpenApi.Register()` before `AddMinimalOpenApi()`. |
 
