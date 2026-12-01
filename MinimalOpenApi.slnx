@@ -27,6 +27,7 @@
   </Folder>
   <Folder Name="/tests/Aot/">
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj" />
+    <Project Path="tests/Aot/MinimalOpenAPI.Aot.DecompositionSpike/MinimalOpenAPI.Aot.DecompositionSpike.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.Host/MinimalOpenAPI.Aot.Host.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.Precompiled/MinimalOpenAPI.Aot.Precompiled.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.PreCompilation/MinimalOpenAPI.Aot.PreCompilation.csproj" />

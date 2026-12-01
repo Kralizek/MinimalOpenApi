@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Generator decomposition spike for #128: in-memory GeneratorDriver tests that establish how a generator
+    split into a pre-compilation phase (RegisterPreCompilationSourceOutput) and a regular phase behaves.
+    See SpikeGenerator.cs and README.md next to this project.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net11.0</TargetFrameworks>
+    <RootNamespace>AotProbe.DecompositionSpike</RootNamespace>
+    <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
+    <!-- RegisterPreCompilationSourceOutput is experimental (https://github.com/dotnet/roslyn/issues/83089). -->
+    <NoWarn>$(NoWarn);RSEXPERIMENTAL007</NoWarn>
+    <!--
+      SpikeGenerator only runs in memory, through the tests' GeneratorDriver; no compiler loads this
+      assembly, so the rules for shipped analyzers (netstandard2.0 target, extended rules, release
+      tracking) do not apply.
+    -->
+    <NoWarn>$(NoWarn);RS1036;RS1041;RS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+  </ItemGroup>
+
+</Project>
