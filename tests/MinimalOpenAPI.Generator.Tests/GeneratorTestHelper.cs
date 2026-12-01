@@ -66,6 +66,40 @@ internal static class GeneratorTestHelper
         IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null,
         bool includeJsonUnionReference = false)
     {
+        var (driver, compilation) = CreateDriver(
+            userSource, additionalFiles, rootNamespace, specNameOverride, specNameOverridesByFilePath, schemaId, publishAs,
+            displayName, displayVersion, readWriteSchemaHandling, globalExclusionsByFile, handlers, additionalReferences,
+            globalProperties, itemMetadata, typeMappings, includeJsonUnionReference);
+
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out _);
+        return (driver.GetRunResult(), outputCompilation);
+    }
+
+    /// <summary>
+    /// Creates the generator driver and input compilation that <see cref="RunGenerator"/> runs, for tests that
+    /// run it themselves: with other generators, step tracking or several runs.
+    /// </summary>
+    public static (GeneratorDriver Driver, Compilation Compilation) CreateDriver(
+        string userSource,
+        IEnumerable<(string FileName, string Content)> additionalFiles,
+        string rootNamespace = "TestProject",
+        string? specNameOverride = null,
+        IReadOnlyDictionary<string, string>? specNameOverridesByFilePath = null,
+        string? schemaId = null,
+        string? publishAs = null,
+        string? displayName = null,
+        string? displayVersion = null,
+        string? readWriteSchemaHandling = null,
+        IReadOnlyDictionary<string, string>? globalExclusionsByFile = null,
+        IReadOnlyList<(string? OpenApiFile, string? Include, string? IncludeStatusCodes, string? ExcludeStatusCodes)>? handlers = null,
+        IEnumerable<MetadataReference>? additionalReferences = null,
+        IReadOnlyDictionary<string, string>? globalProperties = null,
+        IReadOnlyDictionary<string, string>? itemMetadata = null,
+        IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null,
+        bool includeJsonUnionReference = false,
+        IEnumerable<IIncrementalGenerator>? additionalGenerators = null,
+        bool trackIncrementalSteps = false)
+    {
         // Create a minimal compilation for the generator
         var references = new List<MetadataReference>
         {
@@ -135,16 +169,16 @@ internal static class GeneratorTestHelper
             itemMetadata,
             extraMetadata);
 
+        var generators = new[] { generator.AsSourceGenerator() }
+            .Concat((additionalGenerators ?? []).Select(g => g.AsSourceGenerator()));
         var driver = CSharpGeneratorDriver
-            .Create(generator)
+            .Create(
+                generators,
+                driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalSteps))
             .AddAdditionalTexts(additionalTexts.AddRange(typeTexts.Select(t => t.Text)))
-            .WithUpdatedAnalyzerConfigOptions(optionsProvider)
-            .RunGeneratorsAndUpdateCompilation(
-                compilation,
-                out var outputCompilation,
-                out _);
+            .WithUpdatedAnalyzerConfigOptions(optionsProvider);
 
-        return (driver.GetRunResult(), outputCompilation);
+        return (driver, compilation);
     }
 
     /// <summary>
