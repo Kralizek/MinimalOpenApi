@@ -57,6 +57,7 @@ tests/
   MinimalOpenAPI.Runtime.Tests/     ← runtime unit tests
   MinimalOpenAPI.IntegrationTests/  ← WebApplicationFactory integration tests
   MinimalOpenAPI.EnumIntegrationTests/ ← generated enums, scalar bodies, unions and binding over HTTP (net10.0 + net11.0)
+  MinimalOpenAPI.ConsumerTests/     ← direct handler unit tests from a separate assembly + handler-facing API baseline
 ```
 
 > **Package names vs directory names.**  The project in `src/MinimalOpenAPI/` is
@@ -891,6 +892,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.Generator.Tests` | Roslyn driver tests: known `openapi.yaml` and `openapi.json` fixtures are fed to the generator via `CSharpGeneratorDriver`; the emitted source is checked for expected class names, method signatures, and DI registrations. |
 | `MinimalOpenAPI.Runtime.Tests` | Unit tests for `ServiceCollectionExtensions` (registration callback wiring). |
 | `MinimalOpenAPI.IntegrationTests` | `WebApplicationFactory` tests that boot the sample Todo API end-to-end and make HTTP requests, verifying status codes and JSON payloads. |
+| `MinimalOpenAPI.ConsumerTests` | Consumer-side unit tests on `net10.0` and `net11.0`: the samples' handlers are tested from a separate assembly through ordinary project references, without a host, using only public generated types (request and `Parameters` records, multipart files, enums, unions, typed results, problem and file wrappers, handler-base test doubles). Also the handler-facing API baseline: `HandlerFacingApi` describes, from metadata, every generated type reachable from the handler and configuration bases, and the listing must equal `ApiBaseline/handler-facing-api.txt` on every target framework. The same baseline applies to any future generator pipeline; infrastructure (codecs, classifiers, entry points, runtime binding adapters) is excluded and must not be reachable from handler signatures. |
 | `MinimalOpenAPI.EnumIntegrationTests` | Generated enums end to end on `net10.0` and `net11.0` with System.Text.Json 11: JSON in every location, schema unions, route/query/header/cookie/form binding, error handling, endpoint filters and metadata, and scalar JSON request bodies. |
 
 The CI pipeline (`ci.yml`) builds with `--warnaserror` so no warning can be

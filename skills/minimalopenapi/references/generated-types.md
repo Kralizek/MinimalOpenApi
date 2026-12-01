@@ -68,6 +68,8 @@ Typical mappings:
 - Named scalar, array and dictionary components (`GameContextId: { type: string }`) generate no type: a `$ref` to them uses the underlying C# type (`string`, `T[]`, `Dictionary<string, T>`). Only object and enum components become named types.
 - `additionalProperties` becomes `Dictionary<string, T>`; component keys are normalized to C# identifiers. Keep `$ref` using the original OpenAPI key.
 
+Handlers are unit-testable without a host: construct the handler, build its `Request`/`Parameters`/contract records with object initializers (multipart files with ASP.NET Core's `FormFile`, unions by converting a case), call `HandleAsync` and inspect `Results<...>.Result` or the result's `Value`. Handler bases are public, non-sealed and `HandleAsync` is `public virtual`, so they can be mocked or subclassed. Never test through generated infrastructure (enum codecs, union classifiers, `EnumParameter` adapters) or reflection.
+
 One concrete handler per operation, and at most one concrete `<OperationId>EndpointConfigurationBase` class. Never call base `HandleAsync` (it throws) or manually map the generated operation.
 
 To inspect emitted files, enable Roslyn emission using `EmitCompilerGeneratedFiles` and `CompilerGeneratedFilesOutputPath` as described in [the upstream README](https://github.com/Kralizek/MinimalOpenApi/blob/master/README.md#inspecting-generated-source). Exclude emitted files from `Compile` to avoid compiling duplicates.

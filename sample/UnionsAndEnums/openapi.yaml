@@ -1,0 +1,169 @@
+openapi: 3.1.0
+info:
+  title: Unions and enums sample
+  version: "1.0.0"
+paths:
+  /shelters/{region}/pets:
+    parameters:
+      - name: region
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Region' }
+    get:
+      operationId: listPets
+      summary: List the pets of a shelter
+      description: Generated enums bound from the route, an array query parameter and a header.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/PetStatus' }
+        - name: X-Sort
+          in: header
+          schema: { $ref: '#/components/schemas/SortOrder' }
+      responses:
+        "200":
+          description: The pets, each a dog or a cat.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Pet' }
+    post:
+      operationId: registerPet
+      summary: Register a pet
+      description: A schema union as the JSON request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Pet' }
+      responses:
+        "201":
+          description: The registered pet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PetRecord' }
+        "400":
+          description: The pet cannot be registered.
+          content:
+            application/problem+json: {}
+  /pets/{id}/adoption:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int32 }
+    post:
+      operationId: adoptPet
+      summary: Adopt a pet
+      description: A schema union with a generated enum case as a response payload.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [adopter]
+              properties:
+                adopter: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: The adoption, or the pet's status when it cannot be adopted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdoptionOutcome' }
+        "404":
+          description: Unknown pet.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [petId]
+                properties:
+                  petId: { type: integer, format: int32 }
+  /pets/{id}/photos:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int32 }
+    post:
+      operationId: uploadPhoto
+      summary: Upload a photo
+      description: A multipart form with a file, a generated enum and a nested object with an enum.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo, status]
+              properties:
+                photo: { type: string, format: binary }
+                status: { $ref: '#/components/schemas/PetStatus' }
+                caption: { type: string }
+                details:
+                  type: object
+                  properties:
+                    takenBy: { type: string }
+                    sort: { $ref: '#/components/schemas/SortOrder' }
+      responses:
+        "200":
+          description: The stored photo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fileName, length, status]
+                properties:
+                  fileName: { type: string }
+                  length: { type: integer, format: int64 }
+                  status: { $ref: '#/components/schemas/PetStatus' }
+                  caption: { type: string }
+                  takenBy: { type: string }
+components:
+  schemas:
+    Region:
+      type: string
+      enum: [north-east, south-west]
+    PetStatus:
+      type: string
+      enum: [available, adopted, on-hold]
+    SortOrder:
+      type: string
+      enum: [name, newest]
+    Dog:
+      type: object
+      required: [name, breed]
+      properties:
+        name: { type: string }
+        breed: { type: string }
+    Cat:
+      type: object
+      required: [name, lives]
+      properties:
+        name: { type: string }
+        lives: { type: integer, format: int32 }
+    Pet:
+      oneOf:
+        - $ref: '#/components/schemas/Dog'
+        - $ref: '#/components/schemas/Cat'
+    PetRecord:
+      type: object
+      required: [id, status, pet]
+      properties:
+        id: { type: integer, format: int32 }
+        status: { $ref: '#/components/schemas/PetStatus' }
+        pet: { $ref: '#/components/schemas/Pet' }
+    Adoption:
+      type: object
+      required: [petId, adopter]
+      properties:
+        petId: { type: integer, format: int32 }
+        adopter: { type: string }
+    AdoptionOutcome:
+      oneOf:
+        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/Adoption'

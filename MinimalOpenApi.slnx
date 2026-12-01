@@ -14,6 +14,7 @@
     <Project Path="sample/GeneratedFiles/GeneratedFiles.csproj" />
     <Project Path="sample/MultipartNested/MultipartNested.csproj" />
     <Project Path="sample/TypeReuse/TypeReuse.csproj" />
+    <Project Path="sample/UnionsAndEnums/UnionsAndEnums.csproj" />
     <Project Path="sample/Parameters/Parameters.csproj" />
     <Project Path="sample/ResponseResults/ResponseResults.csproj" />
     <Project Path="sample/SchemaPublishing/SchemaPublishing.csproj" />
@@ -27,6 +28,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MinimalOpenAPI.ClassLibrary.IntegrationTests/MinimalOpenAPI.ClassLibrary.IntegrationTests.csproj" />
+    <Project Path="tests/MinimalOpenAPI.ConsumerTests/MinimalOpenAPI.ConsumerTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.EnumIntegrationTests/MinimalOpenAPI.EnumIntegrationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.Generator.Tests/MinimalOpenAPI.Generator.Tests.csproj" />
     <Project Path="tests/MinimalOpenAPI.IntegrationTests/MinimalOpenAPI.IntegrationTests.csproj" />

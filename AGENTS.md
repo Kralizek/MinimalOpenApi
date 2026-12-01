@@ -31,6 +31,8 @@ tests/
   MinimalOpenAPI.Runtime.Tests/     ← unit tests for runtime services
   MinimalOpenAPI.IntegrationTests/  ← WebApplicationFactory end-to-end tests
   MinimalOpenAPI.EnumIntegrationTests/ ← generated enums, unions and binding over HTTP on net10.0 + net11.0
+  MinimalOpenAPI.ConsumerTests/     ← direct handler unit tests from a separate assembly (no host) on net10.0 + net11.0,
+                                       and the handler-facing API baseline (ApiBaseline/handler-facing-api.txt)
 sample/
   SmokeTest/           ← CI/package-consumption sample; validates the packed NuGet artifact
   ClassLibrarySmokeTest/ ← CI/package-consumption sample for contracts in class libraries + a separate host
@@ -44,6 +46,7 @@ sample/
   GeneratedFiles/      ← demonstrates EmitCompilerGeneratedFiles to inspect generated output
   MultipartNested/     ← multipart form fields and nested objects
   TypeReuse/           ← existing CLR types for component schemas (MinimalOpenApiType) and JSON converters
+  UnionsAndEnums/      ← native schema unions and generated enums in handler signatures (net10.0 + net11.0)
   ResponseResults/     ← typed response handling and middleware-owned statuses
 docs/
   architecture.md               ← internals, data flow, design decisions, extensibility
@@ -139,6 +142,7 @@ bash scripts/smoke-test-class-library.sh
 - Cover the change with a new or updated generator test in `MinimalOpenAPI.Generator.Tests`.
 - Also run `MinimalOpenAPI.IntegrationTests` to catch end-to-end regressions.
 - Run the smoke test (pack + build `sample/SmokeTest`) to confirm the packed NuGet artifact still works as a real downstream consumer would experience it.
+- If the handler-facing API of generated code changes (handler bases, their records and result wrappers, contracts, enums, unions), `MinimalOpenAPI.ConsumerTests` fails against `ApiBaseline/handler-facing-api.txt`. Treat that as a public API change: review it, then regenerate the baseline with `MINIMALOPENAPI_UPDATE_API_BASELINE=1 dotnet test tests/MinimalOpenAPI.ConsumerTests`. The baseline must be identical on every target framework and for every generator pipeline.
 - Diagnostics live in `MinimalOpenAPI.Generator`; the codes are `MOA001`–`MOA026` (see `docs/architecture.md` §8).
 
 ### Runtime changes
