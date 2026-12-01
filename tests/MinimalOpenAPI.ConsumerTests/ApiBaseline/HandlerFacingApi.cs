@@ -143,7 +143,7 @@ public static class HandlerFacingApi
         => type.IsPublic || (type.IsNestedPublic && IsVisible(type.DeclaringType!));
 
     private static bool IsRoot(Type type)
-        => type.CustomAttributes.Any(attribute => RootAttributeNames.Contains(attribute.AttributeType.FullName));
+        => type.CustomAttributes.Any(attribute => attribute.AttributeType.FullName is { } name && RootAttributeNames.Contains(name));
 
     /// <summary>Whether <paramref name="type"/> is a native C# union (it carries the compiler's <c>UnionAttribute</c>).</summary>
     public static bool IsUnion(Type type)

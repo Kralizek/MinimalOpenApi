@@ -26,7 +26,7 @@
 
   <ItemGroup>
     <!-- The baseline is read from the output; the update mode writes it back to the source directory. -->
-    <None Include="ApiBaseline/handler-facing-api.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="ApiBaseline/handler-facing-api.txt" CopyToOutputDirectory="PreserveNewest" />
     <AssemblyMetadata Include="ApiBaselineSourceDirectory" Value="$(MSBuildProjectDirectory)/ApiBaseline" />
   </ItemGroup>
 
