@@ -39,16 +39,22 @@ public static class HandlerFacingApi
     ];
 
     /// <summary>
-    /// Interfaces the C# compiler adds when it lowers a language construct. Whether they are public depends
-    /// on the target framework (the framework type on net11.0, an internal polyfill on net10.0), so they are
-    /// not part of the contract-derived surface. On net11.0 a generated union therefore implements a public
-    /// <c>IUnion</c> that it does not expose on net10.0; this is the only framework-dependent difference
-    /// the baseline normalizes, and handlers and tests must not depend on that interface.
+    /// The full name of the only interface the listing leaves out: the union marker interface that the C#
+    /// compiler adds to every <c>union</c>.
+    /// <para>
+    /// On net11.0 it is the framework's public <c>System.Runtime.CompilerServices.IUnion</c>. On net10.0 the
+    /// framework has none, and each assembly that generates unions declares its own <b>internal</b> copy
+    /// (MinimalOpenAPI's union polyfill), so generated unions expose no public <c>IUnion</c> there. This is a
+    /// deliberate, framework-dependent difference: one public identity on net10.0 would collide with any
+    /// other library that publishes the polyfill. Handlers and tests use the concrete union (<c>Value</c> and
+    /// pattern matching) instead.
+    /// </para>
+    /// <para>
+    /// The difference is not hidden: <c>HandlerFacingApiBaselineTests.GeneratedUnions_ImplementTheFrameworkSpecificIUnion</c>
+    /// asserts the exact interface each framework must produce, and fails if either side changes.
+    /// </para>
     /// </summary>
-    private static readonly HashSet<string> CompilerLoweringInterfaces =
-    [
-        "System.Runtime.CompilerServices.IUnion",
-    ];
+    public const string FrameworkDependentUnionInterface = "System.Runtime.CompilerServices.IUnion";
 
     private static readonly BindingFlags DeclaredMembers =
         BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -139,7 +145,8 @@ public static class HandlerFacingApi
     private static bool IsRoot(Type type)
         => type.CustomAttributes.Any(attribute => RootAttributeNames.Contains(attribute.AttributeType.FullName));
 
-    private static bool IsUnion(Type type)
+    /// <summary>Whether <paramref name="type"/> is a native C# union (it carries the compiler's <c>UnionAttribute</c>).</summary>
+    public static bool IsUnion(Type type)
         => type.CustomAttributes.Any(attribute => attribute.AttributeType.FullName == "System.Runtime.CompilerServices.UnionAttribute");
 
     private static bool IsRecord(Type type)
@@ -150,7 +157,7 @@ public static class HandlerFacingApi
 
     private static IEnumerable<Type> PublicInterfaces(Type type)
         => type.GetInterfaces()
-            .Where(i => IsVisible(i) && !CompilerLoweringInterfaces.Contains(i.FullName ?? i.Name))
+            .Where(i => IsVisible(i) && i.FullName != FrameworkDependentUnionInterface)
             .Except(type.BaseType?.GetInterfaces() ?? []);
 
     private static IEnumerable<MethodBase> AccessibleMethods(Type type)

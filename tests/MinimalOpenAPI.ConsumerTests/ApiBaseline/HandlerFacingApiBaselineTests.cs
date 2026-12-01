@@ -57,6 +57,38 @@ public sealed class HandlerFacingApiBaselineTests
         });
     }
 
+    /// <summary>
+    /// The baseline leaves out <see cref="HandlerFacingApi.FrameworkDependentUnionInterface"/>; this pins what
+    /// each framework must produce instead, so the difference stays deliberate and visible.
+    /// </summary>
+    [Test]
+    public void GeneratedUnions_ImplementTheFrameworkSpecificIUnion()
+    {
+        var unions = HandlerFacingApi.GetHandlerFacingTypes(SampleAssemblies.All).Where(HandlerFacingApi.IsUnion).ToArray();
+
+        Assert.That(unions, Is.Not.Empty);
+        Assert.Multiple(() =>
+        {
+            foreach (var union in unions)
+            {
+                var markers = union.GetInterfaces()
+                    .Where(i => i.FullName == HandlerFacingApi.FrameworkDependentUnionInterface)
+                    .ToArray();
+                Assert.That(markers, Has.Length.EqualTo(1), union.FullName);
+                if (markers.Length != 1)
+                    continue;
+#if NET11_0_OR_GREATER
+                // net11.0: the framework's public interface.
+                Assert.That(markers[0], Is.SameAs(typeof(System.Runtime.CompilerServices.IUnion)), union.FullName);
+#else
+                // net10.0: the internal polyfill of the assembly that declares the union, never a public type.
+                Assert.That(markers[0].IsPublic, Is.False, union.FullName);
+                Assert.That(markers[0].Assembly, Is.SameAs(union.Assembly), union.FullName);
+#endif
+            }
+        });
+    }
+
     [Test]
     public void HandlerFacingApi_DoesNotRequireBindingInfrastructure()
     {
