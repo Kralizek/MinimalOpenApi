@@ -13,9 +13,9 @@
     <!--
       The spike's generators only run in memory, through the tests' GeneratorDriver and workspace; no
       compiler loads this assembly, so the rules for shipped analyzers (netstandard2.0 target, extended
-      rules, release tracking) do not apply.
+      rules, release tracking, no Workspaces reference) do not apply.
     -->
-    <NoWarn>$(NoWarn);RS1036;RS1041;RS2008</NoWarn>
+    <NoWarn>$(NoWarn);RS1036;RS1038;RS1041;RS2008</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
