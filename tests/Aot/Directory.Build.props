@@ -18,6 +18,16 @@
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
 
+  <!--
+    Design-time workspaces only (dotnet format, IDEs). CI runs `dotnet format` before any build, so the
+    MinimalOpenAPI generator, consumed as a project-reference analyzer, is not built yet: generated types such
+    as UploadEndpointBase are unresolved, and ASP.NET Core's validation analyzer reports them as inaccessible
+    (ASP0034). Real builds still report ASP0034, and -warnaserror fails on it.
+  -->
+  <PropertyGroup Condition="'$(DesignTimeBuild)' == 'true'">
+    <NoWarn>$(NoWarn);ASP0034</NoWarn>
+  </PropertyGroup>
+
   <!-- Schema unions on net10.0 need System.Text.Json 11 (see Directory.Packages.props). -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="System.Text.Json" />
