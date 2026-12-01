@@ -186,7 +186,7 @@ public class TypeMappingTests
             Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "Mapping.Dtos.g.cs"),
                 Does.Contain("public required global::Domain.GameContext Context { get; init; }"));
         });
-        var errors = GeneratorTestHelper.WithFrameworkReferences(output).AddReferences(domain)
+        var errors = GeneratorTestHelper.WithFrameworkReferences(output, domain)
             .GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
     }

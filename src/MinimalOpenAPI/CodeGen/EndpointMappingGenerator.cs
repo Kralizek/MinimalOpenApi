@@ -78,27 +78,9 @@ internal static class EndpointMappingGenerator
         var configurationClass = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.EndpointConfigurationBaseClassName(operation.OperationId)}";
         var constrainedRoute = TypeMapper.BuildConstrainedRoute(operation.Route, operation.Parameters);
 
-        // Resolver: inline schema → FULLY-QUALIFIED nested type name for use outside the class.
-        InlineSchemaResolver inlineResolver = s =>
-        {
-            if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody)
-                && operation.RequestBody?.Schema is { } reqSchema
-                && ReferenceEquals(s, reqSchema)
-                && TypeMapper.IsInlineObject(reqSchema))
-                return $"{handlerFqn}.{TypeMapper.GetInlineRequestBodyTypeName()}";
+        var inlineResolver = CreateInlineResolver(operation, handlerFqn);
 
-            foreach (var r in operation.Responses)
-            {
-                if (r.Schema is { } respSchema
-                    && ReferenceEquals(s, respSchema)
-                    && TypeMapper.IsInlineObject(respSchema))
-                    return $"{handlerFqn}.{TypeMapper.GetInlineResponseTypeName(r.StatusCode)}";
-            }
-            return null;
-        };
-
-        InlineSchemaResolver ResolverFor(SchemaGenerationScope scope)
-            => s => unions?.ResolveInline(s, scope, contractsNs) ?? inlineResolver(s);
+        InlineSchemaResolver ResolverFor(SchemaGenerationScope scope) => CreateScopedResolver(inlineResolver, unions, contractsNs, scope);
 
         var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, enumBinding, ResolverFor(SchemaGenerationScope.Request));
         var handlerInvocation = BuildHandlerInvocation(operation, enumBinding);
@@ -230,8 +212,7 @@ internal static class EndpointMappingGenerator
             // The body is bound explicitly: Minimal APIs infer the route or query string, not the body,
             // for types they can parse from text (string, numbers, enums, Guid, ...), so a scalar JSON
             // body would otherwise never be read. For object bodies [FromBody] is what they infer anyway.
-            parts.Add(
-                $"[global::Microsoft.AspNetCore.Mvc.FromBody] {TypeMapper.MapSchema(operation.RequestBody!.Schema!, contractsNamespace: contractsNs, resolveInline: inlineResolver, resolveReference: directionality.References(SchemaGenerationScope.Request))} request");
+            parts.Add($"[global::Microsoft.AspNetCore.Mvc.FromBody] {GetJsonRequestBodyTypeName(operation, contractsNs, directionality, inlineResolver)} request");
         }
         else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
@@ -266,6 +247,77 @@ internal static class EndpointMappingGenerator
 
         return string.Join(", ", args);
     }
+
+    /// <summary>
+    /// The JSON payload types of an operation's endpoint, named as the endpoint mapping names them: the JSON request
+    /// body, the body of every response that has one (including problem responses, typed or
+    /// <c>ProblemDetails</c>), and <c>HttpValidationProblemDetails</c> for a multipart body, whose required-fields
+    /// filter returns validation problems. File responses and multipart bodies are not JSON.
+    /// </summary>
+    internal static IEnumerable<(string TypeName, OpenApiSchema? Schema)> GetJsonPayloadTypes(
+        OpenApiOperation operation,
+        string rootNamespace,
+        string specName,
+        string contractsNs,
+        SchemaDirectionalityAnalysis directionality,
+        SchemaUnionAnalysis? unions)
+    {
+        var handlerFqn = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(operation.OperationId)}";
+        var inlineResolver = CreateInlineResolver(operation, handlerFqn);
+
+        if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody))
+            yield return (GetJsonRequestBodyTypeName(operation, contractsNs, directionality, CreateScopedResolver(inlineResolver, unions, contractsNs, SchemaGenerationScope.Request)), operation.RequestBody!.Schema);
+        else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
+            yield return ("global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails", null);
+
+        foreach (var response in operation.Responses.OrderBy(r => r.StatusCode))
+        {
+            if (TypeMapper.IsFileResponse(response))
+                continue;
+
+            var name = GetMetadataResponseTypeName(response, contractsNs, directionality, CreateScopedResolver(inlineResolver, unions, contractsNs, SchemaGenerationScope.Response));
+            if (name is not null && name != "object")
+                yield return (name, response.Schema);
+        }
+    }
+
+    /// <summary>Resolves an operation's inline request and response objects to their fully qualified nested type names.</summary>
+    private static InlineSchemaResolver CreateInlineResolver(OpenApiOperation operation, string handlerFqn)
+        => s =>
+        {
+            if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody)
+                && operation.RequestBody?.Schema is { } reqSchema
+                && ReferenceEquals(s, reqSchema)
+                && TypeMapper.IsInlineObject(reqSchema))
+                return $"{handlerFqn}.{TypeMapper.GetInlineRequestBodyTypeName()}";
+
+            foreach (var r in operation.Responses)
+            {
+                if (r.Schema is { } respSchema
+                    && ReferenceEquals(s, respSchema)
+                    && TypeMapper.IsInlineObject(respSchema))
+                    return $"{handlerFqn}.{TypeMapper.GetInlineResponseTypeName(r.StatusCode)}";
+            }
+            return null;
+        };
+
+    private static InlineSchemaResolver CreateScopedResolver(
+        InlineSchemaResolver inlineResolver,
+        SchemaUnionAnalysis? unions,
+        string contractsNs,
+        SchemaGenerationScope scope)
+        => s => unions?.ResolveInline(s, scope, contractsNs) ?? inlineResolver(s);
+
+    private static string GetJsonRequestBodyTypeName(
+        OpenApiOperation operation,
+        string contractsNs,
+        SchemaDirectionalityAnalysis directionality,
+        InlineSchemaResolver? inlineResolver)
+        => TypeMapper.MapSchema(
+            operation.RequestBody!.Schema!,
+            contractsNamespace: contractsNs,
+            resolveInline: inlineResolver,
+            resolveReference: directionality.References(SchemaGenerationScope.Request));
 
     private static string? GetMetadataResponseTypeName(
         OpenApiResponse response,

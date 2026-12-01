@@ -128,6 +128,41 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Called by generated DI registration to add a document's generated
+    /// <see cref="System.Text.Json.Serialization.JsonSerializerContext"/> to the HTTP JSON options
+    /// (<c>ConfigureHttpJsonOptions</c>), so its request and response payloads have source-generated metadata
+    /// without a hand-maintained type list.
+    /// </summary>
+    /// <remarks>
+    /// The resolver is added once, however often the registration runs. It is inserted before the reflection-based
+    /// <see cref="System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/>, so that JIT and Native AOT
+    /// use the same metadata, and after any resolver already in the chain, so that an application context added
+    /// earlier keeps precedence. Converters, naming policies and other settings of the options apply to the
+    /// generated metadata as usual. JSON configuration registered after <c>AddMinimalOpenApi()</c> sees the
+    /// resolver, so resolver modifiers registered then apply to generated payloads too.
+    /// </remarks>
+    /// <param name="services">The service collection.</param>
+    /// <param name="resolver">The generated context (its <c>Default</c> instance).</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void AddGeneratedJsonTypeInfoResolver(IServiceCollection services, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(resolver);
+
+        services.ConfigureHttpJsonOptions(options =>
+        {
+            var chain = options.SerializerOptions.TypeInfoResolverChain;
+            if (chain.Contains(resolver))
+                return;
+
+            var index = 0;
+            while (index < chain.Count && chain[index] is not System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver)
+                index++;
+            chain.Insert(index, resolver);
+        });
+    }
+
+    /// <summary>
     /// Clears all registered service and endpoint-mapping callbacks.
     /// This method is intended for use in unit tests only to prevent state leaking between tests.
     /// </summary>

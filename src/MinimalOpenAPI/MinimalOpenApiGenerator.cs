@@ -226,6 +226,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             compilation.GetTypeByMetadataName("System.Text.Json.Serialization.JsonUnionAttribute")
                 ?.ContainingAssembly.Identity.Name == "System.Text.Json");
 
+        // Whether System.Text.Json is referenced, so its source generator runs on generated JSON contexts.
+        var hasJsonSerializerContext = context.CompilationProvider.Select(static (compilation, _) =>
+            compilation.GetTypesByMetadataName(ReferenceMetadataReader.JsonSerializerContextName)
+                .Any(static type => type.DeclaredAccessibility == Accessibility.Public));
+
         // 5. Combine parsed docs with discovered classes and consumer capabilities
         var combined = parsedDocuments.Collect()
             .Combine(classDeclarations.Collect())
@@ -245,9 +250,9 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             RegisterPreCompilationOutput(context, parsedDocuments, duplicateSpecNames, handlers, typeMappingItems, rootNamespace, orchestration);
 
         // 7. Generate source files and report diagnostics (regular phase)
-        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport).Combine(orchestration), static (spc, pair) =>
+        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport).Combine(orchestration.Combine(hasJsonSerializerContext)), static (spc, pair) =>
         {
-            var ((input, supportsJsonUnions), mode) = pair;
+            var ((input, supportsJsonUnions), (mode, hasJsonContexts)) = pair;
             var isLibrary = input.Right.Left.Left.IsLibrary;
             var referenced = input.Right.Left.Right;
             var pipeline = input.Left;
@@ -256,7 +261,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             var duplicates = pipeline.Left.Right;
 
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
-                supportsJsonUnions, includeRegistration: true);
+                supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts);
 
             if (!mode.TwoPhase)
             {
@@ -291,6 +296,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Select(static (refs, ct) => ReferenceMetadataReader.ReadContracts(refs, ct));
         var supportsJsonUnions = references
             .Select(static (refs, ct) => ReferenceMetadataReader.HasJsonUnionSupport(refs, ct));
+        var hasJsonSerializerContext = references
+            .Select(static (refs, ct) => ReferenceMetadataReader.HasJsonSerializerContext(refs, ct));
         var typeMappings = typeMappingItems
             .Combine(references)
             .Select(static (pair, ct) => ReferenceMetadataReader.ResolveTypeMappings(pair.Left, pair.Right, ct));
@@ -298,18 +305,18 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         var input = parsedDocuments.Collect()
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
-            .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions))
+            .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions.Combine(hasJsonSerializerContext)))
             .Combine(orchestration.Select(static (mode, _) => mode.TwoPhase))
             .Combine(rootNamespace);
 
         PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
         {
-            var (((((documents, duplicates), handlerItems), ((referenced, mappings), unions)), twoPhase), _) = pair;
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), twoPhase), _) = pair;
             if (!twoPhase)
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
-                includeRegistration: false);
+                includeRegistration: false, emitJsonContexts: hasJsonContexts);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
         });
     }
@@ -328,7 +335,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         ReferencedMetadata referenced,
         ResolvedTypeMappings typeMappings,
         bool supportsJsonUnions,
-        bool includeRegistration)
+        bool includeRegistration,
+        bool emitJsonContexts)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
@@ -338,7 +346,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration);
+                supportsJsonUnions, includeRegistration, emitJsonContexts);
         }
 
         if (needsUnionPolyfills)
@@ -384,7 +392,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         ReferencedMetadata referenced,
         IReadOnlyDictionary<string, MappedClrType> mappedTypes,
         bool supportsJsonUnions,
-        bool includeRegistration)
+        bool includeRegistration,
+        bool emitJsonContexts)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -401,10 +410,13 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         if (!input.Layers.HasFlag(GenerationLayers.Endpoints))
             return hasUnionTypes;
 
+        var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
         if (includeRegistration)
-            HandlerRegistration.Emit(output, plan, classes, isLibrary);
+            HandlerRegistration.Emit(output, plan, classes, isLibrary, jsonContext);
         DocumentGenerationEngine.EmitEndpointMapping(output, plan);
+        if (jsonContext is not null)
+            DocumentGenerationEngine.EmitJsonContext(output, plan, jsonContext);
         return hasUnionTypes;
     }
 

@@ -219,7 +219,7 @@ public class TwoPhaseOrchestrationTests
             itemMetadata: new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Contracts" },
             typeMappings: [(null, "Client", "Domain.ExistingClient")]);
         Assert.That(contractsRun.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
-        var contractsCompilation = GeneratorTestHelper.WithFrameworkReferences(contractsOutput).AddReferences(runtime, domain);
+        var contractsCompilation = GeneratorTestHelper.WithFrameworkReferences(contractsOutput, runtime, domain);
 
         var references = new Dictionary<string, MetadataReference>
         {
@@ -297,11 +297,17 @@ public class TwoPhaseOrchestrationTests
         Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
     }
 
+    /// <summary>
+    /// The generated sources, without what only the two-phase orchestration adds: the JSON context of each
+    /// document and its registration in the DI source (<see cref="JsonContextTests"/> covers both).
+    /// </summary>
     private static List<string> Sources(GeneratorDriverRunResult result)
         => result.Results
             .Where(r => r.Generator.GetGeneratorType() == typeof(MinimalOpenApiGenerator))
             .SelectMany(r => r.GeneratedSources)
-            .Select(s => s.HintName + "\n" + s.SourceText)
+            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal))
+            .Select(s => s.HintName + "\n" + string.Join("\n", s.SourceText.ToString().Split('\n')
+                .Where(line => !line.Contains("AddGeneratedJsonTypeInfoResolver", StringComparison.Ordinal))))
             .Order(StringComparer.Ordinal)
             .ToList();
 

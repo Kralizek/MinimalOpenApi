@@ -90,7 +90,7 @@ public class CrossAssemblyImplementationTests
             globalProperties: properties ?? Library,
             itemMetadata: metadata);
 
-        var compilation = GeneratorTestHelper.WithFrameworkReferences(output).AddReferences(references ?? []);
+        var compilation = GeneratorTestHelper.WithFrameworkReferences(output, references ?? []);
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream);
         Assert.That(emit.Success, Is.True, string.Join(Environment.NewLine, emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));

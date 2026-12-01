@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 
+using Microsoft.Extensions.DependencyInjection;
+
 namespace MinimalOpenAPI.ClassLibrary.IntegrationTests;
 
 /// <summary>
@@ -36,6 +38,50 @@ public class ClassLibraryHostIntegrationTests
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.GetProperty("id").GetInt32(), Is.EqualTo(42));
         Assert.That(json.RootElement.GetProperty("name").GetString(), Is.EqualTo("Item 42"));
+    }
+
+    /// <summary>
+    /// With two-phase generation (#128), every project that generates endpoints owns a JSON context of its payloads,
+    /// registered by its generated entry point: the libraries' contexts live in the libraries, and the host needs no
+    /// JSON type list. Each is registered once, ahead of the reflection resolver.
+    /// </summary>
+    [Test]
+    public void EveryEndpointsProjectRegistersItsOwnJsonContext()
+    {
+        var options = _factory.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>()
+            .Value.SerializerOptions;
+        var chain = options.TypeInfoResolverChain;
+        var contexts = chain.OfType<System.Text.Json.Serialization.JsonSerializerContext>()
+            .Select(context => $"{context.GetType().Assembly.GetName().Name}:{context.GetType().Name}")
+            .ToList();
+        var reflection = chain.ToList().FindIndex(resolver => resolver is System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver);
+
+#if MOA_SINGLE_PHASE
+        Assert.That(contexts, Is.Empty);
+        return;
+#endif
+#pragma warning disable CS0162 // unreachable in the single-phase build
+        Assert.Multiple(() =>
+        {
+            Assert.That(contexts, Is.EquivalentTo(new[]
+            {
+                "Catalog:CatalogMinimalOpenApiJsonContext",
+                "Billing:BillingMinimalOpenApiJsonContext",
+                "Inventory.Api:StockMinimalOpenApiJsonContext",
+                "Host:HealthMinimalOpenApiJsonContext",
+            }));
+            Assert.That(
+                chain.Select((resolver, index) => (resolver, index))
+                    .Where(entry => entry.resolver is System.Text.Json.Serialization.JsonSerializerContext)
+                    .Select(entry => entry.index),
+                Has.All.LessThan(reflection < 0 ? int.MaxValue : reflection),
+                "every context precedes the reflection resolver");
+            // A payload of a library's document is served by that library's context.
+            var catalogContext = chain.OfType<System.Text.Json.Serialization.JsonSerializerContext>().Single(c => c.GetType().Name == "CatalogMinimalOpenApiJsonContext");
+            Assert.That(options.GetTypeInfo(typeof(Contracts.Catalog.Contracts.CatalogItem)).OriginatingResolver, Is.SameAs(catalogContext));
+        });
+#pragma warning restore CS0162
     }
 
     [Test]

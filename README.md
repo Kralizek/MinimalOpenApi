@@ -491,7 +491,13 @@ On a compiler with Roslyn's pre-compilation source output (Roslyn 5.9 or later: 
 - **Before compilation**, everything that depends only on the contract: DTOs, generated enums and unions, handler and endpoint configuration base classes, and endpoint mapping. Other source generators see these types and calls, as if you had written them: the ASP.NET Core Request Delegate Generator (`EnableRequestDelegateGenerator`, on by default with `PublishAot`) intercepts the generated `Map*` calls, and the System.Text.Json source generator can see generated contracts.
 - **During compilation**, everything that depends on your code: handler discovery, DI registration, the document entry point and every `MOA` diagnostic.
 
-Older compilers (earlier SDKs, or an IDE that bundles an older compiler than your SDK) generate everything during compilation, as before. Your handlers, the generated types and their public API are the same either way.
+With two-phase generation, every project that generates a document's endpoints also gets a generated `JsonSerializerContext` (`{SpecName}MinimalOpenApiJsonContext`, internal) of the document's JSON request and response payloads, including inline, problem, union and mapped types. The generated registration adds it to the HTTP JSON options (`ConfigureHttpJsonOptions`) once, ahead of the reflection-based resolver, so the payloads use source-generated metadata on JIT as they would under Native AOT, with no JSON type list to maintain:
+
+- Contexts the application inserts at the start of `TypeInfoResolverChain` keep precedence.
+- Converters, naming policies and the other settings of the options apply to the generated metadata.
+- Resolver modifiers apply to generated payloads when they are configured **after** `AddMinimalOpenApi()`. A modifier configured before it wraps only the resolvers that existed then: on JIT reflection keeps answering for those types, as before.
+
+Older compilers (earlier SDKs, or an IDE that bundles an older compiler than your SDK) generate everything during compilation, as before, without JSON contexts. Your handlers, the generated types and their public API are the same either way.
 
 Pre-compilation source output is an **experimental Roslyn API** ([dotnet/roslyn#83089](https://github.com/dotnet/roslyn/issues/83089)). MinimalOpenAPI detects it in the compiler that runs the generator and falls back to the single-phase generation when it is missing or changed. To opt out:
 
