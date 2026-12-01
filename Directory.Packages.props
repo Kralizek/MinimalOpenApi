@@ -11,6 +11,8 @@
     <PackageVersion Include="DotNet.ReproducibleBuilds" Version="2.0.2" />
     <!-- Roslyn / Generator -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" />
+    <!-- Test-only: the AOT decomposition spike (tests/Aot) observes the Roslyn workspace layer. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
     <PackageVersion Include="PolySharp" Version="1.17.1" />
     <PackageVersion Include="YamlDotNet" Version="16.3.0" />

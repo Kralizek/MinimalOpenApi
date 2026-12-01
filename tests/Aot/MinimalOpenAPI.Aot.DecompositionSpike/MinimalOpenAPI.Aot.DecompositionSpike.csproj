@@ -1,30 +1,42 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Generator decomposition spike for #128: in-memory GeneratorDriver tests that establish how a generator
-    split into a pre-compilation phase (RegisterPreCompilationSourceOutput) and a regular phase behaves.
-    See SpikeGenerator.cs and README.md next to this project.
+    Generator decomposition spike for #128: in-memory GeneratorDriver and Workspace tests that establish
+    how a generator split into a pre-compilation phase (RegisterPreCompilationSourceOutput) and a regular
+    phase behaves, against the production MinimalOpenAPI generator. See README.md next to this project.
   -->
   <PropertyGroup>
-    <TargetFrameworks>net11.0</TargetFrameworks>
     <RootNamespace>AotProbe.DecompositionSpike</RootNamespace>
     <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
     <!-- RegisterPreCompilationSourceOutput is experimental (https://github.com/dotnet/roslyn/issues/83089). -->
     <NoWarn>$(NoWarn);RSEXPERIMENTAL007</NoWarn>
     <!--
-      SpikeGenerator only runs in memory, through the tests' GeneratorDriver; no compiler loads this
-      assembly, so the rules for shipped analyzers (netstandard2.0 target, extended rules, release
-      tracking) do not apply.
+      The spike's generators only run in memory, through the tests' GeneratorDriver and workspace; no
+      compiler loads this assembly, so the rules for shipped analyzers (netstandard2.0 target, extended
+      rules, release tracking) do not apply.
     -->
     <NoWarn>$(NoWarn);RS1036;RS1041;RS2008</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" VersionOverride="5.9.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit3TestAdapter" />
     <PackageReference Include="NUnit.Analyzers" />
+  </ItemGroup>
+
+  <!-- The production generator (and its runtime assembly), run in memory: nothing in src/ changes. -->
+  <ItemGroup>
+    <ProjectReference Include="../../../src/MinimalOpenAPI/MinimalOpenAPI.csproj" />
+    <ProjectReference Include="../../../src/MinimalOpenAPI.Abstractions/MinimalOpenAPI.Abstractions.csproj" />
+    <ProjectReference Include="../../../src/MinimalOpenAPI.Parser.Yaml/MinimalOpenAPI.Parser.Yaml.csproj" />
+    <ProjectReference Include="../../../src/MinimalOpenAPI.Parser.Json/MinimalOpenAPI.Parser.Json.csproj" />
   </ItemGroup>
 
 </Project>
