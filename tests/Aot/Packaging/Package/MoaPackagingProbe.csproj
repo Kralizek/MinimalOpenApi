@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A minimal analyzer-only package of the packaging probe's generator (see ../README.md). -->
+  <PropertyGroup>
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <MinVerSkip>true</MinVerSkip>
+    <Version>1.0.0</Version>
+    <PackageId>MoaPackagingProbe</PackageId>
+    <Description>Native AOT investigation (#128): generator packaging probe. Not for use.</Description>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- One generator per compiler band: the SDK picks the highest roslyn{X.Y} folder that the compiler supports. -->
+    <ProjectReference Include="../Generator/MoaPackagingProbe.Generator.Roslyn411.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Generator/MoaPackagingProbe.Generator.Roslyn59.csproj" ReferenceOutputAssembly="false" />
+    <None Include="../Generator/bin/MoaPackagingProbe.Generator.Roslyn411/$(Configuration)/netstandard2.0/MoaPackagingProbe.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/roslyn4.11/cs" Visible="false" />
+    <None Include="../Generator/bin/MoaPackagingProbe.Generator.Roslyn59/$(Configuration)/netstandard2.0/MoaPackagingProbe.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/roslyn5.9/cs" Visible="false" />
+  </ItemGroup>
+
+</Project>

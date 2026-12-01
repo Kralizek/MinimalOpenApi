@@ -29,6 +29,11 @@
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.DecompositionSpike/MinimalOpenAPI.Aot.DecompositionSpike.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.Host/MinimalOpenAPI.Aot.Host.csproj" />
+    <Project Path="tests/Aot/Packaging/Generator/MoaPackagingProbe.Generator.Adaptive.csproj" />
+    <Project Path="tests/Aot/Packaging/Generator/MoaPackagingProbe.Generator.Roslyn411.csproj" />
+    <Project Path="tests/Aot/Packaging/Generator/MoaPackagingProbe.Generator.Roslyn59.csproj" />
+    <Project Path="tests/Aot/Packaging/Package/MoaPackagingProbe.Adaptive.csproj" />
+    <Project Path="tests/Aot/Packaging/Package/MoaPackagingProbe.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.Precompiled/MinimalOpenAPI.Aot.Precompiled.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.PreCompilation/MinimalOpenAPI.Aot.PreCompilation.csproj" />
     <Project Path="tests/Aot/MinimalOpenAPI.Aot.PreCompilationRelay/MinimalOpenAPI.Aot.PreCompilationRelay.csproj" />

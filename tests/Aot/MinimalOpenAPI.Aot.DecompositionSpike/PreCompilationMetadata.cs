@@ -104,7 +104,7 @@ public static class PreCompilationMetadata
     private static ImmutableArray<ReferencedContractsFacts> ReadContracts(PortableExecutableReference reference, ImmutableArray<MetadataReference> all)
     {
         var result = ImmutableArray.CreateBuilder<ReferencedContractsFacts>();
-        foreach (var reader in Readers(reference))
+        foreach (var (_, reader) in Readers(reference))
         {
             foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
             {
@@ -166,11 +166,10 @@ public static class PreCompilationMetadata
                 return true;
             }
 
-            name = references.OfType<PortableExecutableReference>()
+            var found = references.OfType<PortableExecutableReference>()
                 .Select(r => Index(r).TryGetValue(open, out var t) ? t : null)
-                .FirstOrDefault(static t => t is not null) is { } found
-                ? BaseTypeName(found.Reader, found.Reader.GetTypeDefinition(found.Handle).BaseType)
-                : null;
+                .FirstOrDefault(static t => t is not null);
+            name = found is null ? null : BaseTypeName(found.Reader, found.Reader.GetTypeDefinition(found.Handle).BaseType);
         }
 
         return false;
@@ -232,7 +231,8 @@ public static class PreCompilationMetadata
         ["System.Object"] = "object",
     };
 
-    private sealed record MetadataType(MetadataReader Reader, TypeDefinitionHandle Handle, string MetadataName);
+    /// <summary>A type definition. <paramref name="Owner"/> keeps the metadata that backs <paramref name="Reader"/> alive: the index keeps readers, so it must keep their owner reachable too.</summary>
+    private sealed record MetadataType(Metadata Owner, MetadataReader Reader, TypeDefinitionHandle Handle, string MetadataName);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PortableExecutableReference, Dictionary<string, MetadataType>> Indexes = new();
 
@@ -241,18 +241,18 @@ public static class PreCompilationMetadata
         => Indexes.GetValue(reference, static r =>
         {
             var index = new Dictionary<string, MetadataType>(StringComparer.Ordinal);
-            foreach (var reader in Readers(r))
+            foreach (var (owner, reader) in Readers(r))
             {
                 foreach (var handle in reader.TypeDefinitions)
                 {
-                    index.TryAdd(MetadataName(reader, handle), new MetadataType(reader, handle, MetadataName(reader, handle)));
+                    index.TryAdd(MetadataName(reader, handle), new MetadataType(owner, reader, handle, MetadataName(reader, handle)));
                 }
             }
 
             return index;
         });
 
-    private static IEnumerable<MetadataReader> Readers(PortableExecutableReference reference)
+    private static IEnumerable<(Metadata Owner, MetadataReader Reader)> Readers(PortableExecutableReference reference)
     {
         Metadata metadata;
         try
@@ -267,7 +267,7 @@ public static class PreCompilationMetadata
         var modules = metadata is AssemblyMetadata assembly ? assembly.GetModules() : [(ModuleMetadata)metadata];
         foreach (var module in modules)
         {
-            yield return module.GetMetadataReader();
+            yield return (metadata, module.GetMetadataReader());
         }
     }
 
@@ -285,8 +285,9 @@ public static class PreCompilationMetadata
         return ns.Length == 0 ? name : ns + "." + name;
     }
 
+    /// <summary>The metadata name of a base type, or <see langword="null"/> for none (System.Object and interfaces have a nil base).</summary>
     private static string? BaseTypeName(MetadataReader reader, EntityHandle handle)
-        => handle.Kind switch
+        => handle.IsNil ? null : handle.Kind switch
         {
             HandleKind.TypeDefinition => MetadataName(reader, (TypeDefinitionHandle)handle),
             HandleKind.TypeReference => TypeReferenceName(reader, (TypeReferenceHandle)handle),
