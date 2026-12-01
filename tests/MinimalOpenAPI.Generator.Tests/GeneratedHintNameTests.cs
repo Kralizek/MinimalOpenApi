@@ -32,4 +32,31 @@ public class GeneratedHintNameTests
         Assert.That(generatedPaths.Any(p => p.EndsWith("MinimalOpenApi/Clients/Infrastructure/Clients.DependencyInjection.g.cs", StringComparison.OrdinalIgnoreCase)), Is.True);
         Assert.That(generatedPaths.Any(p => p.EndsWith("MinimalOpenApi/Clients/Infrastructure/Clients.EndpointMapping.g.cs", StringComparison.OrdinalIgnoreCase)), Is.True);
     }
+
+    [Test]
+    public void GeneratedSourcesOfADocumentKeepTheirOrder()
+    {
+        var (result, _) = GeneratorTestHelper.RunGenerator(
+            userSource: GetClientHandlerImpl,
+            additionalFiles: [("openapi.yaml", OpenApiFixtures.GetClientYaml)],
+            specNameOverride: "Clients");
+
+        const string prefix = "MinimalOpenApi/Clients/";
+        var documentSources = result.GeneratedTrees
+            .Select(t => t.FilePath.Replace('\\', '/'))
+            .Select(p => p[(p.IndexOf(prefix, StringComparison.Ordinal) is var i and >= 0 ? i + prefix.Length : p.Length)..])
+            .Where(p => p.Length > 0)
+            .ToArray();
+
+        Assert.That(documentSources, Is.EqualTo(new[]
+        {
+            "Infrastructure/Clients.Contracts.g.cs",
+            "Schemas/Clients.Dtos.g.cs",
+            "Operations/Clients.GetClientEndpointBase.g.cs",
+            "Operations/Clients.GetClientEndpointConfigurationBase.g.cs",
+            "Infrastructure/Clients.DependencyInjection.g.cs",
+            "Infrastructure/Clients.EntryPoint.g.cs",
+            "Infrastructure/Clients.EndpointMapping.g.cs",
+        }));
+    }
 }

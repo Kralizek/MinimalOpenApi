@@ -321,6 +321,22 @@ foreach (var schema in schemas.Schemas)
 The generator is an `IIncrementalGenerator`.  Its `Initialize` method sets up a
 pipeline of incremental steps that Roslyn can cache and invalidate individually.
 
+`MinimalOpenApiGenerator` only orchestrates. The work is done by a generation engine
+(`src/MinimalOpenAPI/Engine/`) that returns sources and diagnostics through a `GenerationOutput`
+instead of writing to a Roslyn production context:
+
+- `OpenApiDocumentReader` selects a parser and parses a document, and derives its spec name and hashes.
+- `DocumentGenerationEngine` is the **contract-driven** part. It validates item metadata
+  (`<MinimalOpenApiHandler>`, `<MinimalOpenApiType>`, `Generate`, `ReadWriteSchemaHandling`), analyzes a
+  document into a `DocumentPlan` and emits the contracts marker, DTOs, handler and endpoint configuration
+  bases, and endpoint mapping.
+- `HandlerRegistration` is the **compilation-dependent** part. It matches discovered implementations
+  against the operations (MOA001–MOA003) and emits DI registration and the document's entry point.
+
+The split follows the phase boundary of the Native AOT design in issue #128: contract-driven output that
+other generators (the Request Delegate Generator, System.Text.Json) must see, and output that depends on
+the consumer's code.
+
 ### 6.1 Collecting OpenAPI files
 
 ```csharp
