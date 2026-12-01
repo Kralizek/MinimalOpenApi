@@ -172,8 +172,11 @@ public static class HandlerFacingApi
                     if (!(record && constructor.GetParameters() is [{ ParameterType: var copied }] && copied == type))
                         yield return constructor;
                     break;
-                case MethodInfo method when IsAccessible(method) && !method.IsSpecialName:
-                    // Members the compiler synthesizes (record equality, ToString, Deconstruct, <Clone>$) depend on the compiler.
+                case MethodInfo method when IsAccessible(method) && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal)):
+                    // Accessors are described with their properties; operators (op_Implicit, op_Equality, …) are API.
+                    // Members the compiler synthesizes (record equality and its operators, ToString, Deconstruct, <Clone>$)
+                    // depend on the compiler. A union's case conversion is not an operator: the compiler derives it from
+                    // [Union] and the public single-parameter constructors, which the listing includes.
                     if (!method.IsDefined(typeof(CompilerGeneratedAttribute)) && !method.Name.Contains('<'))
                         yield return method;
                     break;
