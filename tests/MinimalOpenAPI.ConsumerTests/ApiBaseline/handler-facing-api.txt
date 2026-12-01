@@ -1,0 +1,530 @@
+// assembly BasicTodo
+
+public sealed record MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo : System.IEquatable<MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo>
+  public .ctor()
+  public string? Description { get; init; }
+  public required System.Guid Id { get; init; }
+  public required bool IsComplete { get; init; }
+  public required string Title { get; init; }
+
+public class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.CreateTodoEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo>> HandleAsync(MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.CreateTodoEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.CreateTodoEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.CreateTodoEndpointBase.Request>
+  public .ctor()
+  public string? Description { get; init; }
+  public required string Title { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.CreateTodoEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.DeleteTodoEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.NoContent, Microsoft.AspNetCore.Http.HttpResults.NotFound>> HandleAsync(System.Guid id, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.DeleteTodoEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.GetTodoEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo>, Microsoft.AspNetCore.Http.HttpResults.NotFound>> HandleAsync(System.Guid id, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.GetTodoEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.ListTodosEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo[]>> HandleAsync(System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.BasicTodo.Openapi.Endpoints.ListTodosEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly Billing
+
+public sealed record Billing.Billing.Contracts.Invoice : System.IEquatable<Billing.Billing.Contracts.Invoice>
+  public .ctor()
+  public required int Id { get; init; }
+  public required double Total { get; init; }
+
+public class Billing.Billing.Endpoints.GetInvoiceEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<Billing.Billing.Contracts.Invoice>> HandleAsync(int id, System.Threading.CancellationToken cancellationToken)
+
+public abstract class Billing.Billing.Endpoints.GetInvoiceEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly Catalog
+
+public sealed record Contracts.Catalog.Contracts.CatalogItem : System.IEquatable<Contracts.Catalog.Contracts.CatalogItem>
+  public .ctor()
+  public required int Id { get; init; }
+  public required string Name { get; init; }
+
+public class Contracts.Catalog.Endpoints.GetCatalogItemEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Contracts.Catalog.Contracts.CatalogItem>, Microsoft.AspNetCore.Http.HttpResults.NotFound>> HandleAsync(int id, System.Threading.CancellationToken cancellationToken)
+
+public abstract class Contracts.Catalog.Endpoints.GetCatalogItemEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly Host
+
+public sealed record MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Contracts.Health : System.IEquatable<MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Contracts.Health>
+  public .ctor()
+  public required string Status { get; init; }
+
+public class MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Contracts.Health>> HandleAsync(System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly Inventory.Api
+
+public class Inventory.Api.Stock.Endpoints.GetStockEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Inventory.Stock.Contracts.StockLevel>, Microsoft.AspNetCore.Http.HttpResults.NotFound>> HandleAsync(Inventory.Sku sku, System.Threading.CancellationToken cancellationToken)
+
+public abstract class Inventory.Api.Stock.Endpoints.GetStockEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly Inventory.Contracts
+
+public sealed record Inventory.Stock.Contracts.StockLevel : System.IEquatable<Inventory.Stock.Contracts.StockLevel>
+  public .ctor()
+  public required int Quantity { get; init; }
+  public required Inventory.Sku Sku { get; init; }
+
+// assembly MultipartNested
+
+public sealed record MinimalOpenAPI.Samples.MultipartNested.Openapi.Contracts.UploadResponse : System.IEquatable<MinimalOpenAPI.Samples.MultipartNested.Openapi.Contracts.UploadResponse>
+  public .ctor()
+  public required string FileName { get; init; }
+  public string? MetadataSource { get; init; }
+  public string? MetadataTitle { get; init; }
+  public string? TagName { get; init; }
+  public string? TagValue { get; init; }
+
+public class MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.MultipartNested.Openapi.Contracts.UploadResponse>> HandleAsync(MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase.Request>
+  public .ctor()
+  public required Microsoft.AspNetCore.Http.IFormFile File { get; init; }
+  public required MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase.RequestMetadata Metadata { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase.RequestMetadata : System.IEquatable<MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointBase.RequestMetadata>
+  public .ctor()
+  public string? Source { get; init; }
+  public required string Title { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadDocumentEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadNoteEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.MultipartNested.Openapi.Contracts.UploadResponse>> HandleAsync(MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadNoteEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadNoteEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadNoteEndpointBase.Request>
+  public .ctor()
+  public Microsoft.AspNetCore.Http.IFormFile? Attachment { get; init; }
+  public string? Note { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadNoteEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.MultipartNested.Openapi.Contracts.UploadResponse>> HandleAsync(MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase.Request>
+  public .ctor()
+  public required Microsoft.AspNetCore.Http.IFormFile File { get; init; }
+  public MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase.RequestTag? Tag { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase.RequestTag : System.IEquatable<MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointBase.RequestTag>
+  public .ctor()
+  public string? Name { get; init; }
+  public string? Value { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.MultipartNested.Openapi.Endpoints.UploadWithTagEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly Parameters
+
+public class MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Created<string>> HandleAsync(System.Guid tenantId, MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase.Parameters parameters, MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase.Parameters : System.IEquatable<MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase.Parameters>
+  public .ctor()
+  public string? ApiVersion { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointBase.Request>
+  public .ctor()
+  public required string Name { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.CreateTenantItemEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase.OkResponse>> HandleAsync(System.Guid tenantId, MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase.Parameters parameters, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase.OkResponse : System.IEquatable<MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase.OkResponse>
+  public .ctor()
+  public required string[] Items { get; init; }
+  public required System.Guid TenantId { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase.Parameters : System.IEquatable<MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointBase.Parameters>
+  public .ctor()
+  public string? ApiVersion { get; init; }
+  public int? Page { get; init; }
+  public int? PageSize { get; init; }
+  public string? SessionId { get; init; }
+  public string? XContactEmail { get; init; }
+  public string? XContactUri { get; init; }
+  public string? XCorrelationId { get; init; }
+  public string XRequestId { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.Parameters.Openapi.Endpoints.ListTenantItemsEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly ResponseResults
+
+public sealed record MinimalOpenAPI.Samples.ResponseResults.Openapi.Contracts.Order : System.IEquatable<MinimalOpenAPI.Samples.ResponseResults.Openapi.Contracts.Order>
+  public .ctor()
+  public required double Amount { get; init; }
+  public required string CustomerName { get; init; }
+  public required string ExternalReference { get; init; }
+  public required System.Guid Id { get; init; }
+
+public class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CancelOrderEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.NoContent, MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CancelOrderEndpointBase.NotFoundProblem>> HandleAsync(System.Guid id, System.Threading.CancellationToken cancellationToken)
+
+public sealed class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CancelOrderEndpointBase.NotFoundProblem : Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult<Microsoft.AspNetCore.Mvc.ProblemDetails>
+  public .ctor(Microsoft.AspNetCore.Mvc.ProblemDetails value)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public int? StatusCode { get; }
+  public Microsoft.AspNetCore.Mvc.ProblemDetails Value { get; }
+
+public abstract class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CancelOrderEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.ResponseResults.Openapi.Contracts.Order>, MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointBase.BadRequestProblem, Microsoft.AspNetCore.Http.HttpResults.Conflict<string>>> HandleAsync(MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointBase.BadRequestProblem : Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult<Microsoft.AspNetCore.Mvc.ProblemDetails>
+  public .ctor(Microsoft.AspNetCore.Mvc.ProblemDetails value)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public int? StatusCode { get; }
+  public Microsoft.AspNetCore.Mvc.ProblemDetails Value { get; }
+
+public sealed record MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointBase.Request>
+  public .ctor()
+  public required double Amount { get; init; }
+  public required string CustomerName { get; init; }
+  public required string ExternalReference { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.CreateOrderEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderBadgeEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderBadgeEndpointBase.OkFile, MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderBadgeEndpointBase.NotFoundProblem>> HandleAsync(System.Guid id, System.Threading.CancellationToken cancellationToken)
+
+public sealed class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderBadgeEndpointBase.NotFoundProblem : Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult<Microsoft.AspNetCore.Mvc.ProblemDetails>
+  public .ctor(Microsoft.AspNetCore.Mvc.ProblemDetails value)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public int? StatusCode { get; }
+  public Microsoft.AspNetCore.Mvc.ProblemDetails Value { get; }
+
+public sealed class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderBadgeEndpointBase.OkFile : Microsoft.AspNetCore.Http.IContentTypeHttpResult, Microsoft.AspNetCore.Http.IFileHttpResult, Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult
+  public .ctor(System.IO.Stream fileStream, string contentType, string? fileDownloadName = null, System.DateTimeOffset? lastModified = null, Microsoft.Net.Http.Headers.EntityTagHeaderValue? entityTag = null, bool enableRangeProcessing = false)
+  public .ctor(byte[] fileContents, string contentType, string? fileDownloadName = null, System.DateTimeOffset? lastModified = null, Microsoft.Net.Http.Headers.EntityTagHeaderValue? entityTag = null, bool enableRangeProcessing = false)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public string ContentType { get; }
+  public bool EnableRangeProcessing { get; }
+  public Microsoft.Net.Http.Headers.EntityTagHeaderValue? EntityTag { get; }
+  public byte[]? FileContents { get; }
+  public string? FileDownloadName { get; }
+  public System.IO.Stream? FileStream { get; }
+  public System.DateTimeOffset? LastModified { get; }
+  public int? StatusCode { get; }
+
+public abstract class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderBadgeEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.ResponseResults.Openapi.Contracts.Order>, MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundProblem>> HandleAsync(System.Guid id, System.Threading.CancellationToken cancellationToken)
+
+public sealed class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundProblem : Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult<MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundResponse>
+  public .ctor(MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundResponse value)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public int? StatusCode { get; }
+  public MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundResponse Value { get; }
+
+public sealed record MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundResponse : System.IEquatable<MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointBase.NotFoundResponse>
+  public .ctor()
+  public required System.Guid OrderId { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.ResponseResults.Openapi.Endpoints.GetOrderEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly SchemaShapes
+
+public sealed record MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountRequest : System.IEquatable<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountRequest>
+  public .ctor()
+  public required string Email { get; init; }
+  public required string Password { get; init; }
+  public string? ProfileUrl { get; init; }
+  public required MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountRole Role { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountResponse : System.IEquatable<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountResponse>
+  public .ctor()
+  public required System.DateTimeOffset CreatedAt { get; init; }
+  public required string Email { get; init; }
+  public required System.Guid Id { get; init; }
+  public string? ProfileUrl { get; init; }
+  public required MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountRole Role { get; init; }
+
+public enum MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountRole
+  Admin = 0
+  Member = 1
+  Viewer = 2
+
+public sealed record MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.CatalogDetail : System.IEquatable<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.CatalogDetail>
+  public .ctor()
+  public required System.Guid Id { get; init; }
+  public required System.DateTimeOffset LastUpdated { get; init; }
+  public required string Name { get; init; }
+  public required int ProductCount { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.Product : System.IEquatable<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.Product>
+  public .ctor()
+  public System.Collections.Generic.Dictionary<string, MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductAttributesValue>? Attributes { get; init; }
+  public required System.DateOnly AvailableFrom { get; init; }
+  public string? Description { get; init; }
+  public MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductDimensions? Dimensions { get; init; }
+  public required string Name { get; init; }
+  public required MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductStatus Status { get; init; }
+  public System.Collections.Generic.Dictionary<string, string>? Tags { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductAttributesValue : System.IEquatable<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductAttributesValue>
+  public .ctor()
+  public string? Unit { get; init; }
+  public string? Value { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductDimensions : System.IEquatable<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductDimensions>
+  public .ctor()
+  public double? Depth { get; init; }
+  public double? Height { get; init; }
+  public double? Width { get; init; }
+
+public enum MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.ProductStatus
+  Draft = 0
+  Active = 1
+  Discontinued = 2
+
+public class MinimalOpenAPI.Samples.SchemaShapes.Openapi.Endpoints.CreateAccountEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountResponse>> HandleAsync(MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.AccountRequest request, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.SchemaShapes.Openapi.Endpoints.CreateAccountEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.SchemaShapes.Openapi.Endpoints.CreateProductEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.Product>> HandleAsync(MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.Product request, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.SchemaShapes.Openapi.Endpoints.CreateProductEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.SchemaShapes.Openapi.Endpoints.GetCatalogEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.SchemaShapes.Openapi.Contracts.CatalogDetail>, Microsoft.AspNetCore.Http.HttpResults.NotFound>> HandleAsync(System.Guid catalogId, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.SchemaShapes.Openapi.Endpoints.GetCatalogEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly TypeReuse
+
+public sealed record MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.Character : System.IEquatable<MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.Character>
+  public .ctor()
+  public required MinimalOpenAPI.Samples.TypeReuse.Domain.GameContext GameContext { get; init; }
+  public required MinimalOpenAPI.Samples.TypeReuse.Domain.PostalAddress Home { get; init; }
+  public required int Id { get; init; }
+  public required string Name { get; init; }
+  public required MinimalOpenAPI.Samples.TypeReuse.Domain.Realm Region { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.NewCharacter : System.IEquatable<MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.NewCharacter>
+  public .ctor()
+  public required MinimalOpenAPI.Samples.TypeReuse.Domain.PostalAddress Home { get; init; }
+  public required string Name { get; init; }
+  public required MinimalOpenAPI.Samples.TypeReuse.Domain.Realm Region { get; init; }
+
+public class MinimalOpenAPI.Samples.TypeReuse.Openapi.Endpoints.CreateCharacterEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.Character>> HandleAsync(MinimalOpenAPI.Samples.TypeReuse.Domain.GameContext gameContext, MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.NewCharacter request, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.TypeReuse.Openapi.Endpoints.CreateCharacterEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.TypeReuse.Openapi.Endpoints.ListCharactersEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.TypeReuse.Openapi.Contracts.Character[]>> HandleAsync(MinimalOpenAPI.Samples.TypeReuse.Domain.GameContext gameContext, System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.TypeReuse.Openapi.Endpoints.ListCharactersEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+// assembly UnionsAndEnums
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Adoption : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Adoption>
+  public .ctor()
+  public required string Adopter { get; init; }
+  public required int PetId { get; init; }
+
+public union MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.AdoptionOutcome
+  public .ctor(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Adoption value)
+  public .ctor(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetStatus value)
+  public object? Value { get; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Cat : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Cat>
+  public .ctor()
+  public required int Lives { get; init; }
+  public required string Name { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Dog : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Dog>
+  public .ctor()
+  public required string Breed { get; init; }
+  public required string Name { get; init; }
+
+public union MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Pet
+  public .ctor(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Cat value)
+  public .ctor(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Dog value)
+  public object? Value { get; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetRecord : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetRecord>
+  public .ctor()
+  public required int Id { get; init; }
+  public required MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Pet Pet { get; init; }
+  public required MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetStatus Status { get; init; }
+
+public enum MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetStatus
+  Available = 0
+  Adopted = 1
+  OnHold = 2
+
+public enum MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Region
+  NorthEast = 0
+  SouthWest = 1
+
+public enum MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.SortOrder
+  Name = 0
+  Newest = 1
+
+public class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.AdoptionOutcome>, MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundProblem>> HandleAsync(int id, MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundProblem : Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundResponse>
+  public .ctor(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundResponse value)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public int? StatusCode { get; }
+  public MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundResponse Value { get; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundResponse : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.NotFoundResponse>
+  public .ctor()
+  public required int PetId { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointBase.Request>
+  public .ctor()
+  public required string Adopter { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.AdoptPetEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.ListPetsEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Pet[]>> HandleAsync(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Region region, MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.ListPetsEndpointBase.Parameters parameters, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.ListPetsEndpointBase.Parameters : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.ListPetsEndpointBase.Parameters>
+  public .ctor()
+  public MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetStatus[]? Status { get; init; }
+  public MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.SortOrder? XSort { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.ListPetsEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.RegisterPetEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetRecord>, MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.RegisterPetEndpointBase.BadRequestProblem>> HandleAsync(MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Region region, MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.Pet request, System.Threading.CancellationToken cancellationToken)
+
+public sealed class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.RegisterPetEndpointBase.BadRequestProblem : Microsoft.AspNetCore.Http.IResult, Microsoft.AspNetCore.Http.IStatusCodeHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult, Microsoft.AspNetCore.Http.IValueHttpResult<Microsoft.AspNetCore.Mvc.ProblemDetails>
+  public .ctor(Microsoft.AspNetCore.Mvc.ProblemDetails value)
+  public System.Threading.Tasks.Task ExecuteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext)
+  public int? StatusCode { get; }
+  public Microsoft.AspNetCore.Mvc.ProblemDetails Value { get; }
+
+public abstract class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.RegisterPetEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.OkResponse>> HandleAsync(int id, MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.OkResponse : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.OkResponse>
+  public .ctor()
+  public string? Caption { get; init; }
+  public required string FileName { get; init; }
+  public required long Length { get; init; }
+  public required MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetStatus Status { get; init; }
+  public string? TakenBy { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.Request>
+  public .ctor()
+  public string? Caption { get; init; }
+  public MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.RequestDetails? Details { get; init; }
+  public required Microsoft.AspNetCore.Http.IFormFile Photo { get; init; }
+  public required MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.PetStatus Status { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.RequestDetails : System.IEquatable<MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointBase.RequestDetails>
+  public .ctor()
+  public MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.SortOrder? Sort { get; init; }
+  public string? TakenBy { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Endpoints.UploadPhotoEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+

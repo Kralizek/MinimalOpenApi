@@ -15,6 +15,7 @@ Each sample demonstrates one clear capability area so you can find exactly what 
 | [GeneratedFiles](GeneratedFiles/README.md) | `EmitCompilerGeneratedFiles` — how to see and inspect the C# source that MinimalOpenAPI generates. |
 | [TypeReuse](TypeReuse/README.md) | Strongly typed identifiers and existing contracts reused with `<MinimalOpenApiType>`, with their JSON converters. |
 | [ClassLibrary](ClassLibrary/README.md) | Contracts and handlers in class libraries (`Microsoft.NET.Sdk`) consumed by a separate web host. |
+| [UnionsAndEnums](UnionsAndEnums/README.md) | Native `oneOf` unions and generated enums as JSON payloads and route, query, header and multipart inputs; handlers with a mockable dependency. |
 | [SmokeTest](SmokeTest/README.md) | CI/package-consumption validation via `PackageReference`. Not the recommended learning sample. |
 | [ClassLibrarySmokeTest](ClassLibrarySmokeTest/README.md) | CI/package-consumption validation of the class-library layout; the published host is run and exercised over HTTP. |
 

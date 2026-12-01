@@ -114,6 +114,22 @@ public sealed class GetItemEndpoint(IItemRepository repository)
 
 No manual route registration or handler registration is required.
 
+### 4. Unit-test the handler
+
+A handler is an ordinary class: a test project references the application, constructs the handler with its
+dependencies, calls `HandleAsync` and inspects the typed result, without an HTTP host.
+
+```csharp
+var handler = new GetItemEndpoint(new InMemoryItemRepository());
+
+var result = await handler.HandleAsync(Guid.NewGuid(), CancellationToken.None);
+
+Assert.That(result.Result, Is.TypeOf<NotFound>());
+```
+
+See [Unit-testing handlers](docs/testing-handlers.md) for request and parameter records, multipart files,
+unions, problem wrappers and test doubles.
+
 ## What gets generated
 
 For each OpenAPI document, the incremental source generator emits:
@@ -475,6 +491,7 @@ MinimalOpenAPI organizes emitted files beneath `MinimalOpenApi/{SpecName}/`, spl
 | [`MultipartNested`](sample/MultipartNested) | File uploads and nested form objects. |
 | [`TypeReuse`](sample/TypeReuse) | Strongly typed identifiers and existing contracts reused with `<MinimalOpenApiType>`, with their JSON converters. |
 | [`ClassLibrary`](sample/ClassLibrary) | Contracts and handlers in class libraries consumed by a separate host. |
+| [`UnionsAndEnums`](sample/UnionsAndEnums) | Native schema unions and generated enums in handler signatures, with handlers that are unit-tested directly. |
 | [`SmokeTest`](sample/SmokeTest) | Clean downstream consumption of the packed NuGet artifact. |
 | [`ClassLibrarySmokeTest`](sample/ClassLibrarySmokeTest) | The class-library layout consuming the packed NuGet artifact, published and run in CI. |
 

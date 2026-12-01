@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!--
+      Built for both supported frameworks: tests/MinimalOpenAPI.ConsumerTests compares the handler-facing
+      API generated for each against one baseline. Run it with `dotnet run -f net10.0` (or net11.0).
+    -->
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MinimalOpenAPI.Samples.UnionsAndEnums</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Schema unions need the System.Text.Json 11 union API; net11.0 has it in the framework. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <!--
+    In the NuGet scenario a consumer would have:
+      <PackageReference Include="MinimalOpenAPI" />
+    and the build/buildTransitive targets would be imported automatically.
+
+    In this project-reference dev scenario we import the targets explicitly.
+  -->
+  <Import Project="../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets" />
+
+  <ItemGroup>
+    <OpenApi Include="openapi.yaml" PublishAs="/openapi/v1.yaml" />
+  </ItemGroup>
+
+</Project>

@@ -110,6 +110,12 @@ public sealed class GetTodoEndpoint(ITodoStore store)
 
 Do not call `base.HandleAsync(...)`; the base implementation throws `NotImplementedException` by design.
 
+Unit-test handlers directly: construct the handler with its dependencies, build the generated `Request`,
+`Parameters` and contract records with object initializers, call `HandleAsync` and inspect the typed result
+(`Results<...>.Result`, problem wrapper `Value`). No host is needed, and tests must not use generated
+infrastructure (enum codecs, union classifiers, `EnumParameter` adapters) or reflection. See
+[Unit-testing handlers](testing-handlers.md).
+
 ## Handler response ownership (1.1+)
 
 The authored OpenAPI contract lists **all** HTTP responses callers can observe. The generated handler only needs types for responses it actually produces; authentication, authorization or exception middleware may produce other statuses. Filtering changes handler signatures only, **never** the contract or endpoint response metadata.
