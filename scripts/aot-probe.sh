@@ -82,7 +82,7 @@ extract_warnings() {
         # AotProbe.<Document> namespaces.
         # Output of other source generators in the same compilation (ASP.NET Core's validation generator, RDG,
         # System.Text.Json) is the framework's, even when it names the probe's types.
-        if grep -qE '/generated/(Microsoft\.(AspNetCore|Extensions)\.[^/]+|System\.Text\.Json\.SourceGeneration)/|Microsoft\.Extensions\.Validation\.Generated\.|Microsoft\.AspNetCore\.Http\.Generated\.' <<<"$line"; then
+        if grep -qE '/(Microsoft\.Extensions\.Validation\.ValidationsGenerator|Microsoft\.AspNetCore\.Http\.RequestDelegateGenerator|System\.Text\.Json\.SourceGeneration)/|Microsoft\.Extensions\.Validation\.Generated\.|Microsoft\.AspNetCore\.Http\.Generated\.' <<<"$line"; then
           origin="other-generators"
         elif grep -qE '/generated/(net[0-9.]+/)?MinimalOpenAPI/|MinimalOpenAPI.Generator.MinimalOpenApiGenerator/|AotProbe\.(Json|Parameters|Files|Multipart|Unions|Configuration|Validation|Catalog)\.|MinimalOpenApiGenerated' <<<"$line"; then
           origin="generated"

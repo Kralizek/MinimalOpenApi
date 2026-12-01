@@ -68,3 +68,16 @@ reports an error emits nothing) stays identical and the analysis is not duplicat
 2. Ask on dotnet/roslyn#83089 about the stability and timeline of `RegisterPreCompilationSourceOutput`.
 3. Refactor `GenerateForDocument` into the pure sources-and-diagnostics function. This is worth doing first, because it is useful without the split and keeps the current generator's output unchanged.
 4. Add the `roslyn5.9` build with the two-phase registration, and run the generator tests against both builds.
+
+## Follow-up experiments
+
+The uncertainties above were investigated further; the results are in [../INVESTIGATION.md](../INVESTIGATION.md).
+This project holds the in-memory parts, run against the production generator (`MoaHarness.cs`):
+
+| Tests | Establishes |
+|---|---|
+| `ReferencedContractsTests` | The `Endpoints` layer reads referenced contracts (marker and mapped types) before compilation from file-backed and in-memory PE references and from compilation references, with supported APIs only (`PreCompilationMetadata.cs`), and invalidates only when the contracts change. |
+| `WorkspaceReferenceTests` | Roslyn's workspace layer passes a C# project reference to the pre-compilation phase as a `CompilationReference` without a file path, which the phase reads. This is the workspace layer in process, not Visual Studio. |
+| `ClrTypeMappingTests` | For every valid `<MinimalOpenApiType>` mapping, the production generator emits byte-identical sources from the facts known before compilation. |
+
+Next step 1 above is answered for the workspace layer. Visual Studio and Rider themselves were not observed.
