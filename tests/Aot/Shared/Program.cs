@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 
 using MinimalOpenAPI;
 
@@ -22,6 +24,17 @@ public static class ProbeApp
     /// <summary>Response header naming an exception captured by <see cref="Build"/>'s middleware.</summary>
     public const string ExceptionHeader = "X-Probe-Exception";
 
+    /// <summary>
+    /// Whether this layout makes MinimalOpenAPI's endpoints visible to other source generators (the Request
+    /// Delegate Generator and ASP.NET Core's validation generator): Precompiled, PreCompilation and AutoJson*.
+    /// </summary>
+    public static bool EndpointsVisibleToGenerators =>
+#if PRECOMPILED
+        true;
+#else
+        false;
+#endif
+
     /// <summary>A feature area: one OpenAPI document (or none), registered and mapped on its own.</summary>
     public sealed record Area(string Name, Action<IServiceCollection> AddServices, Action<WebApplication> Map)
     {
@@ -32,23 +45,32 @@ public static class ProbeApp
     [
         new("app", static _ => { }, static _ => { }),
         new("json",
-            static services => Json.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints(services),
+            static services => Document(services, Json.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Json),
             static app => Json.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
         new("parameters",
-            static services => Parameters.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints(services),
+            static services => Document(services, Parameters.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Parameters),
             static app => Parameters.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
         new("files",
-            static services => Files.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints(services),
+            static services => Document(services, Files.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Files),
             static app => Files.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
         new("multipart",
-            static services => Multipart.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints(services),
+            static services => Document(services, Multipart.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Multipart),
             static app => Multipart.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
+        new("multipart-params",
+            static services => Document(services, Multipart.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Multipart),
+            static app => MultipartParameterMapping.Map(app)),
         new("unions",
-            static services => Unions.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints(services),
+            static services => Document(services, Unions.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Unions),
             static app => Unions.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
         new("configuration",
-            static services => Configuration.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints(services),
+            static services => Document(services, Configuration.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Configuration),
             static app => Configuration.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
+        new("validation",
+            static services => Document(services, Validation.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Validation),
+            static app => Validation.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
+        new("catalog",
+            static services => Document(services, Catalog.Endpoints.MinimalOpenApiGeneratedServiceCollectionExtensions.AddGeneratedEndpoints, JsonMetadata.Catalog),
+            static app => Catalog.Endpoints.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.MapEndpoints(app, app.MapGroup(string.Empty))),
         new("publishing", static _ => { }, static app => app.MapOpenApiSchemas()),
     ];
 
@@ -65,16 +87,19 @@ public static class ProbeApp
         if (area is null)
         {
             builder.Services.AddMinimalOpenApi();
+#if AUTO_JSON
+            // A second call must not register MinimalOpenAPI's serializer contexts twice.
+            builder.Services.AddMinimalOpenApi();
+#endif
         }
         else
         {
             area.AddServices(builder.Services);
         }
 
-#if !SINGLE_PROJECT
-        builder.Services.ConfigureHttpJsonOptions(static options
-            => options.SerializerOptions.TypeInfoResolverChain.Insert(0, ProbeJsonContext.Default));
-#endif
+        // ASP.NET Core validation (#151): its source generator must see the endpoints to validate them.
+        builder.Services.AddValidation();
+        ConsumerJson.Configure(builder.Services);
 
         var app = builder.Build();
 
@@ -96,12 +121,17 @@ public static class ProbeApp
         });
         app.UseRouting();
 
-        // An endpoint the application maps itself: the Request Delegate Generator intercepts this call.
+        // Endpoints the application maps itself: the Request Delegate Generator intercepts these calls.
         app.MapGet("/app/health", static () => "healthy");
+        app.MapGet("/app/info", static () => TypedResults.Ok(new AppInfo("probe", Areas.Count)));
+        app.MapPost("/app/validated", static (AppValidated body) => TypedResults.Ok(body));
+        app.MapGet("/app/json-resolvers", static (ConsumerJson.ResolverChainSnapshot snapshot, IOptions<JsonOptions> options)
+            => options.Value is not null ? string.Join(",", snapshot.Resolvers) : string.Empty);
 
         if (area is null)
         {
             app.MapMinimalOpenApiEndpoints();
+            MultipartParameterMapping.Map(app);
             app.MapOpenApiSchemas();
         }
         else
@@ -110,6 +140,13 @@ public static class ProbeApp
         }
 
         return app;
+    }
+
+    /// <summary>Registers one document's services, and in the AutoJson layouts its generated JSON metadata.</summary>
+    private static void Document(IServiceCollection services, Func<IServiceCollection, IServiceCollection> addGeneratedEndpoints, Action<IServiceCollection>? json)
+    {
+        addGeneratedEndpoints(services);
+        json?.Invoke(services);
     }
 
     /// <summary>Starts the app on a random loopback port and returns a client for it.</summary>
@@ -121,19 +158,21 @@ public static class ProbeApp
         return (app, new HttpClient { BaseAddress = new Uri(address) });
     }
 
-    /// <summary>Runs both phases and prints one line per check; returns the number of failed checks.</summary>
+    /// <summary>
+    /// Runs both phases and prints one line per check; returns the number of failed checks, not counting the
+    /// expected failures of checks that need generator-visible endpoints in layouts that lack them.
+    /// </summary>
     public static async Task<int> RunSelfTestAsync(TextWriter output)
     {
-        var failures = 0;
-
         var (app, client) = await StartAsync();
+        ProbeChecks.Result combined;
         await using (app)
         using (client)
         {
-            failures += await ProbeChecks.RunAsync(client, ProbeChecks.All, "combined", output);
+            combined = await ProbeChecks.RunAsync(client, ProbeChecks.All, "combined", output);
         }
 
-        var isolatedFailures = 0;
+        var isolated = new ProbeChecks.Result(0, 0, 0);
         foreach (var area in Areas)
         {
             var checks = ProbeChecks.All.Where(check => check.Area == area.Name).ToList();
@@ -141,14 +180,41 @@ public static class ProbeApp
             await using (app)
             using (client)
             {
-                isolatedFailures += await ProbeChecks.RunAsync(client, checks, "isolated", output);
+                isolated += await ProbeChecks.RunAsync(client, checks, "isolated", output);
             }
         }
 
-        output.WriteLine($"[SUMMARY] combined {ProbeChecks.All.Count - failures}/{ProbeChecks.All.Count} passed");
-        output.WriteLine($"[SUMMARY] isolated {ProbeChecks.All.Count - isolatedFailures}/{ProbeChecks.All.Count} passed");
-        return failures + isolatedFailures;
+        output.WriteLine($"[SUMMARY] combined {combined.Passed}/{ProbeChecks.All.Count} passed, {combined.ExpectedFailures} expected failures");
+        output.WriteLine($"[SUMMARY] isolated {isolated.Passed}/{ProbeChecks.All.Count} passed, {isolated.ExpectedFailures} expected failures");
+        return combined.Failed + isolated.Failed;
     }
+}
+
+/// <summary>
+/// Each document's generated JSON metadata registration: emitted by the relay generator in the AutoJson
+/// layouts (experiment 4), absent elsewhere.
+/// </summary>
+internal static class JsonMetadata
+{
+#if AUTO_JSON
+    public static readonly Action<IServiceCollection> Json = global::AotProbe.Json.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Parameters = global::AotProbe.Parameters.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Files = global::AotProbe.Files.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Multipart = global::AotProbe.Multipart.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Unions = global::AotProbe.Unions.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Configuration = global::AotProbe.Configuration.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Validation = global::AotProbe.Validation.Endpoints.MinimalOpenApiJson.Register;
+    public static readonly Action<IServiceCollection> Catalog = global::AotProbe.Catalog.Endpoints.MinimalOpenApiJson.Register;
+#else
+    public static readonly Action<IServiceCollection>? Json = null;
+    public static readonly Action<IServiceCollection>? Parameters = null;
+    public static readonly Action<IServiceCollection>? Files = null;
+    public static readonly Action<IServiceCollection>? Multipart = null;
+    public static readonly Action<IServiceCollection>? Unions = null;
+    public static readonly Action<IServiceCollection>? Configuration = null;
+    public static readonly Action<IServiceCollection>? Validation = null;
+    public static readonly Action<IServiceCollection>? Catalog = null;
+#endif
 }
 
 public static class Program

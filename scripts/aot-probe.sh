@@ -61,7 +61,7 @@ case "$(uname -m)" in
   aarch64|arm64) rid="linux-arm64" ;;
 esac
 
-variants=(Host SingleProject Precompiled PreCompilation)
+variants=(Host SingleProject Precompiled PreCompilation AutoJson AutoJsonSplit)
 frameworks=(net10.0 net11.0)
 jit_failed=0
 
@@ -100,7 +100,13 @@ extract_warnings() {
 }
 
 # Prints "passed/total" of a self-test phase, or why there is none.
-phase_summary() { grep -oE "^\[SUMMARY\] $2 [0-9]+/[0-9]+" "$1" 2>/dev/null | grep -oE "[0-9]+/[0-9]+" || echo "no result"; }
+#   "52/54 (2 xfail)": expected failures (XFAIL) are known gaps of the layout or runtime, not counted as failures.
+phase_summary() {
+  local line
+  line="$(grep -E "^\[SUMMARY\] $2 " "$1" 2>/dev/null | head -1)"
+  [[ -z "$line" ]] && { echo "no result"; return; }
+  sed -E 's/^\[SUMMARY\] [a-z]+ ([0-9]+\/[0-9]+) passed, ([0-9]+) expected failures.*/\1 (\2 xfail)/' <<< "$line"
+}
 
 count_origin() { awk -F'\t' -v o="$2" '$1 == o' "$1" | wc -l | tr -d ' '; }
 
@@ -215,6 +221,12 @@ done
           grep '^\[FAIL\] isolated' "$dir/native-selftest.log" | sed -E 's/^\[FAIL\] isolated \| /- /'
         else
           echo "None."
+        fi
+        if grep -qE '^\[X(FAIL|PASS)\] isolated' "$dir/native-selftest.log"; then
+          echo
+          echo "### Expected failures (XFAIL) and unexpected passes (XPASS), one app per area"
+          echo
+          grep -E '^\[X(FAIL|PASS)\] isolated' "$dir/native-selftest.log" | sed -E 's/^\[(X[A-Z]+)\] isolated \| /- **\1** /' | cut -c1-260
         fi
       else
         echo "### Native self-test"

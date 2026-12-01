@@ -3,23 +3,41 @@
   <!--
     The probe's OpenAPI documents, one per feature area, so the self-test can map each area on its own
     (see ProbeApp.Areas). Every probe project imports this file and sets AotProbeGenerate:
-      Contracts            MinimalOpenAPI.Aot.Contracts
-      Endpoints            MinimalOpenAPI.Aot.Host (DTOs from the Contracts library)
-      Contracts;Endpoints  MinimalOpenAPI.Aot.SingleProject and MinimalOpenAPI.Aot.Precompiled
+      Contracts            MinimalOpenAPI.Aot.Contracts (every document but catalog)
+                           MinimalOpenAPI.Aot.Catalog (only catalog, with AotProbeCatalogOnly=true)
+      Endpoints            MinimalOpenAPI.Aot.Host and AutoJsonSplit (DTOs from the two libraries)
+      Contracts;Endpoints  the single-project layouts
     Absolute paths keep the schema ids (a hash of the path) equal in every project.
   -->
   <PropertyGroup>
     <_AotProbeDocuments>$(MSBuildThisFileDirectory)MinimalOpenAPI.Aot.Contracts/openapi/</_AotProbeDocuments>
+    <_AotProbeCatalog>$(MSBuildThisFileDirectory)MinimalOpenAPI.Aot.Catalog/openapi/catalog.yaml</_AotProbeCatalog>
     <_AotProbePublishAs Condition="$(AotProbeGenerate.Contains('Endpoints'))">/openapi/json.yaml</_AotProbePublishAs>
+    <_AotProbeGeneratesContracts>$(AotProbeGenerate.Contains('Contracts'))</_AotProbeGeneratesContracts>
   </PropertyGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(AotProbeCatalogOnly)' != 'true'">
     <OpenApi Include="$(_AotProbeDocuments)json.yaml" Namespace="Json" Generate="$(AotProbeGenerate)" PublishAs="$(_AotProbePublishAs)" />
     <OpenApi Include="$(_AotProbeDocuments)parameters.yaml" Namespace="Parameters" Generate="$(AotProbeGenerate)" />
     <OpenApi Include="$(_AotProbeDocuments)files.yaml" Namespace="Files" Generate="$(AotProbeGenerate)" />
     <OpenApi Include="$(_AotProbeDocuments)multipart.yaml" Namespace="Multipart" Generate="$(AotProbeGenerate)" />
     <OpenApi Include="$(_AotProbeDocuments)unions.yaml" Namespace="Unions" Generate="$(AotProbeGenerate)" />
     <OpenApi Include="$(_AotProbeDocuments)configuration.yaml" Namespace="Configuration" Generate="$(AotProbeGenerate)" />
+    <OpenApi Include="$(_AotProbeDocuments)validation.yaml" Namespace="Validation" Generate="$(AotProbeGenerate)" />
+
+    <!-- A consumer-owned mapped type, declared where the contracts are generated; Endpoints projects inherit it. -->
+    <MinimalOpenApiType Include="Money" OpenApiFile="$(_AotProbeDocuments)json.yaml" ClrType="AotProbe.Model.Money"
+                        Condition="'$(_AotProbeGeneratesContracts)' == 'true'" />
+  </ItemGroup>
+
+  <!-- The catalog's contracts come from a second library in the split layouts. -->
+  <ItemGroup Condition="'$(AotProbeCatalogOnly)' == 'true' or '$(MSBuildProjectName)' != 'MinimalOpenAPI.Aot.Contracts'">
+    <OpenApi Include="$(_AotProbeCatalog)" Namespace="Catalog" Generate="$(AotProbeGenerate)" />
+  </ItemGroup>
+
+  <!-- The consumer-owned Money type, compiled into every project that generates the json contracts. -->
+  <ItemGroup Condition="'$(_AotProbeGeneratesContracts)' == 'true' and '$(AotProbeCatalogOnly)' != 'true' and '$(MSBuildProjectName)' != 'MinimalOpenAPI.Aot.Contracts'">
+    <Compile Include="$(MSBuildThisFileDirectory)MinimalOpenAPI.Aot.Contracts/Model/*.cs" LinkBase="Model" />
   </ItemGroup>
 
 </Project>

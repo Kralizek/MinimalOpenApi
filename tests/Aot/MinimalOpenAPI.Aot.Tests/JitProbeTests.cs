@@ -4,7 +4,11 @@ using NUnit.Framework;
 
 namespace AotProbe.Tests;
 
-/// <summary>Every check of the Native AOT probe must pass on JIT, in both phases of the self-test.</summary>
+/// <summary>
+/// Every check of the Native AOT probe must pass on JIT, in both phases of the self-test. Checks expected
+/// to fail in this layout and runtime (<see cref="ProbeChecks.Check.ExpectedToFail"/>, for example #151 when
+/// generators cannot see MinimalOpenAPI's endpoints) must fail, so a fix is noticed.
+/// </summary>
 [TestFixture]
 public sealed class JitProbeTests
 {
@@ -24,7 +28,7 @@ public sealed class JitProbeTests
     }
 
     [TestCaseSource(nameof(Checks))]
-    public Task Combined(ProbeChecks.Check check) => check.Run(_client);
+    public Task Combined(ProbeChecks.Check check) => RunAsync(check, _client);
 
     [TestCaseSource(nameof(Checks))]
     public async Task Isolated(ProbeChecks.Check check)
@@ -33,6 +37,18 @@ public sealed class JitProbeTests
         var (app, client) = await ProbeApp.StartAsync(area);
         await using (app)
         using (client)
+        {
+            await RunAsync(check, client);
+        }
+    }
+
+    private static async Task RunAsync(ProbeChecks.Check check, HttpClient client)
+    {
+        if (check.ExpectedToFail)
+        {
+            Assert.That(async () => await check.Run(client), Throws.Exception, "an expected failure now passes: update the check");
+        }
+        else
         {
             await check.Run(client);
         }

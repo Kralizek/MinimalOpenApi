@@ -2,7 +2,9 @@ openapi: "3.0.3"
 info:
   title: Native AOT probe - multipart
   version: "1.0.0"
-  description: A multipart form with IFormFile, a file list, a field and a nested field (#128).
+  description: >
+    A multipart form with a required file, a file list, required scalar and generated enum fields, an
+    optional string list and a nested object (#128).
 paths:
   /uploads:
     post:
@@ -13,7 +15,7 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file]
+              required: [file, category, count]
               properties:
                 file:
                   type: string
@@ -23,6 +25,15 @@ paths:
                   items:
                     type: string
                     format: binary
+                category:
+                  $ref: '#/components/schemas/Category'
+                count:
+                  type: integer
+                  format: int32
+                labels:
+                  type: array
+                  items:
+                    type: string
                 description:
                   type: string
                 metadata:
@@ -30,6 +41,9 @@ paths:
                   properties:
                     title:
                       type: string
+                    rank:
+                      type: integer
+                      format: int32
       responses:
         "200":
           description: Summary of the received form.
@@ -40,9 +54,13 @@ paths:
 
 components:
   schemas:
+    Category:
+      type: string
+      enum: [user-docs, images]
+
     UploadSummary:
       type: object
-      required: [fileName, length, attachmentCount]
+      required: [fileName, length, attachmentCount, category, count]
       properties:
         fileName:
           type: string
@@ -52,7 +70,19 @@ components:
         attachmentCount:
           type: integer
           format: int32
+        category:
+          $ref: '#/components/schemas/Category'
+        count:
+          type: integer
+          format: int32
+        labels:
+          type: array
+          items:
+            type: string
         description:
           type: string
         title:
           type: string
+        rank:
+          type: integer
+          format: int32
