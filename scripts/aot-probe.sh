@@ -25,6 +25,8 @@
 #               Without it the script runs in the current Linux environment, which needs the Native AOT
 #               prerequisites (clang, zlib1g-dev) and the .NET 11 SDK.
 #   output-dir  defaults to artifacts/aot-probe. summary.md there is the report.
+#
+# AOT_PROBE_REPORT_ONLY=1 rebuilds summary.md from the logs of an earlier run in output-dir.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -61,7 +63,7 @@ case "$(uname -m)" in
   aarch64|arm64) rid="linux-arm64" ;;
 esac
 
-variants=(Host SingleProject Precompiled PreCompilation)
+variants=(Host SingleProject Precompiled PreCompilation AutoJson AutoJsonSplit)
 frameworks=(net10.0 net11.0)
 jit_failed=0
 
@@ -78,7 +80,11 @@ extract_warnings() {
         # Generated files are under obj/.../generated/MinimalOpenAPI/, or compiled as source by the
         # Precompiled layout from obj/generated/<tfm>/MinimalOpenAPI/. Generated types live in the
         # AotProbe.<Document> namespaces.
-        if grep -qE '/generated/(net[0-9.]+/)?MinimalOpenAPI/|MinimalOpenAPI.Generator.MinimalOpenApiGenerator/|AotProbe\.(Json|Parameters|Files|Multipart|Unions|Configuration)\.|MinimalOpenApiGenerated' <<<"$line"; then
+        # Output of other source generators in the same compilation (ASP.NET Core's validation generator, RDG,
+        # System.Text.Json) is the framework's, even when it names the probe's types.
+        if grep -qE '/(Microsoft\.Extensions\.Validation\.ValidationsGenerator|Microsoft\.AspNetCore\.Http\.RequestDelegateGenerator|System\.Text\.Json\.SourceGeneration)/|Microsoft\.Extensions\.Validation\.Generated\.|Microsoft\.AspNetCore\.Http\.Generated\.' <<<"$line"; then
+          origin="other-generators"
+        elif grep -qE '/generated/(net[0-9.]+/)?MinimalOpenAPI/|MinimalOpenAPI.Generator.MinimalOpenApiGenerator/|AotProbe\.(Json|Parameters|Files|Multipart|Unions|Configuration|Validation|Catalog)\.|MinimalOpenApiGenerated' <<<"$line"; then
           origin="generated"
         elif grep -qE '/src/MinimalOpenAPI/|MinimalOpenAPI\.(Enums|MinimalOpenApi|OpenApi|ServiceCollection|EndpointRouteBuilder|HandlerArgument)|: MinimalOpenAPI\.' <<<"$line"; then
           origin="runtime"
@@ -100,14 +106,27 @@ extract_warnings() {
 }
 
 # Prints "passed/total" of a self-test phase, or why there is none.
-phase_summary() { grep -oE "^\[SUMMARY\] $2 [0-9]+/[0-9]+" "$1" 2>/dev/null | grep -oE "[0-9]+/[0-9]+" || echo "no result"; }
+#   "52/54 (2 xfail)": expected failures (XFAIL) are known gaps of the layout or runtime, not counted as failures.
+phase_summary() {
+  local line
+  line="$(grep -E "^\[SUMMARY\] $2 " "$1" 2>/dev/null | head -1)"
+  [[ -z "$line" ]] && { echo "no result"; return; }
+  sed -E 's/^\[SUMMARY\] [a-z]+ ([0-9]+\/[0-9]+) passed, ([0-9]+) expected failures.*/\1 (\2 xfail)/' <<< "$line"
+}
 
 count_origin() { awk -F'\t' -v o="$2" '$1 == o' "$1" | wc -l | tr -d ' '; }
 
-echo "::group::Restore"
-dotnet restore tests/Aot/MinimalOpenAPI.Aot.Host/MinimalOpenAPI.Aot.Host.csproj -r "$rid" > "$out/restore.log" 2>&1
-dotnet restore tests/Aot/MinimalOpenAPI.Aot.SingleProject/MinimalOpenAPI.Aot.SingleProject.csproj -r "$rid" >> "$out/restore.log" 2>&1
-echo "::endgroup::"
+# AOT_PROBE_REPORT_ONLY=1 rebuilds summary.md from the logs of an earlier run in output-dir (for example after
+# changing how warnings are classified) without building, publishing or running anything.
+report_only="${AOT_PROBE_REPORT_ONLY:-}"
+
+if [[ -z "$report_only" ]]; then
+  echo "Generated $(date -u +%Y-%m-%dT%H:%MZ) on $rid with $(dotnet --version) from $(git -C "$repo_root" rev-parse --short HEAD 2>/dev/null || echo 'an unknown commit')." > "$out/environment.txt"
+  echo "::group::Restore"
+  dotnet restore tests/Aot/MinimalOpenAPI.Aot.Host/MinimalOpenAPI.Aot.Host.csproj -r "$rid" > "$out/restore.log" 2>&1
+  dotnet restore tests/Aot/MinimalOpenAPI.Aot.SingleProject/MinimalOpenAPI.Aot.SingleProject.csproj -r "$rid" >> "$out/restore.log" 2>&1
+  echo "::endgroup::"
+fi
 
 # ── Analyzer view: libraries marked IsAotCompatible ─────────────────────────────────────────────
 analyzer_rows=()
@@ -116,10 +135,12 @@ for tfm in "${frameworks[@]}"; do
   log="$out/analyzers-$tfm.log"
   # The MinimalOpenAPI runtime is built for net10.0 only in the project-reference layout; the packed
   # package carries a net11.0 build too, so both are analyzed here directly.
-  {
-    dotnet build src/MinimalOpenAPI/MinimalOpenAPI.csproj -f "$tfm" -c Release --no-incremental -p:IsAotCompatible=true
-    dotnet build tests/Aot/MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj -f "$tfm" -c Release --no-incremental -p:IsAotCompatible=true
-  } > "$log" 2>&1 || true
+  if [[ -z "$report_only" ]]; then
+    {
+      dotnet build src/MinimalOpenAPI/MinimalOpenAPI.csproj -f "$tfm" -c Release --no-incremental -p:IsAotCompatible=true
+      dotnet build tests/Aot/MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj -f "$tfm" -c Release --no-incremental -p:IsAotCompatible=true
+    } > "$log" 2>&1 || true
+  fi
   extract_warnings "$log" > "$out/analyzers-$tfm.warnings.tsv" || true
   analyzer_rows+=("| $tfm | $(count_origin "$out/analyzers-$tfm.warnings.tsv" generated) | $(count_origin "$out/analyzers-$tfm.warnings.tsv" runtime) |")
   echo "::endgroup::"
@@ -132,6 +153,15 @@ for variant in "${variants[@]}"; do
   for tfm in "${frameworks[@]}"; do
     name="$variant-$tfm"
     dir="$out/$name"
+    if [[ -n "$report_only" ]]; then
+      publish="FAILED"
+      grep -q '^\[SUMMARY\]' "$dir/native-selftest.log" 2>/dev/null && publish="ok"
+      jit_summary="$(phase_summary "$dir/jit-selftest.log" combined) / $(phase_summary "$dir/jit-selftest.log" isolated) / $(phase_summary "$dir/jit-selftest.log" target)"
+      extract_warnings "$dir/publish.log" > "$dir/warnings.tsv" || true
+      rows+=("| $variant | $tfm | $jit_summary | $publish | $(phase_summary "$dir/native-selftest.log" combined) | $(phase_summary "$dir/native-selftest.log" isolated) | $(phase_summary "$dir/native-selftest.log" target) | $(count_origin "$dir/warnings.tsv" generated) | $(count_origin "$dir/warnings.tsv" runtime) | $(count_origin "$dir/warnings.tsv" probe) | $(count_origin "$dir/warnings.tsv" other-generators) | $(count_origin "$dir/warnings.tsv" framework) |")
+      continue
+    fi
+
     rm -rf "$dir"
     mkdir -p "$dir"
 
@@ -142,7 +172,7 @@ for variant in "${variants[@]}"; do
       jit="FAIL"
       jit_failed=1
     fi
-    jit_summary="$(phase_summary "$dir/jit-selftest.log" combined) / $(phase_summary "$dir/jit-selftest.log" isolated)"
+    jit_summary="$(phase_summary "$dir/jit-selftest.log" combined) / $(phase_summary "$dir/jit-selftest.log" isolated) / $(phase_summary "$dir/jit-selftest.log" target)"
     echo "::endgroup::"
 
     echo "::group::Native AOT publish ($name)"
@@ -158,15 +188,17 @@ for variant in "${variants[@]}"; do
 
     native_combined="not run"
     native_isolated="not run"
+    native_target="not run"
     if [[ "$publish" == "ok" ]]; then
       echo "::group::Native self-test ($name)"
       timeout 120 "$dir/bin/MinimalOpenAPI.Aot.$variant" --self-test > "$dir/native-selftest.log" 2>&1 || true
       native_combined="$(phase_summary "$dir/native-selftest.log" combined)"
       native_isolated="$(phase_summary "$dir/native-selftest.log" isolated)"
+      native_target="$(phase_summary "$dir/native-selftest.log" target)"
       echo "::endgroup::"
     fi
 
-    rows+=("| $variant | $tfm | $jit_summary | $publish | $native_combined | $native_isolated | $(count_origin "$dir/warnings.tsv" generated) | $(count_origin "$dir/warnings.tsv" runtime) | $(count_origin "$dir/warnings.tsv" probe) | $(count_origin "$dir/warnings.tsv" framework) |")
+    rows+=("| $variant | $tfm | $jit_summary | $publish | $native_combined | $native_isolated | $native_target | $(count_origin "$dir/warnings.tsv" generated) | $(count_origin "$dir/warnings.tsv" runtime) | $(count_origin "$dir/warnings.tsv" probe) | $(count_origin "$dir/warnings.tsv" other-generators) | $(count_origin "$dir/warnings.tsv" framework) |")
   done
 done
 
@@ -174,14 +206,14 @@ done
 {
   echo "# Native AOT probe (#128)"
   echo
-  echo "Generated $(date -u +%Y-%m-%dT%H:%MZ) on $rid with $(dotnet --version) from $(git -C "$repo_root" rev-parse --short HEAD 2>/dev/null || echo 'an unknown commit')."
+  cat "$out/environment.txt" 2>/dev/null || echo "Generated from logs of an unknown run."
   echo
   echo "## Matrix"
   echo
-  echo "Warnings are distinct trim/AOT warnings (IL2xxx, IL3xxx, SYSLIBxxxx) and Request Delegate Generator diagnostics (RDGxxx) from the Native AOT publish, by origin."
+  echo "Warnings are distinct trim/AOT warnings (IL2xxx, IL3xxx, SYSLIBxxxx) and Request Delegate Generator diagnostics (RDGxxx) from the Native AOT publish, by origin. *Other generators*: output of ASP.NET Core's and System.Text.Json's source generators in the same compilation."
   echo
-  echo "| Layout | TFM | JIT (combined / isolated) | AOT publish | Native combined | Native isolated | Generated | MOA runtime | Probe | Framework |"
-  echo "|---|---|---|---|---|---|---|---|---|---|"
+  echo "| Layout | TFM | JIT (combined / isolated / target) | AOT publish | Native combined | Native isolated | Native target | Generated | MOA runtime | Probe | Other generators | Framework |"
+  echo "|---|---|---|---|---|---|---|---|---|---|---|---|"
   printf '%s\n' "${rows[@]}"
   echo
   echo "## Analyzers with IsAotCompatible=true"
@@ -215,6 +247,12 @@ done
           grep '^\[FAIL\] isolated' "$dir/native-selftest.log" | sed -E 's/^\[FAIL\] isolated \| /- /'
         else
           echo "None."
+        fi
+        if grep -qE '^\[X(FAIL|PASS)\] isolated' "$dir/native-selftest.log"; then
+          echo
+          echo "### Expected failures (XFAIL) and unexpected passes (XPASS), one app per area"
+          echo
+          grep -E '^\[X(FAIL|PASS)\] isolated' "$dir/native-selftest.log" | sed -E 's/^\[(X[A-Z]+)\] isolated \| /- **\1** /' | cut -c1-260
         fi
       else
         echo "### Native self-test"

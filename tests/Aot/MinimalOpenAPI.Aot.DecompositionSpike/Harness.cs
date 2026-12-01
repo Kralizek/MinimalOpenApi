@@ -12,7 +12,7 @@ namespace AotProbe.DecompositionSpike;
 /// <summary>Builds compilations and generator drivers in memory.</summary>
 internal static class Harness
 {
-    public static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Preview);
+    public static readonly CSharpParseOptions ParseOptions = MoaHarness.ParseOptions;
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> FrameworkReferences = new(static () =>
         ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)

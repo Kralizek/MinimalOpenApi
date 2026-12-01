@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A second contracts library (catalog.yaml only), so the split layouts reference two MinimalOpenAPI libraries. -->
+  <PropertyGroup>
+    <AotProbeGenerate>Contracts</AotProbeGenerate>
+    <AotProbeCatalogOnly>true</AotProbeCatalogOnly>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <Import Project="../../../src/MinimalOpenAPI/buildTransitive/MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
+  <Import Project="../ProbeDocuments.targets" />
+
+</Project>

@@ -49,6 +49,7 @@ public sealed class CreateItemHandler : CreateItemEndpointBase
             State = request.State,
             Attributes = request.Attributes,
             Tags = request.Tags,
+            Price = request.Price,
         };
         ItemStore.Items[item.Id] = item;
         return Task.FromResult<Results<Created<ItemResponse>, BadRequestProblem>>(TypedResults.Created($"/items/{item.Id}", item));
@@ -103,8 +104,12 @@ public sealed class UploadHandler : UploadEndpointBase
             FileName = request.File.FileName,
             Length = request.File.Length,
             AttachmentCount = request.Attachments?.Count ?? 0,
+            Category = request.Category,
+            Count = request.Count,
+            Labels = request.Labels,
             Description = request.Description,
             Title = request.Metadata?.Title,
+            Rank = request.Metadata?.Rank,
         }));
 }
 
@@ -141,4 +146,24 @@ public sealed class ConfiguredEndpointConfiguration : ConfiguredEndpointConfigur
             context.HttpContext.Response.Headers["X-Configured"] = "yes";
             return await next(context);
         });
+}
+public sealed class CreateCatalogEntryHandler : AotProbe.Catalog.Endpoints.CreateCatalogEntryEndpointBase
+{
+    public override Task<Results<Ok<OkResponse>, ConflictProblem>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => Task.FromResult<Results<Ok<OkResponse>, ConflictProblem>>(
+            request.Sku == "taken"
+                ? new ConflictProblem(new ConflictResponse { Sku = request.Sku, Reason = "The SKU exists." })
+                : TypedResults.Ok(new OkResponse
+                {
+                    Sku = request.Sku,
+                    VariantCount = request.Variants.Length,
+                    Summary = new OkResponseSummary { Colors = [.. request.Variants.Select(static v => v.Color)] },
+                }));
+}
+
+public sealed class ValidateHandler : AotProbe.Validation.Endpoints.ValidateEndpointBase
+{
+    public override Task<Ok<AotProbe.Validation.Contracts.Profile>> HandleAsync(
+        string code, Parameters parameters, AotProbe.Validation.Contracts.Profile request, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(request));
 }

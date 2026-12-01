@@ -1,0 +1,66 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - catalog
+  version: "1.0.0"
+  description: >
+    A second contracts library (MinimalOpenAPI.Aot.Catalog) with inline request and response types, nested
+    inline objects and a typed problem with an inline schema (#128).
+paths:
+  /catalog:
+    post:
+      operationId: createCatalogEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sku, variants]
+              properties:
+                sku:
+                  type: string
+                variants:
+                  type: array
+                  items:
+                    type: object
+                    required: [color]
+                    properties:
+                      color:
+                        type: string
+                      stock:
+                        type: integer
+                        format: int32
+      responses:
+        "200":
+          description: The stored entry, with nested inline objects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sku, variantCount, summary]
+                properties:
+                  sku:
+                    type: string
+                  variantCount:
+                    type: integer
+                    format: int32
+                  summary:
+                    type: object
+                    required: [colors]
+                    properties:
+                      colors:
+                        type: array
+                        items:
+                          type: string
+        "409":
+          description: A typed problem with an inline schema.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [sku, reason]
+                properties:
+                  sku:
+                    type: string
+                  reason:
+                    type: string

@@ -1,0 +1,17 @@
+<Project>
+
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!--
+    Two package projects live in this folder. Without separate intermediate paths they share
+    obj/project.assets.json, so a solution-wide restore leaves only one of them with framework
+    references and the other fails to build (CS0518/CS0246). The projects pack only an analyzer and
+    have no sources: default items are off so neither globs the other's obj/ folder (CS0579).
+  -->
+  <PropertyGroup>
+    <BaseOutputPath>bin/$(MSBuildProjectName)/</BaseOutputPath>
+    <BaseIntermediateOutputPath>obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+
+</Project>

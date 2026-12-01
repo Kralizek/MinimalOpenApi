@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Packaging probe consumer. scripts/aot-packaging-probe.sh copies this folder per SDK and mode:
+      ProbeMode=package   the package with roslyn4.11 and roslyn5.9 analyzer folders
+      ProbeMode=adaptive  the package with one asset that detects the pre-compilation API at run time
+      ProbeMode=project   project references to the generator builds, selected in MSBuild
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Multi-targeted: the analyzer must load once per target framework. -->
+    <TargetFrameworks Condition="'$(ProbeSdkBand)' == '10'">net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(ProbeSdkBand)' != '10'">net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Consumer</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="contract.probe" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ProbeMode)' == 'package'">
+    <PackageReference Include="MoaPackagingProbe" Version="1.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ProbeMode)' == 'adaptive'">
+    <PackageReference Include="MoaPackagingProbe.Adaptive" Version="1.0.0" />
+  </ItemGroup>
+
+  <Import Project="ProjectReference.targets" Condition="'$(ProbeMode)' == 'project'" />
+
+</Project>

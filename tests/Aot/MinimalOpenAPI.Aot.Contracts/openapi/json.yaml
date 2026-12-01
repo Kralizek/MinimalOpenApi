@@ -118,3 +118,16 @@ components:
               type: array
               items:
                 type: string
+            price:
+              $ref: '#/components/schemas/Money'
+
+    # Mapped to the consumer-owned AotProbe.Model.Money with <MinimalOpenApiType> (ProbeDocuments.targets).
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string

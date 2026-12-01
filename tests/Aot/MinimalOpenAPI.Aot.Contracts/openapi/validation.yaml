@@ -1,0 +1,74 @@
+openapi: "3.0.3"
+info:
+  title: Native AOT probe - validation
+  version: "1.0.0"
+  description: >
+    Constraints on a JSON body, grouped query and header parameters, an enum query and a path parameter,
+    enforced by ASP.NET Core's AddValidation (#128, #151).
+paths:
+  /validated/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 3
+          maxLength: 5
+    post:
+      operationId: validate
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            minLength: 2
+        - name: level
+          in: query
+          schema:
+            $ref: '#/components/schemas/Level'
+        - name: X-Count
+          in: header
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 10
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Profile'
+      responses:
+        "200":
+          description: The validated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+
+components:
+  schemas:
+    Level:
+      type: string
+      enum: [basic, premium]
+
+    Profile:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 20
+        age:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 150
+        tags:
+          type: array
+          maxItems: 2
+          items:
+            type: string

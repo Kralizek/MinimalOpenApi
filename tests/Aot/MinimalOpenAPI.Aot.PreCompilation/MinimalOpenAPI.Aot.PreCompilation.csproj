@@ -15,6 +15,11 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
+  <!-- AotProbeRdg=true runs the Request Delegate Generator on a JIT build too (not passed to the referenced twin). -->
+  <PropertyGroup Condition="'$(AotProbeRdg)' == 'true'">
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
   <!-- scripts/aot-probe.sh sets AotProbePublish; a global PublishAot would also reach the netstandard2.0 generator projects (NETSDK1207). -->
   <PropertyGroup Condition="'$(AotProbePublish)' == 'true'">
     <PublishAot>true</PublishAot>
@@ -29,13 +34,13 @@
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false"
                       SetTargetFramework="TargetFramework=netstandard2.0"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;AotProbePublish" />
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;AotProbePublish;AotProbeRdg" />
     <!-- Builds first, so its generated files exist. Not referenced as an assembly. -->
     <ProjectReference Include="../MinimalOpenAPI.Aot.SingleProject/MinimalOpenAPI.Aot.SingleProject.csproj"
                       ReferenceOutputAssembly="false"
                       SkipGetTargetFrameworkProperties="true"
                       SetTargetFramework="TargetFramework=$(TargetFramework)"
-                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;AotProbePublish" />
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;AotProbePublish;AotProbeRdg" />
   </ItemGroup>
 
   <ItemGroup>

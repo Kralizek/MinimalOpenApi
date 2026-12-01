@@ -1,0 +1,26 @@
+<Project>
+
+  <!--
+    Project-reference consumption (MinimalOpenAPI's development scenario, where buildTransitive targets add
+    the generator project as an analyzer). NuGet's roslyn{X.Y} folder selection does not apply to project
+    references, so the targets pick the generator build from the compiler version the SDK resolved.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="$(ProbeRoot)/Generator/MoaPackagingProbe.Generator.Roslyn411.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="$(ProbeRoot)/Generator/MoaPackagingProbe.Generator.Roslyn59.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+
+  <Target Name="ProbeSelectGenerator" BeforeTargets="CoreCompile" DependsOnTargets="_ResolveCompilerVersion">
+    <PropertyGroup>
+      <_ProbeCompilerVersion>$(CompilerApiVersion.Replace('roslyn', ''))</_ProbeCompilerVersion>
+      <_ProbeGeneratorBuild Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(_ProbeCompilerVersion)', '5.9'))">Roslyn59</_ProbeGeneratorBuild>
+      <_ProbeGeneratorBuild Condition="'$(_ProbeGeneratorBuild)' == ''">Roslyn411</_ProbeGeneratorBuild>
+    </PropertyGroup>
+    <ItemGroup>
+      <Analyzer Include="$(ProbeRoot)/Generator/bin/MoaPackagingProbe.Generator.$(_ProbeGeneratorBuild)/$(Configuration)/netstandard2.0/MoaPackagingProbe.Generator.dll" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <AotProbeGenerate>Endpoints</AotProbeGenerate>
+    <!-- A path without configuration or RID: MinimalOpenAPI.Aot.AutoJsonSplit compiles the generated endpoints from here. -->
+    <CompilerGeneratedFilesOutputPath>$(MSBuildProjectDirectory)/obj/generated/$(TargetFramework)</CompilerGeneratedFilesOutputPath>
   </PropertyGroup>
 
   <!-- scripts/aot-probe.sh sets AotProbePublish; a global PublishAot would also reach the netstandard2.0 generator projects (NETSDK1207). -->
@@ -19,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../MinimalOpenAPI.Aot.Contracts/MinimalOpenAPI.Aot.Contracts.csproj" />
+    <ProjectReference Include="../MinimalOpenAPI.Aot.Catalog/MinimalOpenAPI.Aot.Catalog.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A minimal analyzer-only package of the packaging probe's generator (see ../README.md). -->
+  <PropertyGroup>
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <MinVerSkip>true</MinVerSkip>
+    <Version>1.0.0</Version>
+    <PackageId>MoaPackagingProbe.Adaptive</PackageId>
+    <Description>Native AOT investigation (#128): generator packaging probe. Not for use.</Description>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- One asset for every compiler: it detects RegisterPreCompilationSourceOutput at run time. -->
+    <ProjectReference Include="../Generator/MoaPackagingProbe.Generator.Adaptive.csproj" ReferenceOutputAssembly="false" />
+    <None Include="../Generator/bin/MoaPackagingProbe.Generator.Adaptive/$(Configuration)/netstandard2.0/MoaPackagingProbe.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+</Project>
