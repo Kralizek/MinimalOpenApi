@@ -2,7 +2,6 @@ using AotProbe.Multipart.Contracts;
 using AotProbe.Multipart.Endpoints;
 
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Primitives;
 
 using MinimalOpenAPI.Enums;
 
@@ -23,36 +22,16 @@ public static class MultipartParameterMapping
 
     public static void Map(IEndpointRouteBuilder app)
     {
-        var endpoint = app.MapPost(Path, static (
-            [FromForm(Name = "file")] IFormFile? file,
-            IFormFileCollection files,
-            [FromForm(Name = "category")] EnumParameter<Category, MinimalOpenApiEnumCodecs.CategoryCodec>? category,
-            [FromForm(Name = "count")] int? count,
-            // StringValues?, not string[]: ASP.NET Core 10's RequestDelegateFactory fails on [FromForm] string[] (500);
-            // nullable, because a non-nullable StringValues form parameter is required.
-            [FromForm(Name = "labels")] StringValues? labels,
-            [FromForm(Name = "description")] string? description,
-            [FromForm(Name = "metadata.title")] string? metadataTitle,
-            [FromForm(Name = "metadata.rank")] int? metadataRank,
-            UploadEndpointBase handler,
-            CancellationToken cancellationToken) =>
-        {
-            // The required-fields filter has run: required members are present.
-            var attachments = files.GetFiles("attachments");
-            var request = new UploadEndpointBase.Request
-            {
-                File = file!,
-                Attachments = attachments.Count > 0 ? attachments : null,
-                Category = category!.Value.Value,
-                Count = count!.Value,
-                Labels = labels is { Count: > 0 } values ? [.. values.Select(static label => label ?? string.Empty)] : null,
-                Description = description,
-                Metadata = metadataTitle is null && metadataRank is null
-                    ? null
-                    : new UploadEndpointBase.RequestMetadata { Title = metadataTitle, Rank = metadataRank },
-            };
-            return handler.HandleAsync(request, cancellationToken);
-        });
+#if PRECOMPILED
+        // The generated types are visible: the Request Delegate Generator intercepts the call.
+        var endpoint = app.MapPost(Path, Handle);
+#else
+        // The generated types are not visible to the Request Delegate Generator, which would emit uncompilable
+        // code for a handler that names them (CS0246 under PublishAot). A Delegate variable is not intercepted,
+        // so the endpoint stays on the RequestDelegateFactory, like every generated endpoint of these layouts.
+        Delegate handle = Handle;
+        var endpoint = app.MapPost(Path, handle);
+#endif
 
         endpoint
             .WithName("uploadParams")
@@ -86,5 +65,37 @@ public static class MultipartParameterMapping
             });
 
         app.ServiceProvider.GetService<UploadEndpointConfigurationBase>()?.Configure(endpoint);
+    }
+
+    /// <summary>Every form field bound by the framework; the generated <c>Request</c> rebuilt for the handler.</summary>
+    private static Task<Microsoft.AspNetCore.Http.HttpResults.Ok<UploadSummary>> Handle(
+        [FromForm(Name = "file")] IFormFile? file,
+        IFormFileCollection files,
+        [FromForm(Name = "category")] EnumParameter<Category, MinimalOpenApiEnumCodecs.CategoryCodec>? category,
+        [FromForm(Name = "count")] int? count,
+        // Arrays through IFormCollection: ASP.NET Core 10's RequestDelegateFactory fails on [FromForm] string[] (500)
+        // and the Request Delegate Generator cannot bind StringValues? from a form (RDG003).
+        IFormCollection form,
+        [FromForm(Name = "description")] string? description,
+        [FromForm(Name = "metadata.title")] string? metadataTitle,
+        [FromForm(Name = "metadata.rank")] int? metadataRank,
+        UploadEndpointBase handler,
+        CancellationToken cancellationToken)
+    {
+        // The required-fields filter has run: required members are present.
+        var attachments = files.GetFiles("attachments");
+        var request = new UploadEndpointBase.Request
+        {
+            File = file!,
+            Attachments = attachments.Count > 0 ? attachments : null,
+            Category = category!.Value.Value,
+            Count = count!.Value,
+            Labels = form["labels"] is { Count: > 0 } values ? [.. values.Select(static label => label ?? string.Empty)] : null,
+            Description = description,
+            Metadata = metadataTitle is null && metadataRank is null
+                ? null
+                : new UploadEndpointBase.RequestMetadata { Title = metadataTitle, Rank = metadataRank },
+        };
+        return handler.HandleAsync(request, cancellationToken);
     }
 }

@@ -10,13 +10,15 @@ namespace AotProbe;
 /// <summary>
 /// The probe application. Without arguments it is an ordinary web app; with <c>--self-test</c> it starts
 /// on random loopback ports, runs <see cref="ProbeChecks"/> against itself and exits non-zero when a check
-/// fails, which is how scripts/aot-probe.sh exercises the native binary. The checks run in two phases:
+/// fails, which is how scripts/aot-probe.sh exercises the native binary. The checks run in three phases:
 /// <list type="bullet">
 ///   <item><c>combined</c>: one app as a consumer writes it (AddMinimalOpenApi, MapMinimalOpenApiEndpoints,
 ///   MapOpenApiSchemas). This is what has to work.</item>
 ///   <item><c>isolated</c>: one app per feature area that maps only that area's document, through the
 ///   generated registration methods. Endpoints are built together on the first request, so one endpoint
 ///   that cannot be built fails every request of its app; isolation shows which areas work on their own.</item>
+///   <item><c>target</c>: one app with every document, the multipart operation bound field by field as a
+///   two-phase generator would emit it (experiment 5); every check but the generated [FromForm] record's.</item>
 /// </list>
 /// </summary>
 public static class ProbeApp
@@ -75,7 +77,8 @@ public static class ProbeApp
     ];
 
     /// <summary>Builds the app with every document (<paramref name="area"/> null) or with one area only.</summary>
-    public static WebApplication Build(string[] args, bool loopback, Area? area = null)
+    /// <param name="target">Map the target state of a two-phase generator instead of today's generated mappings.</param>
+    public static WebApplication Build(string[] args, bool loopback, Area? area = null, bool target = false)
     {
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.ClearProviders();
@@ -128,15 +131,24 @@ public static class ProbeApp
         app.MapGet("/app/json-resolvers", static (ConsumerJson.ResolverChainSnapshot snapshot, IOptions<JsonOptions> options)
             => options.Value is not null ? string.Join(",", snapshot.Resolvers) : string.Empty);
 
-        if (area is null)
+        if (area is not null)
+        {
+            area.Map(app);
+        }
+        else if (target)
+        {
+            // The target state of a two-phase generator: every document's generated mapping, with the multipart
+            // operation bound field by field (MultipartParameterMapping) instead of as a [FromForm] record.
+            foreach (var mapped in Areas.Where(static a => a.Name != "multipart"))
+            {
+                mapped.Map(app);
+            }
+        }
+        else
         {
             app.MapMinimalOpenApiEndpoints();
             MultipartParameterMapping.Map(app);
             app.MapOpenApiSchemas();
-        }
-        else
-        {
-            area.Map(app);
         }
 
         return app;
@@ -150,9 +162,9 @@ public static class ProbeApp
     }
 
     /// <summary>Starts the app on a random loopback port and returns a client for it.</summary>
-    public static async Task<(WebApplication App, HttpClient Client)> StartAsync(Area? area = null)
+    public static async Task<(WebApplication App, HttpClient Client)> StartAsync(Area? area = null, bool target = false)
     {
-        var app = Build([], loopback: true, area);
+        var app = Build([], loopback: true, area, target);
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         return (app, new HttpClient { BaseAddress = new Uri(address) });
@@ -184,9 +196,20 @@ public static class ProbeApp
             }
         }
 
+        // Every check but those of the generated [FromForm] record, which the target state replaces.
+        var targetChecks = ProbeChecks.All.Where(static check => check.Area != "multipart").ToList();
+        (app, client) = await StartAsync(target: true);
+        ProbeChecks.Result target;
+        await using (app)
+        using (client)
+        {
+            target = await ProbeChecks.RunAsync(client, targetChecks, "target", output);
+        }
+
         output.WriteLine($"[SUMMARY] combined {combined.Passed}/{ProbeChecks.All.Count} passed, {combined.ExpectedFailures} expected failures");
         output.WriteLine($"[SUMMARY] isolated {isolated.Passed}/{ProbeChecks.All.Count} passed, {isolated.ExpectedFailures} expected failures");
-        return combined.Failed + isolated.Failed;
+        output.WriteLine($"[SUMMARY] target {target.Passed}/{targetChecks.Count} passed, {target.ExpectedFailures} expected failures");
+        return combined.Failed + isolated.Failed + target.Failed;
     }
 }
 
