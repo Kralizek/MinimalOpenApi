@@ -1,0 +1,68 @@
+// Dev container for developing, testing and running MinimalOpenAPI.
+// See AGENTS.md §5 for the validation commands; all of them, including the smoke-test scripts,
+// run unchanged inside this container.
+{
+  "name": "MinimalOpenAPI",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    // Claude Code CLI (and the VS Code extension). It needs Node.js/npm, which the base image does
+    // not ship and the feature's own apt fallback cannot install on Ubuntu 26.04.
+    "ghcr.io/devcontainers/features/node:1": { "version": "lts" },
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+  },
+
+  "remoteUser": "vscode",
+
+  "mounts": [
+    // Keep restored NuGet packages across container rebuilds.
+    "source=minimalopenapi-nuget,target=/home/vscode/.nuget/packages,type=volume",
+    // Claude Code login and settings (see CLAUDE_CONFIG_DIR), kept across container rebuilds and
+    // independent of the host's ~/.claude: log in once inside the container with any account.
+    // Set DEVCONTAINER_CLAUDE_PROFILE on the host (before starting VS Code / the devcontainer CLI)
+    // to keep several logins side by side, e.g. "personal" and "work"; each gets its own volume.
+    "source=minimalopenapi-claude-${localEnv:DEVCONTAINER_CLAUDE_PROFILE:default},target=/home/vscode/.claude,type=volume"
+  ],
+
+  "containerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1",
+    "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1"
+  },
+
+  // - safe.directory: the workspace is a bind mount owned by another uid; without this git refuses
+  //   to run, and MinVer (which reads tags for the package version) fails the build.
+  // - core.autocrlf: a Windows checkout has CRLF text files; "input" stops git in the container from
+  //   reporting every file as modified (a host .gitconfig copied in by VS Code takes precedence).
+  // - dev-certs: lets the https launch profiles start.
+  "postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder} && (git config --global --get core.autocrlf >/dev/null || git config --global core.autocrlf input) && dotnet dev-certs https && dotnet restore",
+
+  // Samples have no launch profile and listen on ASPNETCORE_HTTP_PORTS (8080, set by the .NET base
+  // image); the benchmark apps use their launch profiles.
+  "forwardPorts": [8080, 5084, 5203],
+  "portsAttributes": {
+    "8080": { "label": "Sample app (dotnet run)", "onAutoForward": "notify" },
+    "5084": { "label": "Benchmark: WithMinimalOpenAPI", "onAutoForward": "notify" },
+    "5203": { "label": "Benchmark: WithoutMinimalOpenApi", "onAutoForward": "notify" }
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "ms-dotnettools.csharp",
+        "editorconfig.editorconfig",
+        "redhat.vscode-yaml",
+        "github.vscode-github-actions"
+      ],
+      "settings": {
+        "dotnet.defaultSolution": "MinimalOpenApi.slnx",
+        "files.eol": "\n"
+      }
+    }
+  }
+}
