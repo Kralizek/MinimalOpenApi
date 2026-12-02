@@ -491,11 +491,14 @@ On a compiler with Roslyn's pre-compilation source output (Roslyn 5.9 or later: 
 - **Before compilation**, everything that depends only on the contract: DTOs, generated enums and unions, handler and endpoint configuration base classes, and endpoint mapping. Other source generators see these types and calls, as if you had written them: the ASP.NET Core Request Delegate Generator (`EnableRequestDelegateGenerator`, on by default with `PublishAot`) intercepts the generated `Map*` calls, and the System.Text.Json source generator can see generated contracts.
 - **During compilation**, everything that depends on your code: handler discovery, DI registration, the document entry point and every `MOA` diagnostic.
 
-With two-phase generation, every project that generates a document's endpoints also gets a generated `JsonSerializerContext` (`{SpecName}MinimalOpenApiJsonContext`, internal) of the document's JSON request and response payloads, including inline, problem, union and mapped types. The generated registration adds it to the HTTP JSON options (`ConfigureHttpJsonOptions`) once, ahead of the reflection-based resolver, so the payloads use source-generated metadata on JIT as they would under Native AOT, with no JSON type list to maintain:
+With two-phase generation, every project that generates a document's endpoints also gets a generated, internal `JsonSerializerContext` (`{SpecName}MinimalOpenApiJsonContext_{hash}`) of the document's JSON request and response payloads, including inline, problem, union and mapped types and the types they reach. The generated registration adds it to the HTTP JSON options, so the payloads use source-generated metadata on JIT as they would under Native AOT, with no JSON type list to maintain. It works with reflection-based serialization disabled (`JsonSerializerIsReflectionEnabledByDefault=false`).
 
-- Contexts the application inserts at the start of `TypeInfoResolverChain` keep precedence.
+The registration runs before your own `ConfigureHttpJsonOptions` calls, wherever they are made:
+
+- Contexts you insert at the start of `TypeInfoResolverChain` keep precedence.
+- Resolver modifiers you wrap around `TypeInfoResolver` (`options.SerializerOptions.TypeInfoResolver = options.SerializerOptions.TypeInfoResolver!.WithAddedModifier(...)`) apply to generated payloads, configured before or after `AddMinimalOpenApi()`.
 - Converters, naming policies and the other settings of the options apply to the generated metadata.
-- Resolver modifiers apply to generated payloads when they are configured **after** `AddMinimalOpenApi()`. A modifier configured before it wraps only the resolvers that existed then: on JIT reflection keeps answering for those types, as before.
+- If you **replace** the resolver (`options.SerializerOptions.TypeInfoResolver = MyContext.Default`), your resolver stays first and the generated contexts are appended after it, so generated payloads keep working. A modifier on the replacement resolver does not reach generated payloads: extend the existing resolver instead of replacing it.
 
 Older compilers (earlier SDKs, or an IDE that bundles an older compiler than your SDK) generate everything during compilation, as before, without JSON contexts. Your handlers, the generated types and their public API are the same either way.
 

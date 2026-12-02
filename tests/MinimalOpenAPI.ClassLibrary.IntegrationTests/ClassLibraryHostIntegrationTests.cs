@@ -53,7 +53,8 @@ public class ClassLibraryHostIntegrationTests
             .Value.SerializerOptions;
         var chain = options.TypeInfoResolverChain;
         var contexts = chain.OfType<System.Text.Json.Serialization.JsonSerializerContext>()
-            .Select(context => $"{context.GetType().Assembly.GetName().Name}:{context.GetType().Name}")
+            // Generated context names end with a hash of the document's namespace (_1a2b3c4d).
+            .Select(context => $"{context.GetType().Assembly.GetName().Name}:{System.Text.RegularExpressions.Regex.Replace(context.GetType().Name, "_[0-9a-f]{8}$", "")}")
             .ToList();
         var reflection = chain.ToList().FindIndex(resolver => resolver is System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver);
 
@@ -78,7 +79,7 @@ public class ClassLibraryHostIntegrationTests
                 Has.All.LessThan(reflection < 0 ? int.MaxValue : reflection),
                 "every context precedes the reflection resolver");
             // A payload of a library's document is served by that library's context.
-            var catalogContext = chain.OfType<System.Text.Json.Serialization.JsonSerializerContext>().Single(c => c.GetType().Name == "CatalogMinimalOpenApiJsonContext");
+            var catalogContext = chain.OfType<System.Text.Json.Serialization.JsonSerializerContext>().Single(c => c.GetType().Name.StartsWith("CatalogMinimalOpenApiJsonContext_", StringComparison.Ordinal));
             Assert.That(options.GetTypeInfo(typeof(Contracts.Catalog.Contracts.CatalogItem)).OriginatingResolver, Is.SameAs(catalogContext));
         });
 #pragma warning restore CS0162

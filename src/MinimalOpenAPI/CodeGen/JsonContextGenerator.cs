@@ -24,12 +24,29 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// </remarks>
 internal static class JsonContextGenerator
 {
-    /// <summary>The context's class name: unique per compilation, since spec names are (MOA009).</summary>
-    public static string ContextClassName(string specName) => specName + "MinimalOpenApiJsonContext";
+    /// <summary>
+    /// The context's class name, <c>{SpecName}MinimalOpenApiJsonContext_{hash}</c>. The System.Text.Json generator
+    /// names its files after the simple name, and a collision with any other context of the compilation (one the
+    /// application declares, or one of another generator) fails it for every context. Spec names are unique among
+    /// documents (MOA009); the suffix, eight hex digits of the SHA-256 of <c>{RootNamespace}.{SpecName}</c>, makes an
+    /// accidental collision with other contexts practically impossible while staying deterministic.
+    /// </summary>
+    public static string ContextClassName(string rootNamespace, string specName)
+        => $"{specName}MinimalOpenApiJsonContext_{ShortHash(rootNamespace + "." + specName)}";
 
     /// <summary>The fully qualified (<c>global::</c>) name of a document's context.</summary>
     public static string ContextTypeName(string rootNamespace, string specName)
-        => $"global::{rootNamespace}.{specName}.Endpoints.{ContextClassName(specName)}";
+        => $"global::{rootNamespace}.{specName}.Endpoints.{ContextClassName(rootNamespace, specName)}";
+
+    private static string ShortHash(string value)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(value));
+        var sb = new StringBuilder(8);
+        for (var i = 0; i < 4; i++)
+            sb.Append(bytes[i].ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+        return sb.ToString();
+    }
 
     /// <summary>
     /// The distinct JSON payload types of <paramref name="operations"/>, in order of first use, as the endpoint
@@ -137,7 +154,7 @@ internal static class JsonContextGenerator
             sb.AppendLine($"[global::System.Text.Json.Serialization.JsonSerializable(typeof({type}), TypeInfoPropertyName = \"{name}\")]");
         }
 
-        sb.AppendLine($"internal sealed partial class {ContextClassName(specName)} : global::System.Text.Json.Serialization.JsonSerializerContext");
+        sb.AppendLine($"internal sealed partial class {ContextClassName(rootNamespace, specName)} : global::System.Text.Json.Serialization.JsonSerializerContext");
         sb.AppendLine("{");
         sb.AppendLine("}");
         return sb.ToString();
@@ -171,6 +188,11 @@ internal static class JsonContextGenerator
     /// </summary>
     internal static string PropertyName(string typeName)
     {
+        // System.Text.Json's generator names its built-in converters after the TypeInfoPropertyName
+        // (JsonMetadataServices.GuidConverter), so built-in types keep their default, simple name.
+        if (BuiltInSimpleName(typeName) is { } builtIn)
+            return builtIn;
+
         // '[]' and '?' become suffixes of the preceding segment, after keyword types are named by their CLR names.
         var text = typeName.Replace("global::", string.Empty).Replace("[]", "\u0001").Replace("?", "\u0002");
         var sb = new StringBuilder();
@@ -210,6 +232,27 @@ internal static class JsonContextGenerator
                 sb.Append('_');
             sb.Append(segment);
         }
+    }
+
+    private static readonly string[] BuiltInNamespaces = ["System.", "System.Text.Json.", "System.Text.Json.Nodes."];
+
+    /// <summary>
+    /// The simple name of a non-generic, non-array, non-nullable type declared directly in a namespace whose types
+    /// System.Text.Json may serialize with a built-in converter (<c>System.Guid</c> → <c>Guid</c>), or <see langword="null"/>.
+    /// </summary>
+    private static string? BuiltInSimpleName(string typeName)
+    {
+        var name = typeName.Replace("global::", string.Empty);
+        if (name.IndexOfAny(['<', '[', '?', ',', ' ']) >= 0)
+            return null;
+
+        foreach (var ns in BuiltInNamespaces)
+        {
+            if (name.StartsWith(ns, StringComparison.Ordinal) && name.IndexOf('.', ns.Length) < 0)
+                return name.Substring(ns.Length);
+        }
+
+        return null;
     }
 
     private static string UniqueName(string name, HashSet<string> used)

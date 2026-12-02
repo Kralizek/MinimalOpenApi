@@ -1,0 +1,293 @@
+openapi: "3.0.3"
+info:
+  title: Reflection-free payloads
+  version: "1.0.0"
+paths:
+  /count:
+    get:
+      operationId: getCount
+      responses:
+        "200":
+          description: A nullable primitive.
+          content:
+            application/json:
+              schema:
+                type: integer
+                format: int32
+                nullable: true
+  /flag:
+    put:
+      operationId: setFlag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: boolean
+      responses:
+        "200":
+          description: A nullable primitive, echoed.
+          content:
+            application/json:
+              schema:
+                type: boolean
+                nullable: true
+  /note:
+    get:
+      operationId: getNote
+      responses:
+        "200":
+          description: A nullable string.
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+  /status:
+    get:
+      operationId: getStatus
+      responses:
+        "200":
+          description: A nullable enum component.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OptionalStatus'
+  /pet:
+    put:
+      operationId: setPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Pet'
+      responses:
+        "200":
+          description: A union, echoed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pet'
+  /money:
+    get:
+      operationId: getMoney
+      responses:
+        "200":
+          description: A nullable component mapped to a consumer-owned struct.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OptionalMoney'
+  /tag:
+    get:
+      operationId: getTag
+      responses:
+        "200":
+          description: A nullable component mapped to a consumer-owned class.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OptionalTag'
+  /day:
+    get:
+      operationId: getDay
+      responses:
+        "200":
+          description: A nullable component mapped to a struct of a referenced assembly (System.DateOnly).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OptionalDay'
+  /orders:
+    post:
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Order'
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        "404":
+          description: An untyped problem.
+          content:
+            application/problem+json: {}
+        "409":
+          description: A typed inline problem.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  conflictingId:
+                    type: string
+  /builtin/id:
+    get:
+      operationId: getId
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+  /builtin/id-or-null:
+    get:
+      operationId: getIdOrNull
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+                nullable: true
+  /builtin/when:
+    get:
+      operationId: getWhen
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: date-time
+  /builtin/date:
+    get:
+      operationId: getDate
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: date
+                nullable: true
+  /builtin/time:
+    get:
+      operationId: getTime
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: time
+  /builtin/link:
+    get:
+      operationId: getLink
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uri
+  /builtin/any:
+    get:
+      operationId: getAny
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                {}
+  /builtin/ids:
+    get:
+      operationId: getIds
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+  /builtin/scores:
+    get:
+      operationId: getScores
+      responses:
+        "200":
+          description: A built-in System.Text.Json type.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: number
+                  format: double
+components:
+  schemas:
+    Status:
+      type: string
+      enum: [open, closed]
+    OptionalStatus:
+      type: string
+      enum: [open, closed]
+      nullable: true
+    Dog:
+      type: object
+      required: [bark]
+      properties:
+        bark:
+          type: string
+    Cat:
+      type: object
+      required: [meow]
+      properties:
+        meow:
+          type: string
+    Pet:
+      oneOf:
+        - $ref: '#/components/schemas/Dog'
+        - $ref: '#/components/schemas/Cat'
+    OptionalMoney:
+      type: object
+      nullable: true
+      properties:
+        amount:
+          type: number
+    OptionalTag:
+      type: object
+      nullable: true
+      properties:
+        name:
+          type: string
+    OptionalDay:
+      type: string
+      format: date
+      nullable: true
+    Order:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/OptionalStatus'
+        total:
+          $ref: '#/components/schemas/OptionalMoney'
+        day:
+          $ref: '#/components/schemas/OptionalDay'
+        quantity:
+          type: integer
+          format: int32
+          nullable: true
+        pet:
+          $ref: '#/components/schemas/Pet'

@@ -371,15 +371,22 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
 - Incrementality: the pre-compilation output depends on no syntax, so editing consumer code does not rerun
   it. A rebuilt referenced assembly reruns the metadata reads; unchanged facts keep the output cached.
 - JSON contexts: in the two-phase orchestration, when System.Text.Json is referenced, each document that
-  generates endpoints gets `{SpecName}MinimalOpenApiJsonContext` (`JsonContextGenerator`, a contract source)
-  listing the payload types the endpoint mapping names (`EndpointMappingGenerator.GetJsonPayloadTypes`: JSON
-  request bodies, response bodies including problems, `HttpValidationProblemDetails` for multipart bodies).
-  Each entry has an explicit `TypeInfoPropertyName` derived from the full type name; the context's simple
-  name is unique per compilation (see #154 for why both are required). Nullable reference payloads are named
-  without the annotation, nullable value types keep it. The DI registration (a registration source) calls
-  `ServiceCollectionExtensions.AddGeneratedJsonTypeInfoResolver`, which inserts the context once, before
-  `DefaultJsonTypeInfoResolver`, from a `ConfigureHttpJsonOptions` callback. The single-phase orchestration
-  emits neither, because the System.Text.Json generator could not see the context.
+  generates endpoints gets `{SpecName}MinimalOpenApiJsonContext_{hash}` (`JsonContextGenerator`, a contract
+  source) listing the payload types the endpoint mapping names (`EndpointMappingGenerator.GetJsonPayloadTypes`:
+  JSON request bodies, response bodies including problems, `HttpValidationProblemDetails` for multipart
+  bodies). The System.Text.Json generator names its files after the context's simple name and fails for every
+  context of the compilation on a duplicate, so the name carries eight hex digits of the SHA-256 of
+  `{RootNamespace}.{SpecName}`. Each entry has an explicit `TypeInfoPropertyName` derived from the full type
+  name (SYSLIB1031 otherwise), except bare `System`/`System.Text.Json` types, which keep their simple name
+  because the System.Text.Json generator derives the name of their built-in converter from it. Nullable
+  reference payloads are named without the annotation, nullable value types keep it.
+- JSON registration: the DI registration (a registration source) calls
+  `ServiceCollectionExtensions.AddGeneratedJsonTypeInfoResolver`. It registers an `IConfigureOptions<JsonOptions>`
+  at the start of the service collection, so it runs before every application configuration of the options
+  whatever the call order, and inserts the context once before `DefaultJsonTypeInfoResolver`; resolvers the
+  application prepends or wraps afterwards include it. A post-configuration appends the context when the
+  application replaced the chain. The single-phase orchestration emits neither, because the System.Text.Json
+  generator could not see the context.
 - MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
   orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
   compiler than the command-line build.

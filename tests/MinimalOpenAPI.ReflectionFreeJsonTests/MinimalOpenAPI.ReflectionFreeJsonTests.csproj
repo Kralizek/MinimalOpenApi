@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    JSON metadata completeness without reflection (#128): reflection-based System.Text.Json serialization is off
+    for this process (JsonSerializerIsReflectionEnabledByDefault=false, as under Native AOT), so every payload
+    must be served by a source-generated JsonSerializerContext. Covers this project's own document (single
+    project, nullable payload shapes, mapped types), and the ClassLibrary sample host: libraries generating all
+    layers, a Contracts/Endpoints split, and the host's own document. Only meaningful with two-phase generation;
+    with MinimalOpenApiPreCompilation=false the tests check that nothing is generated instead.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>ReflectionFree</RootNamespace>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
+    <DefineConstants>$(DefineConstants);MOA_SINGLE_PHASE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../sample/ClassLibrary/Host/Host.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets" />
+
+  <ItemGroup>
+    <OpenApi Include="payloads.yaml" Namespace="Payloads" />
+    <OpenApi Include="payloads31.yaml" Namespace="Payloads31" />
+    <MinimalOpenApiType Include="OptionalMoney" ClrType="ReflectionFree.Money" OpenApiFile="payloads.yaml" />
+    <MinimalOpenApiType Include="OptionalTag" ClrType="ReflectionFree.Tag" OpenApiFile="payloads.yaml" />
+    <MinimalOpenApiType Include="OptionalDay" ClrType="System.DateOnly" OpenApiFile="payloads.yaml" />
+  </ItemGroup>
+
+</Project>

@@ -65,13 +65,12 @@ public class GeneratedJsonTypeInfoResolverTests
     }
 
     /// <summary>
-    /// A modifier wrapped around the resolver chain before <c>AddMinimalOpenApi()</c> cannot wrap the generated
-    /// context, which is added afterwards. With reflection enabled (JIT) the wrapped reflection resolver still
-    /// answers first, as without generated contexts; the documented guidance is to configure JSON after
-    /// <c>AddMinimalOpenApi()</c>.
+    /// The generated context is added by a configuration that runs before every other one, so a modifier wrapped
+    /// around the resolver before <c>AddMinimalOpenApi()</c> wraps the context too, and generated metadata, not
+    /// reflection, answers, as under Native AOT.
     /// </summary>
     [Test]
-    public void ResolverModifiersRegisteredBeforeKeepTheirPreviousBehavior()
+    public void ResolverModifiersRegisteredBeforeApplyToGeneratedMetadata()
     {
         RegisterGeneratedContext();
         var services = new ServiceCollection();
@@ -79,12 +78,31 @@ public class GeneratedJsonTypeInfoResolverTests
             options.SerializerOptions.TypeInfoResolver = options.SerializerOptions.TypeInfoResolver!.WithAddedModifier(RenameName));
         services.AddMinimalOpenApi();
 
-        var options = Options(services);
-        var typeInfo = options.GetTypeInfo(typeof(Payload));
+        var typeInfo = Options(services).GetTypeInfo(typeof(Payload));
 
-        Assert.That(options.TypeInfoResolverChain, Has.Exactly(1).SameAs(GeneratedJsonContext.Default));
-        Assert.That(typeInfo.OriginatingResolver, Is.InstanceOf<DefaultJsonTypeInfoResolver>());
+        Assert.That(typeInfo.OriginatingResolver, Is.SameAs(GeneratedJsonContext.Default));
         Assert.That(typeInfo.Properties.Select(p => p.Name), Does.Contain("renamed"));
+    }
+
+    /// <summary>
+    /// An application that replaces the resolver keeps it first; the generated context is appended after it, so its
+    /// payloads keep generated metadata (reflection was replaced too).
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ReplacedResolversKeepPrecedenceAndTheContextIsAppended(bool configureBefore)
+    {
+        RegisterGeneratedContext();
+        var services = new ServiceCollection();
+        if (configureBefore)
+            services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolver = ApplicationJsonContext.Default);
+        services.AddMinimalOpenApi();
+        if (!configureBefore)
+            services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolver = ApplicationJsonContext.Default);
+
+        var chain = Options(services).TypeInfoResolverChain;
+
+        Assert.That(chain, Is.EqualTo(new IJsonTypeInfoResolver[] { ApplicationJsonContext.Default, GeneratedJsonContext.Default }));
     }
 
     [TestCase(true)]
