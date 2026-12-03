@@ -137,30 +137,38 @@ public class EnumBindingGenerationTests
     }
 
     [Test]
-    public void Multipart_enums_bind_binding_twins_of_the_records_that_contain_them()
+    public void Multipart_enums_bind_field_by_field_and_reconstruct_the_handler_records()
     {
         var (mapping, _) = Generate();
+        const string Optional = "global::MinimalOpenAPI.Enums.OptionalEnumParameter<global::TestProject.Openapi.Contracts.State, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StateCodec>?";
 
-        Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] UploadEndpointBinding.Request request,"));
-        Assert.That(mapping, Does.Contain("=> handler.HandleAsync(((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.Request>?)request)?.ToHandlerArgument()!, ct));"));
-        Assert.That(mapping, Does.Contain($"public required {Adapter} State {{ get; init; }}"));
-        Assert.That(mapping, Does.Contain("public global::MinimalOpenAPI.Enums.OptionalEnumParameter<global::TestProject.Openapi.Contracts.State, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.StateCodec> Optional { get; init; }"),
-            "an empty optional form field still means no value");
-        Assert.That(mapping, Does.Contain("public RequestMeta? Meta { get; init; }"), "a nested record with an enum gets a twin");
-        Assert.That(mapping, Does.Contain("Meta = ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.RequestMeta>?)Meta)?.ToHandlerArgument(),"));
-        Assert.That(mapping, Does.Contain("public global::TestProject.Openapi.Endpoints.UploadEndpointBase.RequestOther? Other { get; init; }"), "nested records without enums are bound as they are");
-        Assert.That(mapping, Does.Not.Contain("internal sealed class RequestOther"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadEndpointBinding.Request request,"));
+            Assert.That(mapping, Does.Contain("=> handler.HandleAsync(((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.Request>)request).ToHandlerArgument(), ct));"));
+            // Every enum field binds an optional adapter: presence and emptiness of required fields are checked by the filter.
+            Assert.That(mapping, Does.Contain($"public {Optional} State {{ get; init; }}"));
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"state\")]"));
+            Assert.That(mapping, Does.Contain($"public {Optional} Optional {{ get; init; }}"));
+            Assert.That(mapping, Does.Contain($"public {Optional} Meta_Kind {{ get; init; }}"), "nested fields bind under their dotted form name");
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"meta.kind\")]"));
+            Assert.That(mapping, Does.Contain("public string? Other_Note { get; init; }"));
+            Assert.That(mapping, Does.Contain("State = (State?.Value).GetValueOrDefault(),"));
+            Assert.That(mapping, Does.Contain("Optional = Optional?.Value,"));
+            Assert.That(mapping, Does.Contain("Meta = MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.HasFormFieldsWithPrefix(Form, \"meta.\")"), "a nested record exists when any of its fields is posted");
+            Assert.That(mapping, Does.Contain("new global::TestProject.Openapi.Endpoints.UploadEndpointBase.RequestOther"));
+            Assert.That(mapping, Does.Not.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] "), "no complex form binding (RDG003)");
+        });
     }
 
     [Test]
-    public void The_required_field_filter_works_on_the_binding_model()
+    public void The_required_field_filter_checks_the_form_itself()
     {
         var (mapping, _) = Generate();
 
-        // The filter checks the form itself, the arguments keep their positions, and a missing form
-        // record is replaced by an empty binding model.
-        Assert.That(mapping, Does.Contain("if (!form.ContainsKey(\"state\"))"));
-        Assert.That(mapping, Does.Contain("context.Arguments[0] ??= new UploadOptionalEndpointBinding.Request();"));
+        // An [AsParameters] binding model is never null, so no empty record has to be substituted.
+        Assert.That(mapping, Does.Contain("if (!form.ContainsKey(\"state\") || HasEmptyFormValue(form, \"state\"))"));
+        Assert.That(mapping, Does.Not.Contain("??= new"));
     }
 
     [Test]
@@ -262,7 +270,9 @@ public class EnumBindingGenerationTests
             Assert.That(mapping, Does.Contain("Optional = Optional,"), "optional: EnumParameter? -> State? (lifted) and OptionalEnumParameter -> State?");
             Assert.That(mapping, Does.Contain("Nullable = Nullable,"));
             Assert.That(mapping, Does.Contain("Many = global::MinimalOpenAPI.Enums.EnumParameter.Unwrap(Many),"), "arrays");
-            Assert.That(mapping, Does.Not.Contain(".Value"));
+            Assert.That(mapping[..mapping.IndexOf("// upload", StringComparison.Ordinal)], Does.Not.Contain(".Value"), "parameters need no unwrapping");
+            Assert.That(mapping, Does.Contain("Required = (Required?.Value).GetValueOrDefault(),"), "form fields bind optional adapters");
+            Assert.That(mapping, Does.Contain("Nullable = Nullable?.Value,"));
             Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
         });
     }

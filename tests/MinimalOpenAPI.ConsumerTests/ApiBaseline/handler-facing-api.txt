@@ -61,16 +61,50 @@ public abstract class Billing.Billing.Endpoints.GetInvoiceEndpointConfigurationB
 
 // assembly Catalog
 
+public sealed record Contracts.Catalog.Contracts.CatalogImage : System.IEquatable<Contracts.Catalog.Contracts.CatalogImage>
+  public .ctor()
+  public string? Caption { get; init; }
+  public int? CropWidth { get; init; }
+  public required string FileName { get; init; }
+  public required int ItemId { get; init; }
+  public required Contracts.Catalog.Contracts.ImageKind Kind { get; init; }
+  public required string[] Tags { get; init; }
+
 public sealed record Contracts.Catalog.Contracts.CatalogItem : System.IEquatable<Contracts.Catalog.Contracts.CatalogItem>
   public .ctor()
   public required int Id { get; init; }
   public required string Name { get; init; }
+
+public enum Contracts.Catalog.Contracts.ImageKind
+  Thumbnail = 0
+  FullSize = 1
 
 public class Contracts.Catalog.Endpoints.GetCatalogItemEndpointBase
   public .ctor()
   public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Contracts.Catalog.Contracts.CatalogItem>, Microsoft.AspNetCore.Http.HttpResults.NotFound>> HandleAsync(int id, System.Threading.CancellationToken cancellationToken)
 
 public abstract class Contracts.Catalog.Endpoints.GetCatalogItemEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<Contracts.Catalog.Contracts.CatalogImage>> HandleAsync(int id, Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase.Request : System.IEquatable<Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase.Request>
+  public .ctor()
+  public string? Caption { get; init; }
+  public Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase.RequestCrop? Crop { get; init; }
+  public required Microsoft.AspNetCore.Http.IFormFile Image { get; init; }
+  public required Contracts.Catalog.Contracts.ImageKind Kind { get; init; }
+  public string[]? Tags { get; init; }
+
+public sealed record Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase.RequestCrop : System.IEquatable<Contracts.Catalog.Endpoints.UploadCatalogImageEndpointBase.RequestCrop>
+  public .ctor()
+  public int? Height { get; init; }
+  public required int Width { get; init; }
+
+public abstract class Contracts.Catalog.Endpoints.UploadCatalogImageEndpointConfigurationBase
   protected .ctor()
   public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
 

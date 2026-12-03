@@ -440,11 +440,13 @@ requestBody:
             type: string
 ```
 
-Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`.
+Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`. Fields are bound by their authored names, including names that are not C# identifiers (`display-name`).
 
-The schema's `required` list is enforced before the handler runs. A form that omits a required field or file is rejected with `400 Bad Request`, and the handler always receives a non-null `Request`. Required fields of an optional nested object are checked only when the form contains that object. When the form contains none of the record's fields, the generated endpoint responds with validation problem details that list the missing fields. Otherwise ASP.NET Core form binding rejects the request itself. The `400` is produced outside the handler, so it is not part of the handler's result type.
+The form is bound field by field by ASP.NET Core form binding (also by the Request Delegate Generator) and the handler receives the reconstructed `Request` record. The schema's `required` list is enforced before the handler runs. A form that omits a required field or file is rejected with `400 Bad Request` and validation problem details that list the missing fields by their authored names, and the handler always receives a non-null `Request`. Required fields of an optional nested object are checked only when the form contains that object. Malformed values (`count=abc`), empty values of fields that are not strings, files or enums with an empty member (`count=`), and repeated values of single-valued fields that are not strings are rejected with `400 Bad Request` as well. The `400` is produced outside the handler, so it is not part of the handler's result type.
 
-Antiforgery, request-size limits, file validation, and storage policies remain application responsibilities. Configure them through normal ASP.NET Core services, middleware, and the generated endpoint configuration.
+Endpoint filters of multipart operations see an internal binding model in place of the `Request` record; read it with `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`).
+
+Antiforgery, request-size limits, file validation, and storage policies remain application responsibilities. Configure them through normal ASP.NET Core services, middleware, and the generated endpoint configuration. A request that fails antiforgery validation is rejected with `400 Bad Request`, with or without the Request Delegate Generator.
 
 Array-of-object and dictionary form fields are not supported by ASP.NET Core's generated form binding and produce diagnostic `MOA011`.
 
@@ -517,7 +519,7 @@ A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generat
 
 Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
 
-- With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, and it reports its own diagnostics for them: for example warning `RDG003` for multipart operations, which it leaves to runtime generation. With `TreatWarningsAsErrors`, such a build now fails.
+- With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
 - In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400). Single-phase generation does not, as before.
 - A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
 

@@ -16,8 +16,48 @@ paths:
               schema: { $ref: '#/components/schemas/CatalogItem' }
         "404":
           description: Not found.
+  /catalog/items/{id}/images:
+    post:
+      operationId: uploadCatalogImage
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int32 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image, kind]
+              properties:
+                image: { type: string, format: binary }
+                kind: { $ref: '#/components/schemas/ImageKind' }
+                caption: { type: string }
+                tags: { type: array, items: { type: string } }
+                crop:
+                  type: object
+                  required: [width]
+                  properties:
+                    width: { type: integer, format: int32 }
+                    height: { type: integer, format: int32 }
+      responses:
+        "200":
+          description: The stored image.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogImage' }
 components:
   schemas:
+    ImageKind: { type: string, enum: [thumbnail, full-size] }
+    CatalogImage:
+      type: object
+      required: [itemId, fileName, kind, tags]
+      properties:
+        itemId: { type: integer, format: int32 }
+        fileName: { type: string }
+        kind: { $ref: '#/components/schemas/ImageKind' }
+        caption: { type: string }
+        tags: { type: array, items: { type: string } }
+        cropWidth: { type: integer, format: int32 }
     CatalogItem:
       type: object
       required: [id, name]

@@ -1,0 +1,237 @@
+using System.Text;
+
+namespace MinimalOpenAPI.Generator.CodeGen;
+
+/// <summary>
+/// Binds a <c>multipart/form-data</c> request body field by field and reconstructs the handler's
+/// <c>Request</c> record from the bound values (#128).
+/// <para>
+/// ASP.NET Core binds a complex <c>[FromForm]</c> record through a reflection-based mapper that the
+/// Request Delegate Generator does not support (RDG003), and that ignores <c>[FromForm(Name)]</c> on the
+/// record's properties. The generated mapping instead binds an <c>[AsParameters]</c> binding model with
+/// one nullable <c>[FromForm(Name = "path")]</c> property per scalar, enum, array and file leaf of the
+/// form (nested objects flattened with dotted names), so that ASP.NET Core performs every conversion
+/// itself, with or without the generator. The model also binds the <c>IFormCollection</c>, which it
+/// reads for what the framework cannot bind consistently: string arrays (.NET 10 fails to bind
+/// <c>string[]</c> from forms), file lists (the framework cannot bind a named file collection) and the
+/// presence of fields (the framework binds an absent array as empty, and has no notion of a nested
+/// object). It implements <c>IHandlerArgument&lt;Request&gt;</c> to reconstruct the handler's record.
+/// </para>
+/// </summary>
+internal sealed class MultipartFormBinding
+{
+    /// <summary>Name of the <c>IFormCollection</c> property of the binding model.</summary>
+    public const string FormProperty = "Form";
+
+    private readonly EnumBindingEmitter _enums;
+    private readonly string _handlerType;
+    private readonly Dictionary<string, MultipartFormRecord> _records;
+    private readonly MultipartFormRecord _root;
+    private readonly Dictionary<(string Record, string Field), Leaf> _leaves = new();
+    private readonly List<Leaf> _orderedLeaves = new();
+
+    public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records)
+    {
+        _enums = enums;
+        _handlerType = handlerType;
+        _records = records.ToDictionary(static r => r.TypeName, StringComparer.Ordinal);
+        _root = records[records.Count - 1];
+
+        // Property names are derived from the C# names along the path; the binding model's own type name
+        // and its IFormCollection property are reserved.
+        var names = new HashSet<string>(StringComparer.Ordinal) { FormProperty, TypeMapper.GetInlineRequestBodyTypeName() };
+        CollectLeaves(_root, string.Empty, string.Empty, names);
+    }
+
+    /// <summary>The request record.</summary>
+    public MultipartFormRecord Root => _root;
+
+    /// <summary>The form record named <paramref name="typeName"/>.</summary>
+    public MultipartFormRecord Record(string typeName) => _records[typeName];
+
+    /// <summary>The leaf of <paramref name="field"/> in <paramref name="record"/>.</summary>
+    public Leaf LeafOf(MultipartFormRecord record, MultipartFormField field) => _leaves[(record.TypeName, field.Name)];
+
+    private void CollectLeaves(MultipartFormRecord record, string pathPrefix, string namePrefix, HashSet<string> names)
+    {
+        foreach (var field in record.Fields)
+        {
+            var path = pathPrefix + field.Name;
+            var name = namePrefix + field.CSharpName;
+            if (field.NestedRecord is { } nested)
+            {
+                CollectLeaves(_records[nested], path + ".", name + "_", names);
+                continue;
+            }
+
+            var unique = name;
+            for (var i = 2; !names.Add(unique); i++)
+                unique = name + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            var leaf = CreateLeaf(path, unique, field);
+            _leaves[(record.TypeName, field.Name)] = leaf;
+            _orderedLeaves.Add(leaf);
+        }
+    }
+
+    private Leaf CreateLeaf(string path, string property, MultipartFormField field)
+    {
+        if (TypeMapper.IsFormFileSchema(field.Schema))
+            return new Leaf(path, property, field, LeafKind.File, "global::Microsoft.AspNetCore.Http.IFormFile?", AcceptsEmpty: true);
+        if (TypeMapper.IsFormFileArraySchema(field.Schema))
+            return new Leaf(path, property, field, LeafKind.FileArray, BoundType: null, AcceptsEmpty: true);
+
+        var core = field.CSharpType.EndsWith("?", StringComparison.Ordinal)
+            ? field.CSharpType.Substring(0, field.CSharpType.Length - 1)
+            : field.CSharpType;
+        if (core == "string")
+            return new Leaf(path, property, field, LeafKind.String, "string?", AcceptsEmpty: true);
+        if (core == "string[]")
+            return new Leaf(path, property, field, LeafKind.StringArray, BoundType: null, AcceptsEmpty: true);
+
+        var isArray = core.EndsWith("[]", StringComparison.Ordinal);
+        if (isArray && _enums.Resolve(core + "?", optionalForm: false) is { } arrayBinding)
+            return new Leaf(path, property, field, LeafKind.EnumArray, arrayBinding.Type, _enums.AcceptsEmpty(core.Substring(0, core.Length - 2)));
+        // A nullable adapter keeps a missing field optional: [AsParameters] treats a non-nullable struct as required.
+        if (!isArray && _enums.Resolve(core + "?", optionalForm: true) is { } binding)
+            return new Leaf(path, property, field, LeafKind.Enum, binding.Type + "?", _enums.AcceptsEmpty(core));
+
+        // Other scalars and arrays of them: bound nullable, so that the filter (not the binder) decides
+        // what a missing field means.
+        return new Leaf(path, property, field, isArray ? LeafKind.ScalarArray : LeafKind.Scalar, core + "?", AcceptsEmpty: false);
+    }
+
+    /// <summary>Emits the binding model, nested in the operation's binding class.</summary>
+    public void Emit(StringBuilder sb)
+    {
+        const string indent = "            ";
+        var handlerRequest = $"{_handlerType}.{_root.TypeName}";
+        sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> field by field.</summary>");
+        sb.AppendLine($"        internal sealed class {_root.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>");
+        sb.AppendLine("        {");
+        sb.AppendLine($"{indent}public global::Microsoft.AspNetCore.Http.IFormCollection {FormProperty} {{ get; init; }} = default!;");
+        foreach (var leaf in _orderedLeaves.Where(static l => l.BoundType is not null))
+        {
+            sb.AppendLine();
+            sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(leaf.Path)})]");
+            sb.AppendLine($"{indent}public {leaf.BoundType} {leaf.Property} {{ get; init; }}");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine($"{indent}{handlerRequest} global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>.ToHandlerArgument()");
+        sb.AppendLine($"{indent}    => {Construct(_root, string.Empty, indent + "    ")};");
+        sb.AppendLine("        }");
+    }
+
+    private string Construct(MultipartFormRecord record, string pathPrefix, string indent)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"new {_handlerType}.{record.TypeName}");
+        sb.AppendLine($"{indent}{{");
+        foreach (var field in record.Fields)
+            sb.AppendLine($"{indent}    {field.CSharpName} = {Project(record, field, pathPrefix, indent + "    ")},");
+        sb.Append($"{indent}}}");
+        return sb.ToString();
+    }
+
+    private string Project(MultipartFormRecord record, MultipartFormField field, string pathPrefix, string indent)
+    {
+        var forgive = field.Nullable ? string.Empty : "!";
+        if (field.NestedRecord is { } nested)
+        {
+            var prefix = pathPrefix + field.Name + ".";
+            var nestedSb = new StringBuilder();
+            nestedSb.AppendLine($"{Helpers}.{MultipartRequiredFieldsFilterEmitter.HasFieldsWithPrefixHelperName}({FormProperty}, {Literal(prefix)})");
+            nestedSb.AppendLine($"{indent}    ? {Construct(_records[nested], prefix, indent + "    ")}");
+            nestedSb.Append($"{indent}    : null{forgive}");
+            return nestedSb.ToString();
+        }
+
+        var leaf = LeafOf(record, field);
+        var path = Literal(leaf.Path);
+        var present = $"{FormProperty}.ContainsKey({path})";
+        return leaf.Kind switch
+        {
+            LeafKind.File or LeafKind.String => leaf.Property + forgive,
+            LeafKind.FileArray => $"{FormProperty}.Files.GetFiles({path})",
+            LeafKind.StringArray => $"{Helpers}.{StringArrayHelperName}({FormProperty}, {path}){forgive}",
+            LeafKind.ScalarArray => $"({present} ? {leaf.Property} : null){forgive}",
+            LeafKind.EnumArray => $"({present} ? global::MinimalOpenAPI.Enums.EnumParameter.Unwrap({leaf.Property}) : null){forgive}",
+            LeafKind.Enum => field.Nullable ? EnumValue(leaf, path) : $"({EnumValue(leaf, path)}).GetValueOrDefault()",
+            _ => field.Nullable ? leaf.Property : $"{leaf.Property} ?? default!",
+        };
+    }
+
+    // The Request Delegate Generator binds an empty value of a nullable parameter to null without parsing
+    // it, so an authored empty member is parsed from the form when nothing was bound.
+    private static string EnumValue(Leaf leaf, string path)
+    {
+        if (!leaf.AcceptsEmpty)
+            return $"{leaf.Property}?.Value";
+
+        var adapter = leaf.BoundType!.Substring(0, leaf.BoundType.Length - 1);
+        return $"({leaf.Property} ?? ({Helpers}.{MultipartRequiredFieldsFilterEmitter.HasEmptyValueHelperName}({FormProperty}, {path}) ? ({leaf.BoundType}){adapter}.Parse(string.Empty, null) : null))?.Value";
+    }
+
+    /// <summary>The class holding the generated helpers (the endpoint mapping class).</summary>
+    public const string Helpers = "MinimalOpenApiGeneratedEndpointRouteBuilderExtensions";
+
+    /// <summary>Name of the generated helper that reads a string array from a form.</summary>
+    public const string StringArrayHelperName = "GetFormStrings";
+
+    /// <summary>Emits the helpers shared by the binding models and filters of the mapping class.</summary>
+    public static void EmitHelpers(StringBuilder sb)
+    {
+        sb.AppendLine();
+        sb.AppendLine($"    internal static string[]? {StringArrayHelperName}(global::Microsoft.AspNetCore.Http.IFormCollection form, string name)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (!form.TryGetValue(name, out var values))");
+        sb.AppendLine("            return null;");
+        sb.AppendLine();
+        sb.AppendLine("        var result = new string[values.Count];");
+        sb.AppendLine("        for (var i = 0; i < result.Length; i++)");
+        sb.AppendLine("            result[i] = values[i] ?? string.Empty;");
+        sb.AppendLine("        return result;");
+        sb.AppendLine("    }");
+    }
+
+    private static string Literal(string value)
+        => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    /// <summary>How a form leaf is bound.</summary>
+    public enum LeafKind
+    {
+        /// <summary>A string, bound as <c>string?</c>.</summary>
+        String,
+
+        /// <summary>A string array, read from the form.</summary>
+        StringArray,
+
+        /// <summary>Another scalar (number, boolean, date, uuid, ...), bound nullable.</summary>
+        Scalar,
+
+        /// <summary>An array of other scalars, bound as a nullable array.</summary>
+        ScalarArray,
+
+        /// <summary>A generated enum, bound with an <c>OptionalEnumParameter</c>.</summary>
+        Enum,
+
+        /// <summary>An array of a generated enum, bound as an <c>EnumParameter</c> array.</summary>
+        EnumArray,
+
+        /// <summary>A file, bound as <c>IFormFile?</c>.</summary>
+        File,
+
+        /// <summary>A file list, read from the form's files.</summary>
+        FileArray,
+    }
+
+    /// <summary>A scalar, enum, array or file field of the form.</summary>
+    /// <param name="Path">The dotted wire name.</param>
+    /// <param name="Property">The binding model's property name.</param>
+    /// <param name="Field">The handler record's field.</param>
+    /// <param name="Kind">How the leaf is bound.</param>
+    /// <param name="BoundType">The binding model's property type, or <see langword="null"/> when the leaf is read from the form.</param>
+    /// <param name="AcceptsEmpty">Whether an empty value is a value of the field (strings, files, enums with an authored empty member).</param>
+    public sealed record Leaf(string Path, string Property, MultipartFormField Field, LeafKind Kind, string? BoundType, bool AcceptsEmpty);
+}

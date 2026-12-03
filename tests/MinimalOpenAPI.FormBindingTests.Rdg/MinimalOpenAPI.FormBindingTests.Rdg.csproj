@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The MinimalOpenAPI.FormBindingTests sources compiled with the Request Delegate Generator (#128): with two-phase
+    generation the generated multipart mappings are intercepted and bound by generated code, and must behave like
+    the runtime binder. With MinimalOpenApiPreCompilation=false the mappings are generated after the Request Delegate
+    Generator runs, so they keep the runtime binder; MOA027 reports exactly that and is expected here.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MinimalOpenAPI.FormBindingTests</RootNamespace>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
+    <DefineConstants>$(DefineConstants);MOA_SINGLE_PHASE</DefineConstants>
+    <NoWarn>$(NoWarn);MOA027</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\MinimalOpenAPI.FormBindingTests\*.cs" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets" />
+
+  <ItemGroup>
+    <OpenApi Include="..\MinimalOpenAPI.FormBindingTests\multipart.yaml" Namespace="Multipart" />
+  </ItemGroup>
+
+</Project>

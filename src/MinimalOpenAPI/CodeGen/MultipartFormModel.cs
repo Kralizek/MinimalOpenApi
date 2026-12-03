@@ -7,6 +7,7 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// <param name="CSharpName">The C# property name.</param>
 /// <param name="Schema">The OpenAPI property schema.</param>
 /// <param name="CSharpType">The C# property type, nullable annotation included.</param>
+/// <param name="IsRequired">Whether the field is listed in the OpenAPI <c>required</c> list.</param>
 /// <param name="IsRequiredMember">Whether the property is a C# <c>required</c> member.</param>
 /// <param name="Nullable">Whether the property type is nullable.</param>
 /// <param name="NestedRecord">The generated form record of a nested object field, or <see langword="null"/>.</param>
@@ -15,6 +16,7 @@ internal sealed record MultipartFormField(
     string CSharpName,
     OpenApiSchema Schema,
     string CSharpType,
+    bool IsRequired,
     bool IsRequiredMember,
     bool Nullable,
     string? NestedRecord);
@@ -24,7 +26,7 @@ internal sealed record MultipartFormRecord(string TypeName, IReadOnlyList<Multip
 
 /// <summary>
 /// The records generated for a <c>multipart/form-data</c> request body, shared by the handler base
-/// (which declares them) and the endpoint mapping (which may bind them through internal twins).
+/// (which declares them) and the endpoint mapping (which binds their fields one by one and reconstructs them).
 /// </summary>
 internal static class MultipartFormModel
 {
@@ -103,7 +105,7 @@ internal static class MultipartFormModel
                     resolveReference: directionality.References(SchemaGenerationScope.Neutral));
             }
 
-            fields.Add(new MultipartFormField(propName, csharpName, propSchema, csharpTypeName, isRequired && !nullable, nullable, nestedFormTypeName));
+            fields.Add(new MultipartFormField(propName, csharpName, propSchema, csharpTypeName, isRequired, isRequired && !nullable, nullable, nestedFormTypeName));
         }
 
         return new MultipartFormRecord(typeName, fields);

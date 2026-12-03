@@ -10,11 +10,12 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// Minimal APIs parse enums with <c>Enum.TryParse</c>, which reads C# member names and numbers but
 /// not the authored OpenAPI values. For an operation with such inputs, the generated mapping binds
 /// <c>EnumParameter&lt;TEnum, TCodec&gt;</c> adapters instead (an <c>IParsable</c> type, so binding,
-/// required/optional handling and 400 responses stay with the framework), through internal binding
-/// models that mirror the handler's <c>Parameters</c> and multipart <c>Request</c> records (same
-/// names, binding attributes, defaults and validation attributes), and projects them to the handler's
-/// types before invoking it. Handlers are unchanged; endpoint filters and endpoint metadata observe
-/// the binding types. Operations without enum inputs are mapped as before.
+/// required/optional handling and 400 responses stay with the framework), through an internal binding
+/// model that mirrors the handler's <c>Parameters</c> record (same names, binding attributes, defaults
+/// and validation attributes), and projects it to the handler's types before invoking it. Multipart
+/// bodies are always bound through a binding model, field by field, with or without enums (see
+/// <see cref="MultipartFormBinding"/>). Handlers are unchanged; endpoint filters and endpoint metadata
+/// observe the binding types. Other operations are mapped with the handler's own types.
 /// </para>
 /// </summary>
 internal sealed class EnumBindingEmitter
@@ -23,11 +24,13 @@ internal sealed class EnumBindingEmitter
     private const string OptionalAdapter = "global::MinimalOpenAPI.Enums.OptionalEnumParameter";
 
     private readonly HashSet<string> _generatedEnums;
+    private readonly HashSet<string> _enumsWithEmptyMember;
     private readonly string _contractsNamespace;
 
-    private EnumBindingEmitter(HashSet<string> generatedEnums, string contractsNamespace)
+    private EnumBindingEmitter(HashSet<string> generatedEnums, HashSet<string> enumsWithEmptyMember, string contractsNamespace)
     {
         _generatedEnums = generatedEnums;
+        _enumsWithEmptyMember = enumsWithEmptyMember;
         _contractsNamespace = contractsNamespace;
     }
 
@@ -39,17 +42,29 @@ internal sealed class EnumBindingEmitter
     {
         var references = directionality.References(SchemaGenerationScope.Neutral);
         var generated = new HashSet<string>(StringComparer.Ordinal);
+        var withEmptyMember = new HashSet<string>(StringComparer.Ordinal);
         foreach (var schema in schemas)
         {
-            if (schema.Value.Enum is not null && !directionality.IsMapped(schema.Key))
-                generated.Add($"global::{contractsNamespace}.{references.ResolveTypeName(schema.Key)}");
+            if (schema.Value.Enum is null || directionality.IsMapped(schema.Key))
+                continue;
+
+            var type = $"global::{contractsNamespace}.{references.ResolveTypeName(schema.Key)}";
+            generated.Add(type);
+            if (schema.Value.Enum.Contains(string.Empty))
+                withEmptyMember.Add(type);
         }
 
-        return new EnumBindingEmitter(generated, contractsNamespace);
+        return new EnumBindingEmitter(generated, withEmptyMember, contractsNamespace);
     }
 
-    /// <summary>The binding plan of one operation, or <see langword="null"/> when it binds no generated enum.</summary>
-    public OperationEnumBinding? Plan(
+    /// <summary>Whether the generated enum <paramref name="enumType"/> has an authored empty value.</summary>
+    internal bool AcceptsEmpty(string enumType) => _enumsWithEmptyMember.Contains(enumType);
+
+    /// <summary>
+    /// The binding plan of one operation, or <see langword="null"/> when its inputs are bound as the
+    /// handler declares them (no generated enum and no multipart body).
+    /// </summary>
+    public OperationBinding? Plan(
         OpenApiOperation operation,
         string handlerType,
         SchemaDirectionalityAnalysis directionality,
@@ -72,40 +87,25 @@ internal sealed class EnumBindingEmitter
             .ToList();
         var bindParameters = parameters.Any(static entry => entry.Binding is not null);
 
-        IReadOnlyList<MultipartFormRecord>? formRecords = null;
-        HashSet<string>? twins = null;
+        // A multipart body is always bound field by field (see MultipartFormBinding).
+        MultipartFormBinding? form = null;
         if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
-            formRecords = MultipartFormModel.Create(
+            var formRecords = MultipartFormModel.Create(
                 TypeMapper.GetInlineRequestBodyTypeName(), operation.RequestBody!.Schema!, directionality, schemas, [], _contractsNamespace);
-
-            // Records listing an enum field, and the records containing them, are bound through twins.
-            twins = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var record in formRecords)
-            {
-                if (record.Fields.Any(field => field.NestedRecord is { } nested ? twins.Contains(nested) : Resolve(field.CSharpType, optionalForm: field.Nullable) is not null))
-                    twins.Add(record.TypeName);
-            }
-
-            if (twins.Count == 0)
-            {
-                formRecords = null;
-                twins = null;
-            }
+            form = new MultipartFormBinding(this, handlerType, formRecords);
         }
 
-        if (path.Count == 0 && !bindParameters && formRecords is null)
+        if (path.Count == 0 && !bindParameters && form is null)
             return null;
 
-        return new OperationEnumBinding(
-            this,
+        return new OperationBinding(
             TypeMapper.ToPascalCase(operation.OperationId) + "EndpointBinding",
             handlerType,
             operation.OperationId,
             path,
             bindParameters ? parameters.Select(static entry => (entry.Parameter, entry.Type, entry.Binding)).ToList() : null,
-            formRecords,
-            twins);
+            form);
     }
 
     /// <summary>The adapter that binds a value of C# type <paramref name="type"/>, or <see langword="null"/> when it is not a generated enum.</summary>
@@ -144,36 +144,32 @@ internal sealed record BindingType(string Type, bool IsArray)
         => IsArray ? $"global::MinimalOpenAPI.Enums.EnumParameter.Unwrap({value})" : value;
 }
 
-/// <summary>How one operation binds its generated enum inputs.</summary>
-internal sealed class OperationEnumBinding
+/// <summary>How one operation binds its generated enum inputs and its multipart body.</summary>
+internal sealed class OperationBinding
 {
-    private readonly EnumBindingEmitter _emitter;
     private readonly string _handlerType;
     private readonly string _operationId;
     private readonly IReadOnlyDictionary<string, BindingType> _path;
     private readonly IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? _parameters;
-    private readonly IReadOnlyList<MultipartFormRecord>? _formRecords;
-    private readonly HashSet<string>? _twins;
 
-    public OperationEnumBinding(
-        EnumBindingEmitter emitter,
+    public OperationBinding(
         string className,
         string handlerType,
         string operationId,
         IReadOnlyDictionary<string, BindingType> path,
         IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? parameters,
-        IReadOnlyList<MultipartFormRecord>? formRecords,
-        HashSet<string>? twins)
+        MultipartFormBinding? form)
     {
-        _emitter = emitter;
         ClassName = className;
         _handlerType = handlerType;
         _operationId = operationId;
         _path = path;
         _parameters = parameters;
-        _formRecords = formRecords;
-        _twins = twins;
+        Form = form;
     }
+
+    /// <summary>The field-by-field binding of the multipart body, or <see langword="null"/> without one.</summary>
+    public MultipartFormBinding? Form { get; }
 
     /// <summary>The generated static class holding the operation's binding models.</summary>
     public string ClassName { get; }
@@ -184,8 +180,7 @@ internal sealed class OperationEnumBinding
     /// <summary>Whether the <c>[AsParameters]</c> record is bound through a binding model.</summary>
     public bool BindsParameters => _parameters is not null;
 
-    /// <summary>Whether the multipart request record is bound through a binding model.</summary>
-    public bool BindsForm => _formRecords is not null;
+
 
     /// <summary>The type of the bound <c>[AsParameters]</c> binding model.</summary>
     public string ParametersType => $"{ClassName}.Parameters";
@@ -197,7 +192,7 @@ internal sealed class OperationEnumBinding
     public string ProjectParameters(string variable) => Project(variable, $"{_handlerType}.Parameters", nullable: false);
 
     /// <summary>The expression projecting the bound multipart model <paramref name="variable"/> to the handler's record.</summary>
-    public string ProjectForm(string variable) => Project(variable, $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: true) + "!";
+    public string ProjectForm(string variable) => Project(variable, $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
 
     // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly: their properties are named
     // after authored parameters and fields, so a public method could collide with one of them.
@@ -212,7 +207,7 @@ internal sealed class OperationEnumBinding
     public void Emit(StringBuilder sb)
     {
         sb.AppendLine();
-        sb.AppendLine($"    /// <summary>Binding models of the <c>{_operationId}</c> operation: generated enums are bound with their codecs and projected to the handler's types.</summary>");
+        sb.AppendLine($"    /// <summary>Binding models of the <c>{_operationId}</c> operation, projected to the handler's types.</summary>");
         sb.AppendLine($"    internal static class {ClassName}");
         sb.AppendLine("    {");
         var first = true;
@@ -222,15 +217,11 @@ internal sealed class OperationEnumBinding
             first = false;
         }
 
-        if (_formRecords is not null)
+        if (Form is not null)
         {
-            foreach (var record in _formRecords.Where(r => _twins!.Contains(r.TypeName)))
-            {
-                if (!first)
-                    sb.AppendLine();
-                EmitFormRecord(sb, record);
-                first = false;
-            }
+            if (!first)
+                sb.AppendLine();
+            Form.Emit(sb);
         }
 
         sb.AppendLine("    }");
@@ -269,49 +260,6 @@ internal sealed class OperationEnumBinding
             sb.AppendLine($"{indent}    {name} = {binding?.Project(name) ?? name},");
         }
 
-        sb.AppendLine($"{indent}}};");
-        sb.AppendLine("        }");
-    }
-
-    private void EmitFormRecord(StringBuilder sb, MultipartFormRecord record)
-    {
-        const string indent = "            ";
-        sb.AppendLine($"        /// <summary>Binds <see cref=\"{_handlerType}.{record.TypeName}\"/>.</summary>");
-        sb.AppendLine($"        internal sealed class {record.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.{record.TypeName}>");
-        sb.AppendLine("        {");
-        var projections = new List<string>(record.Fields.Count);
-        foreach (var field in record.Fields)
-        {
-            string boundType;
-            string projection;
-            if (field.NestedRecord is { } nested)
-            {
-                var twin = _twins!.Contains(nested);
-                boundType = (twin ? nested : $"{_handlerType}.{nested}") + (field.Nullable ? "?" : string.Empty);
-                projection = !twin ? field.CSharpName
-                    : Project(field.CSharpName, $"{_handlerType}.{nested}", field.Nullable);
-            }
-            else if (_emitter.Resolve(field.CSharpType, optionalForm: field.Nullable) is { } binding)
-            {
-                boundType = binding.Type;
-                projection = binding.Project(field.CSharpName);
-            }
-            else
-            {
-                boundType = field.CSharpType;
-                projection = field.CSharpName;
-            }
-
-            sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"{field.Name}\")]");
-            sb.AppendLine($"{indent}public {(field.IsRequiredMember ? "required " : string.Empty)}{boundType} {field.CSharpName} {{ get; init; }}");
-            sb.AppendLine();
-            projections.Add($"{indent}    {field.CSharpName} = {projection},");
-        }
-
-        sb.AppendLine($"{indent}{_handlerType}.{record.TypeName} {HandlerArgument($"{_handlerType}.{record.TypeName}")}.ToHandlerArgument() => new()");
-        sb.AppendLine($"{indent}{{");
-        foreach (var projection in projections)
-            sb.AppendLine(projection);
         sb.AppendLine($"{indent}}};");
         sb.AppendLine("        }");
     }

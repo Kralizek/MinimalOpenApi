@@ -103,20 +103,21 @@ handler. Binding stays with ASP.NET Core:
   field is `null`;
 - arrays read every value (`?state=in-transit&state=delivered`, or several header values);
 - binding names, attributes, defaults and validation attributes are those of the generated `Parameters`
-  and multipart `Request` records.
+  record and the authored multipart field names.
 
 Handlers and their `Parameters` and `Request` records are unchanged. Operations without generated enum
-inputs are mapped exactly as before.
+inputs or multipart bodies are mapped exactly as before.
 
 ### Endpoint filters and metadata
 
-For operations with generated enum inputs, what the framework sees between binding and the handler
-changes:
+For operations with generated enum inputs or a multipart body, what the framework sees between binding
+and the handler changes:
 
 - `EndpointFilterInvocationContext.Arguments` holds the adapters (`EnumParameter<ShipmentState, …>`) and
   internal binding models instead of the enum and the handler's `Parameters` or `Request` record, in the
   same positions. `context.GetArgument<ShipmentState>(0)` throws `InvalidCastException`.
-- `IParameterBindingMetadata` and ApiExplorer describe the adapter types; parameter names are unchanged.
+- `IParameterBindingMetadata` and ApiExplorer describe the adapter types and the binding models' form
+  fields; parameter names are unchanged.
   Response metadata is unchanged. The authored OpenAPI document (`MapOpenApiSchemas()`) remains the
   description of the API.
 
