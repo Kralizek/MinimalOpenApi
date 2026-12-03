@@ -2,7 +2,7 @@ namespace MinimalOpenAPI.Generator.Tests;
 
 /// <summary>
 /// The endpoint mapping enforces the OpenAPI <c>required</c> list of multipart form bodies with a
-/// generated endpoint filter, so handlers never receive a <see langword="null"/> or incomplete
+/// generated request-delegate wrapper, so handlers never receive a <see langword="null"/> or incomplete
 /// <c>Request</c> (#121).
 /// </summary>
 [TestFixture]
@@ -100,12 +100,16 @@ public class MultipartRequiredFieldsFilterTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(section, Does.Contain("global::Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter(uploadPhotosEndpointBase, static async (context, next) =>"));
+            Assert.That(section, Does.Contain("((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder)uploadPhotosEndpointBase).Finally(static builder => RejectMissingRequiredFormFields(builder, static (form, errors) =>"),
+                "the check wraps the request delegate, so it runs before binding, endpoint filters and validation");
+            Assert.That(section, Does.Not.Contain("AddEndpointFilter("));
+            Assert.That(section.IndexOf("RejectMissingRequiredFormFields(", StringComparison.Ordinal), Is.LessThan(section.IndexOf("Finally(RejectInvalidAntiforgeryToken)", StringComparison.Ordinal)),
+                "the antiforgery wrapper is added last, so it runs first");
             Assert.That(section, Does.Contain("if (form.Files.GetFile(\"cover\") is null)"));
             Assert.That(section, Does.Contain("if (form.Files.GetFiles(\"pages\").Count == 0)"));
             Assert.That(section, Does.Contain("if (!form.ContainsKey(\"count\") || HasEmptyFormValue(form, \"count\"))"), "value-type fields are checked by key presence and must not be empty");
             Assert.That(section, Does.Not.Contain("\"caption\""), "optional fields are not checked");
-            Assert.That(section, Does.Contain("return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);"));
+            Assert.That(Mapping(), Does.Contain("await global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors).ExecuteAsync(context);"));
         });
     }
 
@@ -183,7 +187,20 @@ public class MultipartRequiredFieldsFilterTests
         var mapping = Mapping();
         var section = mapping[mapping.IndexOf("// postJson", StringComparison.Ordinal)..];
 
-        Assert.That(section, Does.Not.Contain("AddEndpointFilter"));
+        Assert.That(section, Does.Not.Contain("AddEndpointFilter").And.Not.Contain("Finally(static builder => RejectMissingRequiredFormFields("));
+    }
+
+    [Test]
+    public void MultipartOperationWithoutChecks_IsNotWrapped()
+    {
+        // Nothing is required and every field accepts an empty value: there is nothing to check before binding.
+        var section = Section(Mapping(), "uploadNote", "postJson");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(section, Does.Not.Contain("RejectMissingRequiredFormFields"));
+            Assert.That(section, Does.Contain("Finally(RejectInvalidAntiforgeryToken);"));
+        });
     }
 
     [Test]

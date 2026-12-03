@@ -494,7 +494,7 @@ MinimalOpenAPI does not validate requests itself. It translates the contract's `
 builder.Services.AddValidation();
 ```
 
-With [two-phase generation](#compiler-support-and-other-source-generators), a request violating them is answered with a validation problem (400) before the handler runs, the same way on .NET 10 and .NET 11, with or without the Request Delegate Generator. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without `AddValidation()` nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not; a multipart request that is both invalid and missing required fields reports the validation errors first.
+With [two-phase generation](#compiler-support-and-other-source-generators), a request violating them is answered with a validation problem (400) before the handler runs, the same way on .NET 10 and .NET 11, with or without the Request Delegate Generator. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without `AddValidation()` nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not. Missing required multipart fields are checked before validation runs, so a multipart request that is both incomplete and invalid gets the same required-field problem with or without `AddValidation()`.
 
 Limitations:
 

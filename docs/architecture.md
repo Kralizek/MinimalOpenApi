@@ -685,7 +685,7 @@ A mapped component is opaque to the rest of the generator:
 - **Inline descendants**: the inline nested objects and enums of a mapped component are not generated.
 - **Multipart**: a form field referencing a mapped object is bound as the mapped type instead of a
   nested form record built from the component's properties, and an array of a mapped type is not an
-  unsupported shape (MOA011). The required-fields filter only checks that the field is present.
+  unsupported shape (MOA011). The required-field check only checks that the field is present.
 - **Generation layers**: mappings belong to the `Contracts` layer. Its `MinimalOpenApiContracts`
   attribute lists them (`MappedSchemas` / `MappedTypes`), and a project generating only `Endpoints`
   for the document uses them instead of its own; `<MinimalOpenApiType>` items for an
@@ -839,14 +839,17 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
-The required-field filter runs on the binding model: it rejects missing required fields (validation
+The required-field check rejects missing required fields (validation
 problem, keys are the authored dotted names) and empty values of fields that cannot be empty (the Request
 Delegate Generator binds an empty value of a nullable parameter as `null` without parsing it; the runtime
-binder rejects it). The handler is invoked with `ToHandlerArgument()`. Each multipart endpoint also gets
-an `IEndpointConventionBuilder.Finally` convention that wraps its request delegate and answers a failed
+binder rejects it). It is an `IEndpointConventionBuilder.Finally` convention that wraps the endpoint's
+request delegate, so it runs before parameter binding, endpoint filters and ASP.NET Core validation (which
+inserts its filter first, after all other conventions, so no endpoint filter can run before it); a form that
+cannot be read is left to the binder. The handler is invoked with `ToHandlerArgument()`. Each multipart
+endpoint also gets a second `Finally` convention, added last so it runs first, that answers a failed
 antiforgery validation with `400 Bad Request` (or a `BadHttpRequestException` with `ThrowOnBadRequest`),
-because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The convention
-wraps whichever delegate was built, so the mapping is still intercepted by the generator.
+because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The conventions
+wrap whichever delegate was built, so the mapping is still intercepted by the generator.
 
 **Validation.** ASP.NET Core's validation generator (`AddValidation()`) validates the types it finds in the
 parameters of endpoints mapped in its compilation, which, with two-phase generation, includes the generated
@@ -857,10 +860,10 @@ validation generator skips internal `[AsParameters]` types that the .NET 11 one 
 accessibility must not depend on the SDK, target framework or generation path. They implement
 `IHandlerArgument<T>` explicitly and are never reachable from handler signatures. Constrained string and file
 arrays of multipart bodies, which are read from the form rather than bound, are exposed as get-only
-properties, which `[AsParameters]` ignores and the validation generator validates. Binding failures are
-answered first (with the runtime binder, a failed enum binding still runs the filters before its 400); the
-validation filter then runs before the required-field filter and the handler, so a request failing both
-reports only the validation errors. Endpoints mapped in another
+properties, which `[AsParameters]` ignores and the validation generator validates. Missing required
+multipart fields are answered first (see above), then binding failures (with the runtime binder, a failed
+enum binding still runs the filters before its 400); the validation filter then runs before the handler.
+Endpoints mapped in another
 project, such as a class library, are not seen by the host's validation generator, and neither is
 single-phase generation.
 

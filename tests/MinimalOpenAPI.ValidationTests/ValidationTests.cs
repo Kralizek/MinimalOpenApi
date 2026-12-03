@@ -119,8 +119,22 @@ public sealed class ValidationTests
             Assert.That(await SendAsync(_validated, Request.Get("/filter?status=bogus&term=abc")), Is.EqualTo("400"), "an unknown enum value fails binding");
             Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&@document=d.bin")), Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Title" : "200 title=ab;count=null;status=null;scores=null;tags=null;document=d.bin;attachments=[];details=null"));
             Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=abc")), Is.EqualTo("400 errors:document"), "missing required fields are reported as before");
-            // Validation runs before the required-field filter, so only its errors are reported.
-            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab")), Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Title" : "400 errors:document"));
+        });
+    }
+
+    [Test]
+    public async Task Missing_required_fields_are_reported_before_validation_errors()
+    {
+        // The required-field check runs before ASP.NET Core validation, so a request that is both incomplete and
+        // invalid is answered as it is without AddValidation() and with the legacy generation path.
+        var calls = HandlerCalls.Count("UploadEndpoint");
+
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab")), Is.EqualTo("400 errors:document"), "with AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, Request.PostForm("/uploads", "title=ab")), Is.EqualTo("400 errors:document"), "without AddValidation()");
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&count=30&details.name=toolong")), Is.EqualTo("400 errors:document"));
+            Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls), "the handler must not run");
         });
     }
 

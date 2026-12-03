@@ -54,6 +54,8 @@ public sealed class MultipartEndpointTests
     [TestCase("/forms/all", Form.Valid, nameof(SubmitAllEndpoint))]
     [TestCase("/forms/optional", "note=n", nameof(SubmitOptionalEndpoint))]
     [TestCase("/forms/enums", "state=delivered&mark=flagged", nameof(SubmitEnumsEndpoint))]
+    // Antiforgery is enforced before the required-field check.
+    [TestCase("/forms/all", "unrelated=1", nameof(SubmitAllEndpoint))]
     public async Task FormWithoutAntiforgeryToken_IsRejected(string path, string form, string handler)
     {
         var calls = HandlerCalls.Count(handler);
@@ -61,7 +63,7 @@ public sealed class MultipartEndpointTests
         using var content = Form.Parse(form);
         var response = await _host.Client.PostAsync(path, content);
 
-        Assert.That((int)response.StatusCode, Is.EqualTo(400));
+        Assert.That(await Form.DescribeAsync(response), Is.EqualTo("400"));
         Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls));
     }
 
@@ -112,10 +114,17 @@ public sealed class MultipartEndpointTests
             .OfType<RouteEndpoint>()
             .Single(e => e.RoutePattern.RawText == path);
 
-        // The antiforgery rejection wraps the framework's request delegate in a closure capturing it as "inner".
-        var outer = endpoint.RequestDelegate!;
-        var inner = (Delegate)outer.Target!.GetType().GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(outer.Target)!;
+        // The required-field check and the antiforgery rejection wrap the framework's request delegate in closures
+        // capturing it as "inner".
+        Delegate inner = endpoint.RequestDelegate!;
+        var wrappers = 0;
+        while (inner.Target?.GetType().GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is { } field)
+        {
+            inner = (Delegate)field.GetValue(inner.Target)!;
+            wrappers++;
+        }
 
+        Assert.That(wrappers, Is.EqualTo(2));
         Assert.That(IsGenerated(inner), Is.EqualTo(GeneratedMappingsIntercepted), inner.Method.DeclaringType?.FullName);
     }
 
