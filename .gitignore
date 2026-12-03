@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# GitHub token handed from the host to the dev container (see .devcontainer/devcontainer.json)
+.gh-token
+
 # User-specific files
 *.rsuser
 *.suo

@@ -17,6 +17,12 @@
 
   "remoteUser": "vscode",
 
+  // Runs on the host (in the workspace folder) before every container start: hands the host's
+  // GitHub CLI token to the container, where .devcontainer/github-token.sh exports it. The file is
+  // git-ignored; it is left empty when gh is missing or logged out, and the start still succeeds.
+  // Plain redirection and `|| exit 0` work in both sh (macOS/Linux) and cmd (Windows).
+  "initializeCommand": "gh auth token > .devcontainer/.gh-token || exit 0",
+
   "mounts": [
     // Keep restored NuGet packages across container rebuilds.
     "source=minimalopenapi-nuget,target=/home/vscode/.nuget/packages,type=volume",
@@ -34,12 +40,9 @@
     "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1"
   },
 
-  // - safe.directory: the workspace is a bind mount owned by another uid; without this git refuses
-  //   to run, and MinVer (which reads tags for the package version) fails the build.
-  // - core.autocrlf: a Windows checkout has CRLF text files; "input" stops git in the container from
-  //   reporting every file as modified (a host .gitconfig copied in by VS Code takes precedence).
-  // - dev-certs: lets the https launch profiles start.
-  "postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder} && (git config --global --get core.autocrlf >/dev/null || git config --global core.autocrlf input) && dotnet dev-certs https && dotnet restore",
+  // git setup, the GitHub token export, dev certs and restore; see the script for details. Invoked
+  // through bash because a Windows checkout does not keep the executable bit.
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
 
   // Samples have no launch profile and listen on ASPNETCORE_HTTP_PORTS (8080, set by the .NET base
   // image); the benchmark apps use their launch profiles.
