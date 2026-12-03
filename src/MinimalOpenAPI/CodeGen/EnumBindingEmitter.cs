@@ -10,7 +10,7 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// Minimal APIs parse enums with <c>Enum.TryParse</c>, which reads C# member names and numbers but
 /// not the authored OpenAPI values. For an operation with such inputs, the generated mapping binds
 /// <c>EnumParameter&lt;TEnum, TCodec&gt;</c> adapters instead (an <c>IParsable</c> type, so binding,
-/// required/optional handling and 400 responses stay with the framework), through an internal binding
+/// required/optional handling and 400 responses stay with the framework), through a binding
 /// model that mirrors the handler's <c>Parameters</c> record (same names, binding attributes, defaults
 /// and validation attributes), and projects it to the handler's types before invoking it. Multipart
 /// bodies are always bound through a binding model, field by field, with or without enums (see
@@ -182,11 +182,21 @@ internal sealed class OperationBinding
 
 
 
+    /// <summary>
+    /// The generated static class, in the endpoints namespace, that holds the binding models of every operation.
+    /// </summary>
+    /// <remarks>
+    /// Binding models are public (and hidden from IntelliSense) on every target framework and generation path:
+    /// ASP.NET Core's validation generator only validates <c>[AsParameters]</c> types it can access, and the
+    /// .NET 10 generator skips internal ones. Handler signatures never reference them.
+    /// </remarks>
+    public const string ContainerName = "MinimalOpenApiEndpointBindings";
+
     /// <summary>The type of the bound <c>[AsParameters]</c> binding model.</summary>
-    public string ParametersType => $"{ClassName}.Parameters";
+    public string ParametersType => $"{ContainerName}.{ClassName}.Parameters";
 
     /// <summary>The type of the bound multipart binding model.</summary>
-    public string FormType => $"{ClassName}.{TypeMapper.GetInlineRequestBodyTypeName()}";
+    public string FormType => $"{ContainerName}.{ClassName}.{TypeMapper.GetInlineRequestBodyTypeName()}";
 
     /// <summary>The expression projecting the bound <c>[AsParameters]</c> model <paramref name="variable"/> to the handler's record.</summary>
     public string ProjectParameters(string variable) => Project(variable, $"{_handlerType}.Parameters", nullable: false);
@@ -196,6 +206,25 @@ internal sealed class OperationBinding
 
     // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly: their properties are named
     // after authored parameters and fields, so a public method could collide with one of them.
+    internal const string EditorBrowsableNever = "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
+
+    /// <summary>Emits the container class holding the binding models of <paramref name="bindings"/>.</summary>
+    public static void EmitContainer(StringBuilder sb, IReadOnlyList<OperationBinding> bindings)
+    {
+        if (bindings.Count == 0)
+            return;
+
+        sb.AppendLine();
+        sb.AppendLine("/// <summary>Binding models of the generated endpoints (MinimalOpenAPI infrastructure, not for direct use).</summary>");
+        sb.AppendLine(EditorBrowsableNever);
+        TypeMapper.AppendGeneratedAttributes(sb);
+        sb.AppendLine($"public static class {ContainerName}");
+        sb.AppendLine("{");
+        foreach (var binding in bindings)
+            binding.Emit(sb);
+        sb.AppendLine("}");
+    }
+
     private static string HandlerArgument(string handlerType) => $"global::MinimalOpenAPI.IHandlerArgument<{handlerType}>";
 
     private static string Project(string variable, string handlerType, bool nullable)
@@ -208,7 +237,8 @@ internal sealed class OperationBinding
     {
         sb.AppendLine();
         sb.AppendLine($"    /// <summary>Binding models of the <c>{_operationId}</c> operation, projected to the handler's types.</summary>");
-        sb.AppendLine($"    internal static class {ClassName}");
+        sb.AppendLine($"    {EditorBrowsableNever}");
+        sb.AppendLine($"    public static class {ClassName}");
         sb.AppendLine("    {");
         var first = true;
         if (_parameters is not null)
@@ -231,7 +261,8 @@ internal sealed class OperationBinding
     {
         const string indent = "            ";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{_handlerType}.Parameters\"/>.</summary>");
-        sb.AppendLine($"        internal sealed class Parameters : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.Parameters>");
+        sb.AppendLine($"        {EditorBrowsableNever}");
+        sb.AppendLine($"        public sealed class Parameters : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.Parameters>");
         sb.AppendLine("        {");
         foreach (var (parameter, type, binding) in _parameters!)
         {

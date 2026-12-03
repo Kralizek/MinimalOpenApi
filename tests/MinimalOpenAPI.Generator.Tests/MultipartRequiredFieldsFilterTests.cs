@@ -144,7 +144,7 @@ public class MultipartRequiredFieldsFilterTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(section, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadNoteEndpointBinding.Request request,"));
+            Assert.That(section, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] MinimalOpenApiEndpointBindings.UploadNoteEndpointBinding.Request request,"));
             Assert.That(section, Does.Not.Contain("??= new"));
         });
     }
@@ -157,7 +157,7 @@ public class MultipartRequiredFieldsFilterTests
         Assert.Multiple(() =>
         {
             Assert.That(section.IndexOf("UploadPhotosEndpointBase.Parameters parameters,", StringComparison.Ordinal),
-                Is.GreaterThan(0).And.LessThan(section.IndexOf("[global::Microsoft.AspNetCore.Http.AsParameters] UploadPhotosEndpointBinding.Request request,", StringComparison.Ordinal)));
+                Is.GreaterThan(0).And.LessThan(section.IndexOf("[global::Microsoft.AspNetCore.Http.AsParameters] MinimalOpenApiEndpointBindings.UploadPhotosEndpointBinding.Request request,", StringComparison.Ordinal)));
             Assert.That(section, Does.Contain("=> handler.HandleAsync(albumId, parameters, ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadPhotosEndpointBase.Request>)request).ToHandlerArgument(), ct));"));
         });
     }

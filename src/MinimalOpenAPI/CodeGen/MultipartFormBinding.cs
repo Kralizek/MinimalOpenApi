@@ -107,13 +107,34 @@ internal sealed class MultipartFormBinding
         const string indent = "            ";
         var handlerRequest = $"{_handlerType}.{_root.TypeName}";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> field by field.</summary>");
-        sb.AppendLine($"        internal sealed class {_root.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>");
+        sb.AppendLine($"        {OperationBinding.EditorBrowsableNever}");
+        sb.AppendLine($"        public sealed class {_root.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>");
         sb.AppendLine("        {");
         sb.AppendLine($"{indent}public global::Microsoft.AspNetCore.Http.IFormCollection {FormProperty} {{ get; init; }} = default!;");
-        foreach (var leaf in _orderedLeaves.Where(static l => l.BoundType is not null))
+        foreach (var leaf in _orderedLeaves)
         {
+            // Constraints are enforced by ASP.NET Core validation when the application opts in with AddValidation().
+            var validations = ValidationAttributeEmitter.GetAttributes(leaf.Field.Schema, indent).ToList();
+            if (leaf.BoundType is null)
+            {
+                // String and file arrays are read from the form, not bound; a constrained one is exposed as a
+                // get-only property, which [AsParameters] does not bind but ASP.NET Core validation validates.
+                if (validations.Count == 0)
+                    continue;
+
+                sb.AppendLine();
+                foreach (var validation in validations)
+                    sb.AppendLine(validation);
+                sb.AppendLine(leaf.Kind == LeafKind.StringArray
+                    ? $"{indent}public string[]? {leaf.Property} => {Helpers}.{StringArrayHelperName}({FormProperty}, {Literal(leaf.Path)});"
+                    : $"{indent}public global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile> {leaf.Property} => {FormProperty}.Files.GetFiles({Literal(leaf.Path)});");
+                continue;
+            }
+
             sb.AppendLine();
             sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(leaf.Path)})]");
+            foreach (var validation in validations)
+                sb.AppendLine(validation);
             sb.AppendLine($"{indent}public {leaf.BoundType} {leaf.Property} {{ get; init; }}");
         }
 

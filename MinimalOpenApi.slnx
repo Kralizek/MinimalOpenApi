@@ -40,5 +40,8 @@
     <Project Path="tests/MinimalOpenAPI.TypeReuse.IntegrationTests/MinimalOpenAPI.TypeReuse.IntegrationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.Runtime.Tests/MinimalOpenAPI.Runtime.Tests.csproj" />
     <Project Path="tests/MinimalOpenAPI.UnionCompatibilityTests/MinimalOpenAPI.UnionCompatibilityTests.csproj" />
+    <Project Path="tests/MinimalOpenAPI.ValidationTests.Library/MinimalOpenAPI.ValidationTests.Library.csproj" />
+    <Project Path="tests/MinimalOpenAPI.ValidationTests.Rdg/MinimalOpenAPI.ValidationTests.Rdg.csproj" />
+    <Project Path="tests/MinimalOpenAPI.ValidationTests/MinimalOpenAPI.ValidationTests.csproj" />
   </Folder>
 </Solution>

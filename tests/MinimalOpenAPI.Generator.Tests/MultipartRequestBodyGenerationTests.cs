@@ -261,7 +261,7 @@ public class MultipartRequestBodyGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
 
-        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadFileEndpointBinding.Request request"),
+        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] MinimalOpenApiEndpointBindings.UploadFileEndpointBinding.Request request"),
             "Multipart bodies are bound field by field through an [AsParameters] binding model");
         Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \""),
             "Each form field is bound with [FromForm] under its authored name");
@@ -318,7 +318,7 @@ public class MultipartRequestBodyGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
 
-        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadFileEndpointBinding.Request request"),
+        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] MinimalOpenApiEndpointBindings.UploadFileEndpointBinding.Request request"),
             "Multipart bodies are bound field by field through an [AsParameters] binding model (JSON spec)");
     }
 

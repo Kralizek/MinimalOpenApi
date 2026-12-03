@@ -1,0 +1,176 @@
+using System.Text;
+
+namespace MinimalOpenAPI.ValidationTests;
+
+/// <summary>
+/// ASP.NET Core validation (<c>AddValidation()</c>) of generated endpoints (#151): constraints of JSON bodies, grouped
+/// parameters (plain and enum-bound), projected enum parameters and multipart bodies are enforced on every target
+/// framework, like equivalent handwritten endpoints, and invalid requests never reach a handler.
+/// </summary>
+/// <remarks>
+/// The validation generator only sees generated endpoints with two-phase generation: with
+/// <c>MinimalOpenApiPreCompilation=false</c> generated endpoints are not validated, and handwritten ones still are.
+/// </remarks>
+public sealed class ValidationTests
+{
+#if MOA_SINGLE_PHASE
+    private static readonly bool GeneratedEndpointsValidated = false;
+#else
+    private static readonly bool GeneratedEndpointsValidated = true;
+#endif
+
+    private const string ValidUpload = "title=abc&count=3&status=in-progress&scores=1&tags=x&@document=d.bin&@attachments=a.bin&details.name=n";
+    private const string InvalidUpload = "title=ab&count=30&scores=1&scores=2&scores=3&tags=x&tags=y&tags=z&@document=d.bin&@attachments=a.bin&@attachments=b.bin&details.name=toolong";
+
+    private TestHost _validated = null!;
+    private TestHost _unvalidated = null!;
+
+    [OneTimeSetUp]
+    public async Task StartAsync()
+    {
+        _validated = await TestHost.StartAsync(validation: true);
+        _unvalidated = await TestHost.StartAsync(validation: false);
+    }
+
+    [OneTimeTearDown]
+    public async Task StopAsync()
+    {
+        await _validated.DisposeAsync();
+        await _unvalidated.DisposeAsync();
+    }
+
+    public static IEnumerable<TestCaseData> ValidRequests()
+    {
+        yield return new TestCaseData(Request.PostJson("/items", """{"name":"widget","quantity":5,"tags":["a"]}"""), "200 name=widget;quantity=5;tags=[a]").SetName("JSON body");
+        yield return new TestCaseData(Request.Get("/search?term=abc&limit=5", "trace"), "200 term=abc;limit=5;trace=trace").SetName("Grouped parameters");
+        yield return new TestCaseData(Request.Get("/filter?status=in-progress&term=abc&limit=5", "trace"), "200 status=InProgress;term=abc;limit=5;trace=trace").SetName("Enum-bound grouped parameters");
+        yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
+        yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n").SetName("Multipart body");
+    }
+
+    public static IEnumerable<TestCaseData> InvalidRequests()
+    {
+        yield return new TestCaseData(Request.PostJson("/items", """{"name":"ab","quantity":500,"tags":["a","b","c"]}"""), "CreateItemEndpoint", "400 errors:Name,Quantity,Tags").SetName("JSON body");
+        yield return new TestCaseData(Request.Get("/search?term=ab&limit=99", "too-long"), "SearchEndpoint", "400 errors:Limit,Term,XTrace").SetName("Grouped parameters");
+        yield return new TestCaseData(Request.Get("/filter?status=in-progress&term=ab&limit=99", "too-long"), "FilterEndpoint", "400 errors:Limit,Term,XTrace").SetName("Enum-bound grouped parameters");
+        yield return new TestCaseData(Request.Get("/states/in-progress?term=ab"), "GetByStatusEndpoint", "400 errors:Term").SetName("Projected enum path parameter");
+        yield return new TestCaseData(Request.PostForm("/uploads", InvalidUpload), "UploadEndpoint", "400 errors:Attachments,Count,Details_Name,Scores,Tags,Title").SetName("Multipart body");
+    }
+
+    [TestCaseSource(nameof(ValidRequests))]
+    public async Task Valid_requests_reach_the_handler_with_the_bound_values(Request request, string expected)
+    {
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await SendAsync(_validated, request), Is.EqualTo(expected), "with AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, request), Is.EqualTo(expected), "without AddValidation()");
+        });
+    }
+
+    [TestCaseSource(nameof(InvalidRequests))]
+    public async Task Invalid_requests_are_rejected_before_the_handler(Request request, string handler, string expected)
+    {
+        var calls = HandlerCalls.Count(handler);
+        var actual = await SendAsync(_validated, request);
+
+        if (GeneratedEndpointsValidated)
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(actual, Is.EqualTo(expected));
+                Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls), "the handler must not run");
+            });
+        }
+        else
+        {
+            Assert.That(actual, Does.StartWith("200 "), "the legacy generation path is not validated");
+        }
+    }
+
+    [TestCaseSource(nameof(InvalidRequests))]
+    public async Task Without_AddValidation_constraints_are_not_enforced(Request request, string handler, string expected)
+    {
+        _ = expected;
+        var calls = HandlerCalls.Count(handler);
+
+        Assert.That(await SendAsync(_unvalidated, request), Does.StartWith("200 "));
+        Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls + 1));
+    }
+
+    [TestCase("/items", "/handwritten/items", """{"name":"ab","quantity":500,"tags":["a","b","c"]}""", null, null)]
+    [TestCase("/search?term=ab&limit=99", "/handwritten/search?term=ab&limit=99", null, null, "too-long")]
+    [TestCase("/filter?status=active&term=ab&limit=99", "/handwritten/search?term=ab&limit=99", null, null, "too-long")]
+    [TestCase("/uploads", "/handwritten/uploads", null, "title=ab&count=30&scores=1&scores=2&scores=3&@document=d.bin&details.name=toolong", null)]
+    public async Task Generated_endpoints_are_validated_like_handwritten_ones(string generated, string handwritten, string? json, string? form, string? trace)
+    {
+        if (!GeneratedEndpointsValidated)
+            Assert.Ignore("The legacy generation path is not validated.");
+
+        var expected = await SendAsync(_validated, Request.Create(handwritten, json, form, trace));
+        Assert.That(expected, Does.StartWith("400 errors:"));
+        Assert.That(await SendAsync(_validated, Request.Create(generated, json, form, trace)), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Binding_failures_and_missing_required_fields_are_still_rejected()
+    {
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await SendAsync(_validated, Request.Get("/filter?status=bogus&term=abc")), Is.EqualTo("400"), "an unknown enum value fails binding");
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&@document=d.bin")), Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Title" : "200 title=ab;count=null;status=null;scores=null;tags=null;document=d.bin;attachments=[];details=null"));
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=abc")), Is.EqualTo("400 errors:document"), "missing required fields are reported as before");
+            // Validation runs before the required-field filter, so only its errors are reported.
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab")), Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Title" : "400 errors:document"));
+        });
+    }
+
+    [Test]
+    public async Task Path_parameter_constraints_are_not_enforced()
+    {
+        // MinimalOpenAPI emits no validation attribute for path parameters (reported separately in #151).
+        Assert.That(await SendAsync(_validated, Request.Get("/codes/ab")), Is.EqualTo("200 code=ab"));
+    }
+
+    [TestCase("/library/items", """{"name":"ab"}""", "200 name=ab")]
+    [TestCase("/library/filter?status=active&term=ab", null, "200 status=Active;term=ab")]
+    [TestCase("/library/handwritten/items", """{"name":"ab"}""", "200 name=ab")]
+    public async Task Endpoints_mapped_in_a_class_library_are_not_validated_by_the_host(string url, string? json, string expected)
+    {
+        // ASP.NET Core's validation generator only discovers endpoints mapped in the compilation that calls
+        // AddValidation(); a class library that maps endpoints is outside it, for handwritten endpoints too.
+        Assert.That(await SendAsync(_validated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected));
+    }
+
+    private static async Task<string> SendAsync(TestHost host, Request request)
+    {
+        using var message = request.ToMessage();
+        using var response = await host.Client.SendAsync(message);
+        return await Form.DescribeAsync(response);
+    }
+
+    /// <summary>A request to send to every host.</summary>
+    public sealed record Request(string Url, string? Json, string? FormData, string? Trace)
+    {
+        public static Request Get(string url, string? trace = null) => new(url, null, null, trace);
+
+        public static Request PostJson(string url, string json) => new(url, json, null, null);
+
+        public static Request PostForm(string url, string form) => new(url, null, form, null);
+
+        public static Request Create(string url, string? json, string? form, string? trace) => new(url, json, form, trace);
+
+        public HttpRequestMessage ToMessage()
+        {
+            var message = new HttpRequestMessage(Json is null && FormData is null ? HttpMethod.Get : HttpMethod.Post, Url);
+            if (Json is not null)
+                message.Content = new StringContent(Json, Encoding.UTF8, "application/json");
+            if (FormData is not null)
+                message.Content = global::MinimalOpenAPI.ValidationTests.Form.Parse(FormData);
+            if (Trace is not null)
+                message.Headers.Add("X-Trace", Trace);
+            return message;
+        }
+
+        public override string ToString() => Url;
+    }
+}

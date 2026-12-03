@@ -33,6 +33,9 @@ tests/
   MinimalOpenAPI.EnumIntegrationTests/ ← generated enums, unions and binding over HTTP on net10.0 + net11.0
   MinimalOpenAPI.FormBindingTests/  ← multipart binding, required fields and antiforgery over HTTP (runtime binder)
   MinimalOpenAPI.FormBindingTests.Rdg/ ← the same tests with the Request Delegate Generator enabled
+  MinimalOpenAPI.ValidationTests/   ← AddValidation() on generated endpoints vs handwritten ones (net10.0 + net11.0)
+  MinimalOpenAPI.ValidationTests.Rdg/ ← the same tests with the Request Delegate Generator enabled
+  MinimalOpenAPI.ValidationTests.Library/ ← endpoints mapped in a class library (not validated by the host)
   MinimalOpenAPI.Generator.PreCompilationTests/ ← the generator suite again on Roslyn 5.9 (two-phase generation), plus two-phase tests
   MinimalOpenAPI.ReflectionFreeJsonTests/ ← payloads over HTTP with reflection-based JSON disabled: generated JSON contexts only
   MinimalOpenAPI.ConsumerTests/     ← direct handler unit tests from a separate assembly (no host) on net10.0 + net11.0,

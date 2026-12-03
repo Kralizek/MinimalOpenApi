@@ -56,9 +56,8 @@ internal static class EndpointMappingGenerator
         sb.AppendLine("    }");
         if (operations.Any(op => TypeMapper.ShouldGenerateMultipartFormBody(op.RequestBody)))
             MultipartRequiredFieldsFilterEmitter.EmitHelpers(sb);
-        foreach (var binding in bindings)
-            binding.Emit(sb);
         sb.AppendLine("}");
+        OperationBinding.EmitContainer(sb, bindings);
         return sb.ToString();
     }
 

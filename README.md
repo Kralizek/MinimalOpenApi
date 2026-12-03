@@ -352,7 +352,7 @@ merely to reduce the union size.
 | Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. See [Generated enums](docs/enums.md). |
 | Dictionaries | `additionalProperties` maps to `Dictionary<string, T>`. |
 | Formats | Includes `uuid`, `date-time`, `date`, numeric formats, `email`, and `uri`. |
-| Constraints | Data-annotation metadata for string, number, and array constraints. |
+| Constraints | Data annotations for string, number, and array constraints, enforced by ASP.NET Core's `AddValidation()` (see [Validation](#validation)). |
 | Directionality | `readOnly` and `writeOnly` properties can produce request/response-specific contract graphs. |
 | Parameters | Typed path parameters with route constraints; query, header, reusable component, and path-level parameters. |
 | Defaults | Supported parameter defaults generate C# property initializers. |
@@ -444,7 +444,7 @@ Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`.
 
 The form is bound field by field by ASP.NET Core form binding (also by the Request Delegate Generator) and the handler receives the reconstructed `Request` record. The schema's `required` list is enforced before the handler runs. A form that omits a required field or file is rejected with `400 Bad Request` and validation problem details that list the missing fields by their authored names, and the handler always receives a non-null `Request`. Required fields of an optional nested object are checked only when the form contains that object. Malformed values (`count=abc`), empty values of fields that are not strings, files or enums with an empty member (`count=`), and repeated values of single-valued fields that are not strings are rejected with `400 Bad Request` as well. The `400` is produced outside the handler, so it is not part of the handler's result type.
 
-Endpoint filters of multipart operations see an internal binding model in place of the `Request` record; read it with `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`).
+Endpoint filters of multipart operations see a binding model in place of the `Request` record; read it with `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`).
 
 Antiforgery, request-size limits, file validation, and storage policies remain application responsibilities. Configure them through normal ASP.NET Core services, middleware, and the generated endpoint configuration. A request that fails antiforgery validation is rejected with `400 Bad Request`, with or without the Request Delegate Generator.
 
@@ -486,6 +486,26 @@ Enable standard Roslyn generated-file emission:
 
 MinimalOpenAPI organizes emitted files beneath `MinimalOpenApi/{SpecName}/`, split into contracts, operations, and infrastructure.
 
+## Validation
+
+MinimalOpenAPI does not validate requests itself. It translates the contract's `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`, `maxItems` and the `email` and `uri` formats into data annotations, and ASP.NET Core's opt-in validation enforces them:
+
+```csharp
+builder.Services.AddValidation();
+```
+
+With [two-phase generation](#compiler-support-and-other-source-generators), a request violating them is answered with a validation problem (400) before the handler runs, the same way on .NET 10 and .NET 11, with or without the Request Delegate Generator. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without `AddValidation()` nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not; a multipart request that is both invalid and missing required fields reports the validation errors first.
+
+Limitations:
+
+- Single-phase generation (older compilers, or `MinimalOpenApiPreCompilation=false`): generated endpoints are not validated.
+- Endpoints mapped in a referenced class library are not validated: ASP.NET Core's validation generator only sees endpoints mapped in the project that calls `AddValidation()`. This also applies to handwritten endpoints.
+- Path parameters get no data annotations, so their constraints are not enforced.
+- Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
+- Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
+
+To implement validation, generated endpoints bind through binding models in `{Namespace}.Endpoints.MinimalOpenApiEndpointBindings`. They are public, so the validation generator sees them on every SDK, but hidden from IntelliSense and not meant to be used directly; handlers receive the generated `Parameters` and `Request` records as before.
+
 ## Compiler support and other source generators
 
 On a compiler with Roslyn's pre-compilation source output (Roslyn 5.9 or later: the .NET SDK 10.0.400 or later, or the .NET 11 SDK), MinimalOpenAPI generates in two phases:
@@ -520,7 +540,7 @@ A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generat
 Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
 
 - With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
-- In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400). Single-phase generation does not, as before.
+- In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400) before the handler runs. This covers JSON bodies, parameters and multipart form fields, the same way on .NET 10 and .NET 11. Single-phase generation does not, as before. See [Validation](#validation) for what is and is not validated.
 - A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
 
 ## Samples
@@ -546,7 +566,7 @@ The repository also includes a BenchmarkDotNet comparison under [`benchmarks/`](
 
 - MinimalOpenAPI does not generate an OpenAPI document from C# at runtime.
 - Schema unions are limited to supported JSON shapes and are not a JSON Schema validator.
-- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation (see [Compiler support and other source generators](#compiler-support-and-other-source-generators)).
+- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation, and not on endpoints mapped in a referenced class library (see [Validation](#validation)).
 - Cookie parameters are surfaced in the generated parameter model but require application-specific binding or access through `HttpContext`.
 - OpenAPI 2.0 documents are not supported.
 

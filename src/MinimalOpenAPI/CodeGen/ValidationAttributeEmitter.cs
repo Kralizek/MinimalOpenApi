@@ -6,13 +6,13 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// Converts OpenAPI constraint keywords (<c>minLength</c>, <c>maxLength</c>,
 /// <c>pattern</c>, <c>minimum</c>, <c>maximum</c>, <c>minItems</c>, <c>maxItems</c>)
 /// to <c>System.ComponentModel.DataAnnotations</c> attribute strings for use in
-/// generated DTO and <c>Parameters</c> record properties.
+/// generated DTO and <c>Parameters</c> record properties, and the multipart binding models.
 /// </summary>
 /// <remarks>
 /// ASP.NET Core Minimal APIs do not run <c>DataAnnotations</c> validation
 /// automatically. The generated attributes provide OpenAPI endpoint metadata
-/// and IDE-level hints; runtime enforcement requires the consumer to enable
-/// filter-based validation (e.g. <c>app.UseDataAnnotationsValidation()</c>).
+/// and IDE-level hints; runtime enforcement requires the application to opt in
+/// with <c>builder.Services.AddValidation()</c> (.NET 10+).
 /// </remarks>
 internal static class ValidationAttributeEmitter
 {

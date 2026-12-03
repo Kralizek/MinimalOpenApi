@@ -114,7 +114,7 @@ For operations with generated enum inputs or a multipart body, what the framewor
 and the handler changes:
 
 - `EndpointFilterInvocationContext.Arguments` holds the adapters (`EnumParameter<ShipmentState, …>`) and
-  internal binding models instead of the enum and the handler's `Parameters` or `Request` record, in the
+  binding models instead of the enum and the handler's `Parameters` or `Request` record, in the
   same positions. `context.GetArgument<ShipmentState>(0)` throws `InvalidCastException`.
 - `IParameterBindingMetadata` and ApiExplorer describe the adapter types and the binding models' form
   fields; parameter names are unchanged.
