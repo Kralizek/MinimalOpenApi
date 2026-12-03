@@ -247,4 +247,14 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    /// <summary>
+    /// A Native AOT or Request Delegate Generator build whose generated code other source generators cannot see.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SinglePhaseGeneration = new(
+        id: "MOA027",
+        title: "Generated endpoints are not visible to other source generators",
+        messageFormat: "MinimalOpenAPI generated this project's code in a single phase because {0}. The Request Delegate Generator and the System.Text.Json source generator cannot see the generated endpoints and contracts, so this build does not support Native AOT or trimming for them.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 }

@@ -220,7 +220,8 @@ Key targets:
 
 The `<CompilerVisibleItemMetadata>` and `<CompilerVisibleProperty>` declarations
 make `MinimalOpenApiFile` and `RootNamespace` readable via
-`AnalyzerConfigOptionsProvider` inside the generator.
+`AnalyzerConfigOptionsProvider` inside the generator. `MinimalOpenApiPreCompilation`, `PublishAot`,
+`EnableRequestDelegateGenerator` and `DesignTimeBuild` select the orchestration and MOA027 (§6).
 
 `OpenApi.ExcludeStatusCodesFromHandlers` is forwarded as additional-file metadata.
 `MinimalOpenApiHandler` items are forwarded as empty intermediate additional
@@ -336,6 +337,42 @@ instead of writing to a Roslyn production context:
 The split follows the phase boundary of the Native AOT design in issue #128: contract-driven output that
 other generators (the Request Delegate Generator, System.Text.Json) must see, and output that depends on
 the consumer's code.
+
+#### Orchestrations
+
+`Initialize` selects one of two orchestrations over the same engine, from the compiler that actually loads
+the generator. The generator is compiled against Roslyn 4.11, so one analyzer assembly serves every host.
+
+| | Single-phase | Two-phase |
+|---|---|---|
+| Selected when | The compiler has no `RegisterPreCompilationSourceOutput` (before Roslyn 5.9), or `MinimalOpenApiPreCompilation=false` | The compiler has it (Roslyn 5.9 or later) |
+| Contract sources (`GeneratedSourceKind.Contract`) | Regular `RegisterSourceOutput` | `RegisterPreCompilationSourceOutput`: part of the compilation other generators see |
+| Registration sources (`GeneratedSourceKind.Registration`: DI, entry point) and every diagnostic | Regular `RegisterSourceOutput` | Regular `RegisterSourceOutput` |
+| Referenced contracts, `<MinimalOpenApiType>` facts, JSON union support for contract sources | `CompilationProvider` | `MetadataReferencesProvider` (`ReferenceMetadataReader`) |
+
+- `PreCompilationSupport` is the only code that touches the experimental API (RSEXPERIMENTAL007,
+  dotnet/roslyn#83089). It binds the method by reflection and adapts the callback with an expression tree.
+  A missing or reshaped API counts as unavailable, so the generator falls back instead of failing to load.
+- The pre-compilation output may only depend on additional files, analyzer config options, parse options and
+  metadata references, and cannot report diagnostics. It runs the engine without registration. The regular
+  output runs the engine again from compilation-derived facts and applies only the diagnostics and
+  registration sources. For valid input both runs make the same decisions, so the sources are the same as in
+  the single-phase orchestration.
+- `ReferenceMetadataReader` reads `MinimalOpenApiContracts` markers and resolves `ClrType` names from a
+  `PortableExecutableReference` (System.Reflection.Metadata over `GetMetadata()`, no file I/O) or a
+  `CompilationReference` (the referenced compilation's symbols, as IDEs pass project references). A
+  `ClrType` not found in any reference is assumed to be declared in the consumer's project: its name comes
+  from the declaration, and the regular phase validates it (MOA024/MOA025). An invalid mapping still fails
+  the build, but compiler errors for the missing type can accompany the diagnostic.
+- In the two-phase orchestration the regular phase's compilation contains the generator's own contract
+  sources. `ClrTypeMappingResolver` ignores types declared only there, so a mapping to a type the generator
+  produces for the same project still reports MOA024, and handler discovery finds generated bases of the
+  same assembly by name, as before.
+- Incrementality: the pre-compilation output depends on no syntax, so editing consumer code does not rerun
+  it. A rebuilt referenced assembly reruns the metadata reads; unchanged facts keep the output cached.
+- MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
+  orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
+  compiler than the command-line build.
 
 ### 6.1 Collecting OpenAPI files
 
@@ -805,6 +842,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA024** | Error | The `ClrType` of a `<MinimalOpenApiType>` item cannot be resolved: not found, not accessible from the project, declared in several referenced assemblies, or generic. The schema keeps its generated type. |
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
+| **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
 
 ---
 

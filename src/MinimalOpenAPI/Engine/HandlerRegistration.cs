@@ -106,7 +106,7 @@ internal static class HandlerRegistration
             configurations,
             rootNamespace,
             specName);
-        output.AddSource(InfrastructureHintName(specName, "DependencyInjection"), diSource);
+        output.AddSource(InfrastructureHintName(specName, "DependencyInjection"), diSource, GeneratedSourceKind.Registration);
         output.AddSource(
             InfrastructureHintName(specName, "EntryPoint"),
             DependencyInjectionRegistrationGenerator.GenerateEntryPoint(
@@ -118,6 +118,7 @@ internal static class HandlerRegistration
                 displayName,
                 displayVersion,
                 unimplementedHandlers,
-                configurations.Select(c => c.BaseName).ToList()));
+                configurations.Select(c => c.BaseName).ToList()),
+            GeneratedSourceKind.Registration);
     }
 }

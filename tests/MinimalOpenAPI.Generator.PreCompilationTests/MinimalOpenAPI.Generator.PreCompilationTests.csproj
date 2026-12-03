@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The generator test suite, run a second time on a compiler that provides pre-compilation source output
+    (Roslyn 5.9, RSEXPERIMENTAL007). MinimalOpenAPI.Generator.Tests drives Roslyn 4.11, the generator's
+    floor, and so covers the single-phase orchestration; this project compiles the same test sources against
+    Roslyn 5.9, where the generator selects the two-phase orchestration (#128). Tests that only apply to the
+    two-phase orchestration live in this folder.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);PRECOMPILATION</DefineConstants>
+    <!-- RegisterPreCompilationSourceOutput is experimental (https://github.com/dotnet/roslyn/issues/83089). -->
+    <NoWarn>$(NoWarn);RSEXPERIMENTAL007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../MinimalOpenAPI.Generator.Tests/**/*.cs" Exclude="../MinimalOpenAPI.Generator.Tests/bin/**;../MinimalOpenAPI.Generator.Tests/obj/**" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" />
+  </ItemGroup>
+
+  <!-- System.Text.Json 11 (see Directory.Packages.props) provides the union API on net10.0. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/MinimalOpenAPI/MinimalOpenAPI.csproj" />
+    <ProjectReference Include="../../src/MinimalOpenAPI.Abstractions/MinimalOpenAPI.Abstractions.csproj" />
+    <ProjectReference Include="../../src/MinimalOpenAPI.Parser.Yaml/MinimalOpenAPI.Parser.Yaml.csproj" />
+    <ProjectReference Include="../../src/MinimalOpenAPI.Parser.Json/MinimalOpenAPI.Parser.Json.csproj" />
+  </ItemGroup>
+
+</Project>

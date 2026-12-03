@@ -484,6 +484,31 @@ Enable standard Roslyn generated-file emission:
 
 MinimalOpenAPI organizes emitted files beneath `MinimalOpenApi/{SpecName}/`, split into contracts, operations, and infrastructure.
 
+## Compiler support and other source generators
+
+On a compiler with Roslyn's pre-compilation source output (Roslyn 5.9 or later: the .NET SDK 10.0.400 or later, or the .NET 11 SDK), MinimalOpenAPI generates in two phases:
+
+- **Before compilation**, everything that depends only on the contract: DTOs, generated enums and unions, handler and endpoint configuration base classes, and endpoint mapping. Other source generators see these types and calls, as if you had written them: the ASP.NET Core Request Delegate Generator (`EnableRequestDelegateGenerator`, on by default with `PublishAot`) intercepts the generated `Map*` calls, and the System.Text.Json source generator can see generated contracts.
+- **During compilation**, everything that depends on your code: handler discovery, DI registration, the document entry point and every `MOA` diagnostic.
+
+Older compilers (earlier SDKs, or an IDE that bundles an older compiler than your SDK) generate everything during compilation, as before. Your handlers, the generated types and their public API are the same either way.
+
+Pre-compilation source output is an **experimental Roslyn API** ([dotnet/roslyn#83089](https://github.com/dotnet/roslyn/issues/83089)). MinimalOpenAPI detects it in the compiler that runs the generator and falls back to the single-phase generation when it is missing or changed. To opt out:
+
+```xml
+<PropertyGroup>
+  <MinimalOpenApiPreCompilation>false</MinimalOpenApiPreCompilation>
+</PropertyGroup>
+```
+
+A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generates in a single phase gets warning `MOA027`. Not reported in IDE design-time builds.
+
+Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
+
+- With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, and it reports its own diagnostics for them: for example warning `RDG003` for multipart operations, which it leaves to runtime generation. With `TreatWarningsAsErrors`, such a build now fails.
+- In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400). Single-phase generation does not, as before.
+- A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
+
 ## Samples
 
 | Sample | Demonstrates |
@@ -507,7 +532,7 @@ The repository also includes a BenchmarkDotNet comparison under [`benchmarks/`](
 
 - MinimalOpenAPI does not generate an OpenAPI document from C# at runtime.
 - Schema unions are limited to supported JSON shapes and are not a JSON Schema validator.
-- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation.
+- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation (see [Compiler support and other source generators](#compiler-support-and-other-source-generators)).
 - Cookie parameters are surfaced in the generated parameter model but require application-specific binding or access through `HttpContext`.
 - OpenAPI 2.0 documents are not supported.
 
@@ -515,7 +540,7 @@ See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the d
 
 ## Diagnostics
 
-The generator reports stable `MOA001`–`MOA026` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, and missing JSON union support.
+The generator reports stable `MOA001`–`MOA027` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, and Native AOT builds whose generated code other source generators cannot see.
 
 See [`docs/architecture.md`](docs/architecture.md) for the complete diagnostic table and internal design.
 

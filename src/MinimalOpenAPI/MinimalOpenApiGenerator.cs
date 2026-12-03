@@ -39,6 +39,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private const string GenerateMetadataKey = "build_metadata.AdditionalFiles.MinimalOpenApiGenerate";
     private const string OutputTypeKey = "build_property.OutputType";
     private const string IsTestProjectKey = "build_property.IsTestProject";
+    private const string PreCompilationKey = "build_property.MinimalOpenApiPreCompilation";
+    private const string PublishAotKey = "build_property.PublishAot";
+    private const string EnableRequestDelegateGeneratorKey = "build_property.EnableRequestDelegateGenerator";
+    private const string DesignTimeBuildKey = "build_property.DesignTimeBuild";
+    private const string UnionPolyfillsHintName = "MinimalOpenApi/UnionPolyfills.g.cs";
     private const string UnionPolyfillsSource = """
         #nullable enable
         #if NET10_0
@@ -96,7 +101,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             });
 
         // 1b. <MinimalOpenApiType> items, with ClrType resolved against this compilation and its references.
-        var typeMappings = context.AdditionalTextsProvider
+        var typeMappingItems = context.AdditionalTextsProvider
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Where(pair =>
             {
@@ -111,7 +116,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 options.TryGetValue(TypeClrTypeKey, out var clrType);
                 return new TypeMappingItem(openApiFile, include, clrType);
             })
-            .Collect()
+            .Collect();
+        var typeMappings = typeMappingItems
             .Combine(context.CompilationProvider)
             .Select(static (pair, ct) => ClrTypeMappingResolver.Resolve(pair.Left, pair.Right, ct));
 
@@ -227,38 +233,146 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(handlers.Collect())
             .Combine(projectKind.Combine(referencedEntryPoints).Combine(typeMappings));
 
-        // 6. Generate source files
-        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport), (spc, pair) =>
+        // 6. Choose the orchestration. With a compiler that provides pre-compilation source output, the
+        // contract-driven sources are emitted before compilation, where the Request Delegate Generator and the
+        // System.Text.Json source generator see them; everything that depends on the consumer's code, and every
+        // diagnostic, stays in the regular phase. Otherwise everything is emitted in the regular phase.
+        var preCompilationAvailable = PreCompilationSupport.IsAvailable;
+        var orchestration = context.AnalyzerConfigOptionsProvider
+            .Select((provider, _) => Orchestration.From(preCompilationAvailable, provider.GlobalOptions));
+
+        if (preCompilationAvailable)
+            RegisterPreCompilationOutput(context, parsedDocuments, duplicateSpecNames, handlers, typeMappingItems, rootNamespace, orchestration);
+
+        // 7. Generate source files and report diagnostics (regular phase)
+        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport).Combine(orchestration), static (spc, pair) =>
         {
-            var (input, supportsJsonUnions) = pair;
+            var ((input, supportsJsonUnions), mode) = pair;
             var isLibrary = input.Right.Left.Left.IsLibrary;
             var referenced = input.Right.Left.Right;
             var pipeline = input.Left;
             var documents = pipeline.Left.Left.Left;
             var classes = pipeline.Left.Left.Right.ToArray();
             var duplicates = pipeline.Left.Right;
-            var output = new GenerationOutput();
-            var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, pipeline.Right);
-            var mappedTypes = DocumentGenerationEngine.ResolveTypeMappings(output, documents, input.Right.Right);
-            var needsUnionPolyfills = false;
-            foreach (var document in documents)
+
+            var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
+                supportsJsonUnions, includeRegistration: true);
+
+            if (!mode.TwoPhase)
             {
-                needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
-                    mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                    supportsJsonUnions);
+                ReportSinglePhaseAotBuild(output, mode, documents);
+                output.ApplyTo(spc);
             }
-
-            if (needsUnionPolyfills)
-                output.AddSource("MinimalOpenApi/UnionPolyfills.g.cs", UnionPolyfillsSource);
-
-            output.ApplyTo(spc);
+            else
+            {
+                // The contract-driven sources were added before compilation, from the same documents.
+                output.ApplyTo(spc, GeneratedSourceKind.Registration);
+            }
         });
+    }
+
+    /// <summary>
+    /// Registers the pre-compilation output of the two-phase orchestration. Its inputs are additional files,
+    /// analyzer config options and metadata references only, as the compiler requires: referenced contracts,
+    /// <c>&lt;MinimalOpenApiType&gt;</c> mappings and System.Text.Json union support are read from metadata
+    /// references instead of the compilation. Diagnostics are dropped here; the regular phase reports them.
+    /// </summary>
+    private static void RegisterPreCompilationOutput(
+        IncrementalGeneratorInitializationContext context,
+        IncrementalValuesProvider<ParsedOpenApiFile> parsedDocuments,
+        IncrementalValueProvider<IReadOnlyDictionary<string, string[]>> duplicateSpecNames,
+        IncrementalValuesProvider<HandlerCustomization> handlers,
+        IncrementalValueProvider<System.Collections.Immutable.ImmutableArray<TypeMappingItem>> typeMappingItems,
+        IncrementalValueProvider<string> rootNamespace,
+        IncrementalValueProvider<Orchestration> orchestration)
+    {
+        var references = context.MetadataReferencesProvider.Collect();
+        var referencedContracts = references
+            .Select(static (refs, ct) => ReferenceMetadataReader.ReadContracts(refs, ct));
+        var supportsJsonUnions = references
+            .Select(static (refs, ct) => ReferenceMetadataReader.HasJsonUnionSupport(refs, ct));
+        var typeMappings = typeMappingItems
+            .Combine(references)
+            .Select(static (pair, ct) => ReferenceMetadataReader.ResolveTypeMappings(pair.Left, pair.Right, ct));
+
+        var input = parsedDocuments.Collect()
+            .Combine(duplicateSpecNames)
+            .Combine(handlers.Collect())
+            .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions))
+            .Combine(orchestration.Select(static (mode, _) => mode.TwoPhase))
+            .Combine(rootNamespace);
+
+        PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
+        {
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), unions)), twoPhase), _) = pair;
+            if (!twoPhase)
+                return;
+
+            var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
+                includeRegistration: false);
+            output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
+        });
+    }
+
+    /// <summary>
+    /// Runs the shared engine over every document. Both orchestrations call it: the single-phase one with
+    /// compilation-derived facts and registration, the two-phase one twice (contract sources before compilation
+    /// from metadata-derived facts; diagnostics and registration afterwards from compilation-derived facts).
+    /// </summary>
+    private static GenerationOutput GenerateAll(
+        System.Collections.Immutable.ImmutableArray<ParsedOpenApiFile> documents,
+        ClassInfo[] classes,
+        IReadOnlyDictionary<string, string[]> duplicates,
+        System.Collections.Immutable.ImmutableArray<HandlerCustomization> handlerItems,
+        bool isLibrary,
+        ReferencedMetadata referenced,
+        ResolvedTypeMappings typeMappings,
+        bool supportsJsonUnions,
+        bool includeRegistration)
+    {
+        var output = new GenerationOutput();
+        var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
+        var mappedTypes = DocumentGenerationEngine.ResolveTypeMappings(output, documents, typeMappings);
+        var needsUnionPolyfills = false;
+        foreach (var document in documents)
+        {
+            needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
+                mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
+                supportsJsonUnions, includeRegistration);
+        }
+
+        if (needsUnionPolyfills)
+            output.AddSource(UnionPolyfillsHintName, UnionPolyfillsSource);
+
+        return output;
+    }
+
+    /// <summary>
+    /// MOA027: the project asks for Native AOT or the Request Delegate Generator, but the generated code is not
+    /// visible to other source generators. Not reported in design-time builds, where an IDE may host an older
+    /// compiler than the command-line build.
+    /// </summary>
+    private static void ReportSinglePhaseAotBuild(
+        GenerationOutput output,
+        Orchestration mode,
+        System.Collections.Immutable.ImmutableArray<ParsedOpenApiFile> documents)
+    {
+        if (!mode.RequestsRequestDelegateGenerator || mode.IsDesignTimeBuild || documents.IsDefaultOrEmpty)
+            return;
+
+        output.ReportDiagnostic(Diagnostic.Create(
+            Diagnostics.DiagnosticDescriptors.SinglePhaseGeneration,
+            Location.None,
+            mode.PreCompilationAvailable
+                ? "MinimalOpenApiPreCompilation is set to false"
+                : "the compiler does not support pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later, is required)"));
     }
 
     /// <summary>
     /// Generates every source of one document through the shared engine, in the order of the original
     /// single-pass generator: contracts marker, DTOs, handler and configuration bases, DI registration, entry
-    /// point, endpoint mapping. Returns whether the document's DTOs include schema unions.
+    /// point, endpoint mapping. Without <paramref name="includeRegistration"/>, handler discovery, DI
+    /// registration and the entry point are skipped. Returns whether the document's DTOs include schema unions.
     /// </summary>
     private static bool GenerateDocument(
         GenerationOutput output,
@@ -269,7 +383,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool isLibrary,
         ReferencedMetadata referenced,
         IReadOnlyDictionary<string, MappedClrType> mappedTypes,
-        bool supportsJsonUnions)
+        bool supportsJsonUnions,
+        bool includeRegistration)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -287,7 +402,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             return hasUnionTypes;
 
         DocumentGenerationEngine.EmitOperations(output, plan);
-        HandlerRegistration.Emit(output, plan, classes, isLibrary);
+        if (includeRegistration)
+            HandlerRegistration.Emit(output, plan, classes, isLibrary);
         DocumentGenerationEngine.EmitEndpointMapping(output, plan);
         return hasUnionTypes;
     }
@@ -341,6 +457,30 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         }
 
         return null;
+    }
+
+    /// <summary>Which orchestration runs, and the build facts that MOA027 needs.</summary>
+    /// <param name="PreCompilationAvailable">Whether the compiler provides pre-compilation source output.</param>
+    /// <param name="TwoPhase">Whether the two-phase orchestration runs: available and not disabled with <c>MinimalOpenApiPreCompilation=false</c>.</param>
+    /// <param name="RequestsRequestDelegateGenerator">Whether the project sets <c>PublishAot</c> or <c>EnableRequestDelegateGenerator</c>.</param>
+    /// <param name="IsDesignTimeBuild">Whether the options come from an IDE design-time build.</param>
+    private sealed record Orchestration(bool PreCompilationAvailable, bool TwoPhase, bool RequestsRequestDelegateGenerator, bool IsDesignTimeBuild)
+    {
+        public static Orchestration From(bool preCompilationAvailable, AnalyzerConfigOptions options)
+        {
+            options.TryGetValue(PreCompilationKey, out var preCompilation);
+            options.TryGetValue(PublishAotKey, out var publishAot);
+            options.TryGetValue(EnableRequestDelegateGeneratorKey, out var requestDelegateGenerator);
+            options.TryGetValue(DesignTimeBuildKey, out var designTimeBuild);
+            var disabled = string.Equals(preCompilation?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+            return new Orchestration(
+                preCompilationAvailable,
+                preCompilationAvailable && !disabled,
+                IsTrue(publishAot) || IsTrue(requestDelegateGenerator),
+                IsTrue(designTimeBuild));
+
+            static bool IsTrue(string? value) => string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>The MSBuild project kind, as far as MinimalOpenAPI diagnostics are concerned.</summary>

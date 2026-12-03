@@ -57,6 +57,16 @@
     <!-- Libraries defer the missing-handler check (MOA001) to the application that references them. -->
     <CompilerVisibleProperty Include="OutputType" />
     <CompilerVisibleProperty Include="IsTestProject" />
+    <!--
+      With a compiler that supports pre-compilation source output (Roslyn 5.9 or later), contract-driven code is
+      generated before compilation, where other source generators see it. MinimalOpenApiPreCompilation=false
+      generates everything in the regular phase instead, as with older compilers.
+    -->
+    <CompilerVisibleProperty Include="MinimalOpenApiPreCompilation" />
+    <!-- MOA027: a Native AOT / Request Delegate Generator build without pre-compilation output. -->
+    <CompilerVisibleProperty Include="PublishAot" />
+    <CompilerVisibleProperty Include="EnableRequestDelegateGenerator" />
+    <CompilerVisibleProperty Include="DesignTimeBuild" />
   </ItemGroup>
 
   <!--

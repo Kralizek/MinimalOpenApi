@@ -48,6 +48,20 @@ public class GeneratedHintNameTests
             .Where(p => p.Length > 0)
             .ToArray();
 
+#if PRECOMPILATION
+        // Two-phase orchestration: the contract-driven sources are added before compilation, the
+        // registration sources afterwards; each group keeps the single-phase order.
+        Assert.That(documentSources, Is.EqualTo(new[]
+        {
+            "Infrastructure/Clients.Contracts.g.cs",
+            "Schemas/Clients.Dtos.g.cs",
+            "Operations/Clients.GetClientEndpointBase.g.cs",
+            "Operations/Clients.GetClientEndpointConfigurationBase.g.cs",
+            "Infrastructure/Clients.EndpointMapping.g.cs",
+            "Infrastructure/Clients.DependencyInjection.g.cs",
+            "Infrastructure/Clients.EntryPoint.g.cs",
+        }));
+#else
         Assert.That(documentSources, Is.EqualTo(new[]
         {
             "Infrastructure/Clients.Contracts.g.cs",
@@ -58,5 +72,6 @@ public class GeneratedHintNameTests
             "Infrastructure/Clients.EntryPoint.g.cs",
             "Infrastructure/Clients.EndpointMapping.g.cs",
         }));
+#endif
     }
 }
