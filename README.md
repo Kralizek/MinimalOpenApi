@@ -498,7 +498,10 @@ The registration runs before your own `ConfigureHttpJsonOptions` calls, wherever
 - Contexts you insert at the start of `TypeInfoResolverChain` keep precedence.
 - Resolver modifiers you wrap around `TypeInfoResolver` (`options.SerializerOptions.TypeInfoResolver = options.SerializerOptions.TypeInfoResolver!.WithAddedModifier(...)`) apply to generated payloads, configured before or after `AddMinimalOpenApi()`.
 - Converters, naming policies and the other settings of the options apply to the generated metadata.
-- If you **replace** the resolver (`options.SerializerOptions.TypeInfoResolver = MyContext.Default`), your resolver stays first and the generated contexts are appended after it, so generated payloads keep working. A modifier on the replacement resolver does not reach generated payloads: extend the existing resolver instead of replacing it.
+- Prefer **additive configuration**: insert your contexts into the existing chain or wrap the existing resolver with modifiers. These patterns work before or after `AddMinimalOpenApi()`.
+- If you **replace** the resolver during ordinary `ConfigureHttpJsonOptions` configuration (`options.SerializerOptions.TypeInfoResolver = MyContext.Default`), MOA's post-configuration appends its generated contexts after yours. A modifier on the replacement resolver does not reach the appended contexts.
+
+**Configuration boundary:** replacing `TypeInfoResolver` or clearing `TypeInfoResolverChain` discards existing metadata. In particular, a later `PostConfigure<Microsoft.AspNetCore.Http.Json.JsonOptions>(...)` callback can remove MOA's contexts after MOA's own post-configuration has run. MOA does not force its registration to run last. If you replace or clear the resolver chain, you are responsible for preserving the required metadata or supplying equivalent metadata for all payloads. Missing metadata may cause serialization failures (including HTTP 500 responses) when reflection-based serialization is disabled. Prefer extending the existing resolver even in post-configuration.
 
 Older compilers (earlier SDKs, or an IDE that bundles an older compiler than your SDK) generate everything during compilation, as before, without JSON contexts. Your handlers, the generated types and their public API are the same either way.
 
