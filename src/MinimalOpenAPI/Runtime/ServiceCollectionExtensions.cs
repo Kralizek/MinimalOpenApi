@@ -146,6 +146,9 @@ public static class ServiceCollectionExtensions
     /// An application that replaces the resolver chain instead of extending it (for example by assigning its own
     /// context to <c>TypeInfoResolver</c>) removes the context; a post-configuration then appends it after the
     /// application's resolvers, so generated payloads keep working and the application's resolvers keep precedence.
+    /// This covers replacement during ordinary options configuration. A later application post-configuration
+    /// can remove the contexts again; the application must then preserve or supply equivalent payload metadata.
+    /// MOA does not force its post-configuration to run last. Prefer extending the existing resolver chain.
     /// Converters, naming policies and the other settings of the options apply to the generated metadata.
     /// </para>
     /// </remarks>
