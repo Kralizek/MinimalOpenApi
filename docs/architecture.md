@@ -385,7 +385,10 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
   at the start of the service collection, so it runs before every application configuration of the options
   whatever the call order, and inserts the context once before `DefaultJsonTypeInfoResolver`; resolvers the
   application prepends or wraps afterwards include it. A post-configuration appends the context when the
-  application replaced the chain. The single-phase orchestration emits neither, because the System.Text.Json
+  application replaced the chain during ordinary configuration. Later application `PostConfigure<JsonOptions>`
+  callbacks may replace or clear the chain again; MOA does not force its callback to run last. Additive
+  configuration is supported, while destructive configuration must preserve or supply equivalent payload
+  metadata. See the README's JSON configuration boundary. The single-phase orchestration emits neither, because the System.Text.Json
   generator could not see the context.
 - MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
   orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
