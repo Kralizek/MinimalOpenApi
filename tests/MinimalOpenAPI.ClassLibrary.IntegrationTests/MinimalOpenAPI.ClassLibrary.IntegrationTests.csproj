@@ -19,4 +19,9 @@
     <ProjectReference Include="../../sample/ClassLibrary/Host/Host.csproj" />
   </ItemGroup>
 
+  <!-- MinimalOpenApiPreCompilation=false (single-phase generation) generates no JSON contexts. -->
+  <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
+    <DefineConstants>$(DefineConstants);MOA_SINGLE_PHASE</DefineConstants>
+  </PropertyGroup>
+
 </Project>

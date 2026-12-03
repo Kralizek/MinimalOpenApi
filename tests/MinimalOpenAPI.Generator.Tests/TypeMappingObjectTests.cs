@@ -282,7 +282,7 @@ public class TypeMappingObjectTests
                 Does.Contain("global::Dto.Objects.Contracts.Customer request"), "no directional variant, as in the Contracts layer");
         });
 
-        var errors = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference)
+        var errors = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output, contractsReference)
             .GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
     }

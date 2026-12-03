@@ -15,7 +15,7 @@ namespace MinimalOpenAPI.Generator.Engine;
 /// </summary>
 internal static class HandlerRegistration
 {
-    internal static void Emit(GenerationOutput output, DocumentPlan plan, ClassInfo[] allClasses, bool isLibrary)
+    internal static void Emit(GenerationOutput output, DocumentPlan plan, ClassInfo[] allClasses, bool isLibrary, GeneratedJsonContext? jsonContext = null)
     {
         var input = plan.Input;
         var operations = plan.Operations;
@@ -105,7 +105,8 @@ internal static class HandlerRegistration
             handlers,
             configurations,
             rootNamespace,
-            specName);
+            specName,
+            jsonContext?.TypeName);
         output.AddSource(InfrastructureHintName(specName, "DependencyInjection"), diSource, GeneratedSourceKind.Registration);
         output.AddSource(
             InfrastructureHintName(specName, "EntryPoint"),

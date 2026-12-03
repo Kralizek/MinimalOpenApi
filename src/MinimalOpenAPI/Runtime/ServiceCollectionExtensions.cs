@@ -128,6 +128,63 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Called by generated DI registration to add a document's generated
+    /// <see cref="System.Text.Json.Serialization.JsonSerializerContext"/> to the HTTP JSON options
+    /// (<see cref="Microsoft.AspNetCore.Http.Json.JsonOptions"/>), so its request and response payloads have
+    /// source-generated metadata without a hand-maintained type list.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The context is inserted once, before the reflection-based
+    /// <see cref="System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/> (so that JIT and Native AOT
+    /// use the same metadata), by a configuration that runs before every other configuration of the options,
+    /// wherever it is registered. Configuration the application registers, before or after
+    /// <c>AddMinimalOpenApi()</c>, therefore sees the context: resolvers it inserts first keep precedence, and
+    /// resolver modifiers it wraps around <c>TypeInfoResolver</c> apply to generated payloads.
+    /// </para>
+    /// <para>
+    /// An application that replaces the resolver chain instead of extending it (for example by assigning its own
+    /// context to <c>TypeInfoResolver</c>) removes the context; a post-configuration then appends it after the
+    /// application's resolvers, so generated payloads keep working and the application's resolvers keep precedence.
+    /// This covers replacement during ordinary options configuration. A later application post-configuration
+    /// can remove the contexts again; the application must then preserve or supply equivalent payload metadata.
+    /// MOA does not force its post-configuration to run last. Prefer extending the existing resolver chain.
+    /// Converters, naming policies and the other settings of the options apply to the generated metadata.
+    /// </para>
+    /// </remarks>
+    /// <param name="services">The service collection.</param>
+    /// <param name="resolver">The generated context (its <c>Default</c> instance).</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void AddGeneratedJsonTypeInfoResolver(IServiceCollection services, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(resolver);
+
+        services.AddOptions();
+        // First of all IConfigureOptions<JsonOptions>: the options factory runs them in registration order.
+        services.Insert(0, ServiceDescriptor.Singleton<Microsoft.Extensions.Options.IConfigureOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>(
+            new Microsoft.Extensions.Options.ConfigureNamedOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>(
+                Microsoft.Extensions.Options.Options.DefaultName,
+                options =>
+                {
+                    var chain = options.SerializerOptions.TypeInfoResolverChain;
+                    if (chain.Contains(resolver))
+                        return;
+
+                    var index = 0;
+                    while (index < chain.Count && chain[index] is not System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver)
+                        index++;
+                    chain.Insert(index, resolver);
+                })));
+        services.PostConfigure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
+        {
+            var chain = options.SerializerOptions.TypeInfoResolverChain;
+            if (!chain.Contains(resolver))
+                chain.Add(resolver);
+        });
+    }
+
+    /// <summary>
     /// Clears all registered service and endpoint-mapping callbacks.
     /// This method is intended for use in unit tests only to prevent state leaking between tests.
     /// </summary>

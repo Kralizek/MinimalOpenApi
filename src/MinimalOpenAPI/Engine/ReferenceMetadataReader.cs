@@ -39,6 +39,9 @@ internal static class ReferenceMetadataReader
     private const string JsonUnionAttributeName = "System.Text.Json.Serialization.JsonUnionAttribute";
     private const string SystemTextJsonAssemblyName = "System.Text.Json";
 
+    /// <summary>The System.Text.Json source generator's context base class.</summary>
+    internal const string JsonSerializerContextName = "System.Text.Json.Serialization.JsonSerializerContext";
+
     /// <summary>
     /// The contracts generated in referenced assemblies, as <see cref="ReferencedDocumentsGenerator.Collect"/>
     /// reports them. The other members of the result are empty: only contracts are needed before compilation.
@@ -110,6 +113,27 @@ internal static class ReferenceMetadataReader
         }
 
         return count == 1 && assemblyName == SystemTextJsonAssemblyName;
+    }
+
+    /// <summary>
+    /// Whether a reference declares a public <c>JsonSerializerContext</c>, as the compilation-based path checks with
+    /// <c>Compilation.GetTypesByMetadataName</c>.
+    /// </summary>
+    public static bool HasJsonSerializerContext(ImmutableArray<MetadataReference> references, CancellationToken cancellationToken)
+    {
+        foreach (var reference in references)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (reference)
+            {
+                case CompilationReference compilation when compilation.Compilation.Assembly.GetTypeByMetadataName(JsonSerializerContextName) is { DeclaredAccessibility: Accessibility.Public }:
+                    return true;
+                case PortableExecutableReference pe when Index(pe).Types.TryGetValue(JsonSerializerContextName, out var type) && type.IsPublic:
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static ResolvedTypeMapping Resolve(TypeMappingItem item, ImmutableArray<MetadataReference> references)

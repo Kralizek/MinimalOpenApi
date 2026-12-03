@@ -4,7 +4,9 @@
 #
 # Packs MinimalOpenAPI, then for every given SDK builds a copy of sample/SmokeTest as a package consumer
 # (net10.0, plus net11.0 on SDK 11 or later) with the Request Delegate Generator enabled, once with the default
-# orchestration and once with MinimalOpenApiPreCompilation=false. Per build it reports the compiler version,
+# orchestration, once with MinimalOpenApiPreCompilation=false, and once with the default orchestration and
+# reflection-based System.Text.Json disabled (JsonSerializerIsReflectionEnabledByDefault=false, "reflection-free"),
+# where only generated JSON contexts can serialize payloads. Per build it reports the compiler version,
 # MOA027, other warnings, how many of MinimalOpenAPI's Map* calls the Request Delegate Generator intercepted
 # (only possible when the generated endpoints are emitted before compilation), and HTTP checks against the
 # running app.
@@ -44,7 +46,7 @@ summary="$out/summary.md"
   echo
   echo "Package \`MinimalOpenAPI $version\` from $(cd "$repo_root" && git rev-parse --short HEAD), consumer \`sample/SmokeTest\` with \`EnableRequestDelegateGenerator=true\`."
   echo
-  echo "| SDK | Compiler | MinimalOpenApiPreCompilation | TFM | Build | RDG interceptors | MOA027 | Other warnings | HTTP |"
+  echo "| SDK | Compiler | Mode | TFM | Build | RDG interceptors | MOA027 | Other warnings | HTTP |"
   echo "|---|---|---|---|---|---|---|---|---|"
 } > "$summary"
 
@@ -59,7 +61,7 @@ for dotnet in "${dotnets[@]}"; do
     tfms="net10.0;net11.0"
   fi
 
-  for mode in default false; do
+  for mode in default false reflection-free; do
     work="$out/consumer-$sdk-$mode"
     cp -r "$repo_root/sample/SmokeTest" "$work"
     rm -rf "$work/bin" "$work/obj"
@@ -69,6 +71,8 @@ for dotnet in "${dotnets[@]}"; do
     args=(-c Release -p:MinimalOpenAPIVersion="$version" -p:EnableRequestDelegateGenerator=true -p:EmitCompilerGeneratedFiles=true)
     if [[ "$mode" == false ]]; then
       args+=(-p:MinimalOpenApiPreCompilation=false)
+    elif [[ "$mode" == reflection-free ]]; then
+      args+=(-p:JsonSerializerIsReflectionEnabledByDefault=false)
     fi
 
     echo "::group::SDK $sdk, MinimalOpenApiPreCompilation=$mode"
@@ -108,7 +112,12 @@ for dotnet in "${dotnets[@]}"; do
         kill "$pid" 2>/dev/null
         wait "$pid" 2>/dev/null
         http="GET /ping $ping, GET items $items, malformed POST $bad"
-        [[ "$ping" == 200 ]] || failed=1
+        if [[ "$mode" == reflection-free && "$moa027" == yes ]]; then
+          # Single-phase generation has no JSON contexts, so payloads need reflection: expected to fail.
+          http="$http (expected without generated JSON contexts)"
+        elif [[ "$ping" != 200 ]]; then
+          failed=1
+        fi
       fi
 
       echo "| $sdk | $compiler | $mode | $tfm | $status | $interceptors | $moa027 | ${warnings:-none} | $http |" >> "$summary"

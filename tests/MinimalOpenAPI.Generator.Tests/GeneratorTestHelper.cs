@@ -196,7 +196,14 @@ internal static class GeneratorTestHelper
     /// Replaces the references of <paramref name="compilation"/> with the .NET and ASP.NET Core
     /// shared frameworks, so generated sources can be compiled and emitted.
     /// </summary>
-    public static Compilation WithFrameworkReferences(Compilation compilation)
+    public static Compilation WithFrameworkReferences(Compilation compilation, params MetadataReference[] additionalReferences)
+        => WithFrameworkReferences(compilation, (IEnumerable<MetadataReference>)additionalReferences);
+
+    /// <summary>
+    /// Replaces the references of <paramref name="compilation"/> with the .NET and ASP.NET Core shared frameworks
+    /// plus <paramref name="additionalReferences"/>, so generated sources can be compiled and emitted.
+    /// </summary>
+    public static Compilation WithFrameworkReferences(Compilation compilation, IEnumerable<MetadataReference> additionalReferences)
     {
         var frameworkPath = Path.GetDirectoryName(typeof(Microsoft.AspNetCore.Http.IResult).Assembly.Location)!;
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
@@ -204,10 +211,42 @@ internal static class GeneratorTestHelper
             .Concat(Directory.GetFiles(frameworkPath, "*.dll"))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(IsManagedAssembly)
-            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path));
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .Concat(additionalReferences);
 
+#if PRECOMPILATION
+        // The two-phase orchestration emits a JsonSerializerContext per document for the System.Text.Json source
+        // generator, which a real build runs on the same compilation. Run it here too, so the generated contexts
+        // are implemented as in a build.
+        var withReferences = compilation.WithReferences(references);
+        CSharpGeneratorDriver.Create(SystemTextJsonSourceGenerator.Value)
+            .WithUpdatedParseOptions((CSharpParseOptions)withReferences.SyntaxTrees.FirstOrDefault()?.Options! ?? CSharpParseOptions.Default)
+            .RunGeneratorsAndUpdateCompilation(withReferences, out var withJsonMetadata, out _);
+        return withJsonMetadata;
+#else
         return compilation.WithReferences(references);
+#endif
     }
+
+#if PRECOMPILATION
+    /// <summary>
+    /// The System.Text.Json source generator of the newest installed .NET targeting pack (the runtime's own
+    /// directory is <c>shared/Microsoft.NETCore.App/{version}</c> under the dotnet root).
+    /// </summary>
+    private static readonly Lazy<ISourceGenerator> SystemTextJsonSourceGenerator = new(() =>
+    {
+        var dotnetRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "..", "..", ".."));
+        var path = Directory.GetDirectories(Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref"))
+            .Select(directory => Path.Combine(directory, "analyzers", "dotnet", "cs", "System.Text.Json.SourceGeneration.dll"))
+            .Where(File.Exists)
+            .OrderByDescending(file => Version.TryParse(Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(file))))!)?.Split('-')[0], out var v) ? v : new Version())
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException($"No System.Text.Json source generator found under {dotnetRoot}/packs/Microsoft.NETCore.App.Ref.");
+        var generatorType = System.Reflection.Assembly.LoadFrom(path).GetTypes()
+            .Single(t => typeof(IIncrementalGenerator).IsAssignableFrom(t) && t.GetCustomAttributes(typeof(GeneratorAttribute), false).Length > 0);
+        return ((IIncrementalGenerator)Activator.CreateInstance(generatorType)!).AsSourceGenerator();
+    });
+#endif
 
     // The shared framework folder can contain native libraries (for example the Windows-only
     // aspnetcorev2_inprocess.dll IIS module) that cannot be used as metadata references.

@@ -82,8 +82,7 @@ public class ClassLibraryRegistrationTests
         });
 
         var errors = GeneratorTestHelper
-            .WithFrameworkReferences(outputCompilation)
-            .AddReferences(catalog, billing)
+            .WithFrameworkReferences(outputCompilation, catalog, billing)
             .GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();

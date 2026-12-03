@@ -617,7 +617,7 @@ internal static class DocumentGenerationEngine
             return false;
         }
 
-        plan = new DocumentPlan(input, operations, contractsNamespace, schemaNameMap, directionality, unionAnalysis, handlerResponses);
+        plan = new DocumentPlan(input, operations, contractsNamespace, schemaNameMap, directionality, unionAnalysis, handlerResponses, mappedTypes);
         return true;
     }
 
@@ -722,6 +722,27 @@ internal static class DocumentGenerationEngine
             var configurationSource = EndpointConfigurationGenerator.Generate(op, rootNamespace, specName);
             output.AddSource(OperationHintName(specName, configurationBase), configurationSource);
         }
+    }
+
+    /// <summary>
+    /// The generated JSON context of a document that generates endpoints: its type name and payload types, or
+    /// <see langword="null"/> when the document has no JSON payloads.
+    /// </summary>
+    internal static GeneratedJsonContext? PlanJsonContext(DocumentPlan plan)
+    {
+        var input = plan.Input;
+        var payloads = JsonContextGenerator.CollectPayloadTypes(plan.Operations, input.RootNamespace, input.SpecName,
+            plan.ContractsNamespace, plan.Directionality, plan.UnionAnalysis, input.Document.Schemas, plan.MappedTypes);
+        return payloads.Count == 0
+            ? null
+            : new GeneratedJsonContext(JsonContextGenerator.ContextTypeName(input.RootNamespace, input.SpecName), payloads);
+    }
+
+    /// <summary>Emits a document's JSON context (see <see cref="JsonContextGenerator"/>).</summary>
+    internal static void EmitJsonContext(GenerationOutput output, DocumentPlan plan, GeneratedJsonContext context)
+    {
+        var input = plan.Input;
+        output.AddSource(InfrastructureHintName(input.SpecName, "JsonContext"), JsonContextGenerator.Generate(input.RootNamespace, input.SpecName, context.PayloadTypes));
     }
 
     /// <summary>Emits the endpoint mapping of a document.</summary>

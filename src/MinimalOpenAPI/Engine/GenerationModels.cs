@@ -101,4 +101,7 @@ internal sealed record DocumentPlan(
     SchemaNameMap SchemaNameMap,
     SchemaDirectionalityAnalysis Directionality,
     SchemaUnionAnalysis UnionAnalysis,
-    IReadOnlyDictionary<string, List<OpenApiResponse>> HandlerResponses);
+    IReadOnlyDictionary<string, List<OpenApiResponse>> HandlerResponses,
+    IReadOnlyDictionary<string, MappedClrType> MappedTypes);
+/// <summary>A document's generated <c>JsonSerializerContext</c>: its fully qualified name and payload types.</summary>
+internal sealed record GeneratedJsonContext(string TypeName, IReadOnlyList<string> PayloadTypes);

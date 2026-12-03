@@ -226,7 +226,7 @@ public class LayerSplitStressTests
 
         var endpoints = Run(EndpointsRoot, file, readWriteSchemaHandling, generate: "Endpoints", references: [contractsReference]);
         Assert.That(Errors(endpoints.Result), Is.Empty);
-        var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference);
+        var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output, contractsReference);
 
         // Both the single project and the two layers compile. The Roslyn version these tests compile
         // with predates C# 15 unions, so union documents are compiled by the real SDK instead, in
@@ -293,7 +293,7 @@ public class LayerSplitStressTests
 
         var endpoints = Run(EndpointsRoot, file, readWriteSchemaHandling, generate: "Endpoints", references: [contractsReference]);
         Assert.That(Errors(endpoints.Result), Is.Empty);
-        var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output).AddReferences(contractsReference);
+        var endpointsCompilation = GeneratorTestHelper.WithFrameworkReferences(endpoints.Output, contractsReference);
 
         Assert.That(CompilerErrors(GeneratorTestHelper.WithFrameworkReferences(combined.Output)), Is.Empty, "single project");
         Assert.That(CompilerErrors(contractsCompilation).Concat(CompilerErrors(endpointsCompilation)), Is.Empty, "Contracts + Endpoints");
@@ -339,8 +339,12 @@ public class LayerSplitStressTests
         return new Run_(result, output);
     }
 
+    // Also renames the namespace inside JSON context property names (Api_Spec_Contracts_Todo).
     private static string RenameContractsNamespace(string text)
-        => text.Replace($"{CombinedRoot}.{SpecName}.Contracts", $"{ContractsRoot}.{SpecName}.Contracts", StringComparison.Ordinal);
+        => text
+            .Replace($"{CombinedRoot}.{SpecName}.Contracts", $"{ContractsRoot}.{SpecName}.Contracts", StringComparison.Ordinal)
+            .Replace($"\"{CombinedRoot}_{SpecName}_Contracts_", $"\"{ContractsRoot}_{SpecName}_Contracts_", StringComparison.Ordinal)
+            .Replace($"_{CombinedRoot}_{SpecName}_Contracts_", $"_{ContractsRoot}_{SpecName}_Contracts_", StringComparison.Ordinal);
 
     private static IEnumerable<string> CompilerErrors(Compilation compilation)
         => compilation.GetDiagnostics()

@@ -1,0 +1,27 @@
+openapi: "3.1.0"
+info:
+  title: Reflection-free payloads (OpenAPI 3.1 type arrays)
+  version: "1.0.0"
+paths:
+  /v31/count:
+    get:
+      operationId: getCount31
+      responses:
+        "200":
+          description: A nullable primitive (type array).
+          content:
+            application/json:
+              schema:
+                type: [integer, "null"]
+                format: int32
+  /v31/level:
+    get:
+      operationId: getLevel31
+      responses:
+        "200":
+          description: A nullable inline enum (type array).
+          content:
+            application/json:
+              schema:
+                type: [string, "null"]
+                enum: [low, high, null]
