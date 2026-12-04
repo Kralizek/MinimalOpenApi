@@ -26,10 +26,10 @@ internal static class MultipartRequiredFieldsFilterEmitter
     /// <summary>Name of the generated helper that tests whether a form field has an empty value.</summary>
     public const string HasEmptyValueHelperName = "HasEmptyFormValue";
 
-    public static void Emit(StringBuilder sb, string endpointVariable, MultipartFormBinding form)
+    public static void Emit(StringBuilder sb, string endpointVariable, MultipartFormBinding form, string formType)
     {
         var checks = new StringBuilder();
-        AppendChecks(checks, form, form.Root, prefix: string.Empty, indent: "            ");
+        AppendChecks(checks, form, form.Root, prefix: string.Empty, access: "bound?.", indent: "            ");
 
         sb.AppendLine();
         sb.AppendLine("        // Enforce the OpenAPI 'required' list of the multipart form; ASP.NET Core form binding does not.");
@@ -39,6 +39,21 @@ internal static class MultipartRequiredFieldsFilterEmitter
         sb.AppendLine("                return await next(context);");
         sb.AppendLine();
         sb.AppendLine("            var form = await context.HttpContext.Request.ReadFormAsync(context.HttpContext.RequestAborted);");
+        if (form.HasRequiredComplexField)
+        {
+            // Mapped objects are bound by the framework's complex form mapper, which creates them only when
+            // one of their members binds: their presence is the bound value, not the posted keys.
+            sb.AppendLine($"            {formType}? bound = null;");
+            sb.AppendLine("            foreach (var argument in context.Arguments)");
+            sb.AppendLine("            {");
+            sb.AppendLine($"                if (argument is {formType} candidate)");
+            sb.AppendLine("                {");
+            sb.AppendLine("                    bound = candidate;");
+            sb.AppendLine("                    break;");
+            sb.AppendLine("                }");
+            sb.AppendLine("            }");
+            sb.AppendLine();
+        }
         sb.AppendLine("            var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
         sb.Append(checks);
         sb.AppendLine();
@@ -111,7 +126,7 @@ internal static class MultipartRequiredFieldsFilterEmitter
         MultipartFormBinding.EmitHelpers(sb);
     }
 
-    private static void AppendChecks(StringBuilder sb, MultipartFormBinding form, MultipartFormRecord record, string prefix, string indent)
+    private static void AppendChecks(StringBuilder sb, MultipartFormBinding form, MultipartFormRecord record, string prefix, string access, string indent)
     {
         foreach (var field in record.Fields)
         {
@@ -122,7 +137,7 @@ internal static class MultipartRequiredFieldsFilterEmitter
             if (field.NestedRecord is { } nested)
             {
                 var nestedChecks = new StringBuilder();
-                AppendChecks(nestedChecks, form, form.Record(nested), fieldName + ".", indent + "    ");
+                AppendChecks(nestedChecks, form, form.Record(nested), fieldName + ".", access + field.CSharpName + "?.", indent + "    ");
                 var hasFieldsCall = $"{HasFieldsWithPrefixHelperName}(form, {Literal(fieldName + ".")})";
 
                 if (field.IsRequired)
@@ -148,12 +163,12 @@ internal static class MultipartRequiredFieldsFilterEmitter
                 continue;
             }
 
-            var leaf = form.LeafOf(record, field);
+            var leaf = form.LeafAt(fieldName);
             var hasEmpty = $"{HasEmptyValueHelperName}(form, {literal})";
             switch (leaf.Kind)
             {
                 case MultipartFormBinding.LeafKind.Complex when field.IsRequired:
-                    AppendCheck(sb, indent, $"!form.ContainsKey({literal}) && !{HasFieldsWithPrefixHelperName}(form, {Literal(fieldName + ".")}) && !{HasFieldsWithPrefixHelperName}(form, {Literal(fieldName + "[")})", required);
+                    AppendCheck(sb, indent, $"{access}{field.CSharpName} is null", required);
                     break;
                 case MultipartFormBinding.LeafKind.File when field.IsRequired:
                     AppendCheck(sb, indent, $"form.Files.GetFile({literal}) is null", required);
@@ -177,6 +192,12 @@ internal static class MultipartRequiredFieldsFilterEmitter
                     AppendCheck(sb, indent, $"!form.ContainsKey({literal})", required);
                     break;
             }
+
+            // ASP.NET Core joins repeated values of a single-valued field with commas before parsing them, so
+            // "1" and "2" would bind a number as 12; only strings accept repeated values (joined, as by a
+            // handwritten endpoint).
+            if (leaf.Kind is MultipartFormBinding.LeafKind.Scalar or MultipartFormBinding.LeafKind.Enum)
+                AppendCheck(sb, indent, $"form[{literal}].Count > 1", $"errors[{literal}] = new[] {{ {Literal($"The {fieldName} field accepts a single value.")} }};");
         }
     }
 

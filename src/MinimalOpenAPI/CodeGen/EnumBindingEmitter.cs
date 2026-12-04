@@ -93,7 +93,7 @@ internal sealed class EnumBindingEmitter
         {
             var formRecords = MultipartFormModel.Create(
                 TypeMapper.GetInlineRequestBodyTypeName(), operation.RequestBody!.Schema!, directionality, schemas, [], _contractsNamespace);
-            form = new MultipartFormBinding(this, handlerType, formRecords, schemas);
+            form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped);
         }
 
         if (path.Count == 0 && !bindParameters && form is null)

@@ -839,21 +839,29 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
-An operation containing an opaque mapped complex CLR field instead keeps complex `[FromForm]` binding
+An operation containing an opaque mapped complex CLR field (an object, or a collection such as a
+`List<int>` subclass mapped to an array component) instead keeps complex `[FromForm]` binding
 of a recursive binding model, with the same enum adapters and handler projection as before. Complex
 objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
 compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
-scalar `ContainsKey` presence test. It retains CLR-name binding and the framework's `RDG003` warning;
+scalar `ContainsKey` presence test. A required mapped field is present when the complex mapper created
+it (one of its members bound), not when a key with its prefix was posted. It retains CLR-name binding
+and the framework's `RDG003` warning;
 these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
 the OpenAPI schema.
 
+Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
+(the inline object of a component referenced under two names), and each occurrence binds its own values.
+
 The required-field check rejects missing required fields (validation
-problem, keys are the authored dotted names) and empty values of fields that cannot be empty (the Request
+problem, keys are the authored dotted names), empty values of fields that cannot be empty (the Request
 Delegate Generator binds an empty value of a nullable parameter as `null` without parsing it; the runtime
-binder rejects it). It is always an endpoint filter, whether or not the application calls
-`AddValidation()`: it runs after parameter binding (a form that cannot be read or parsed is rejected by
-the binder first) and after route-group and endpoint filters added by the application, like a
-handwritten endpoint's own filter. ASP.NET Core inserts its validation filter ahead of all endpoint
+binder rejects it) and repeated values of single-valued fields that are not strings (the framework joins
+them with commas before parsing, so `1` and `2` would bind a `double` as `12`). It is always an endpoint
+filter, whether or not the application calls `AddValidation()`: it runs after parameter binding (a form
+that cannot be read or parsed is rejected by the binder first) and after route-group filters added by the
+application; filters added in an operation's `Configure` run after it, as they are added later. This
+matches a handwritten endpoint whose own filter is added at mapping time. ASP.NET Core inserts its validation filter ahead of all endpoint
 filters, so with `AddValidation()` validation errors may be reported before missing required fields;
 exact precedence is not part of the contract, only that the request is rejected with a validation
 problem before the handler runs. The handler is invoked with `ToHandlerArgument()`. Each multipart

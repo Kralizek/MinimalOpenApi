@@ -10,6 +10,8 @@ namespace MinimalOpenAPI.FormBindingTests;
 
 public sealed record PostalAddress(string Street, string City);
 
+public sealed class NumberList : List<int>;
+
 public sealed class SubmitMappedEndpoint : SubmitMappedEndpointBase
 {
     public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
@@ -17,12 +19,36 @@ public sealed class SubmitMappedEndpoint : SubmitMappedEndpointBase
         HandlerCalls.Record(nameof(SubmitMappedEndpoint));
         return Task.FromResult(TypedResults.Ok(new Echo
         {
-            Summary = $"to={request.To.Street}/{request.To.City};copies={SubmitAllEndpoint.List(request.Copies?.Select(static a => $"{a.Street}/{a.City}"))};state={request.State}",
+            Summary = $"to={request.To.Street}/{request.To.City};copies={SubmitAllEndpoint.List(request.Copies?.Select(static a => $"{a.Street}/{a.City}"))};state={request.State};numbers={SubmitAllEndpoint.List(request.Numbers?.Select(static n => n.ToString(CultureInfo.InvariantCulture)))}",
         }));
     }
 }
 
 public sealed class SubmitMappedEndpointConfiguration : SubmitMappedEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+public sealed class SubmitPartiesEndpoint : SubmitPartiesEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitPartiesEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = string.Join(";",
+                $"sender={Describe(request.Sender.Name, request.Sender.Address.City, request.Sender.Address.Zip)}",
+                $"recipient={Describe(request.Recipient.Name, request.Recipient.Address.City, request.Recipient.Address.Zip)}",
+                $"helpers={SubmitAllEndpoint.Show(request.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions)}",
+                $"labels={SubmitAllEndpoint.List(request.Labels)}"),
+        }));
+    }
+
+    private static string Describe(string? name, string city, int? zip)
+        => $"{SubmitAllEndpoint.Show(name)}@{city}/{SubmitAllEndpoint.Show(zip?.ToString(CultureInfo.InvariantCulture))}";
+}
+
+public sealed class SubmitPartiesEndpointConfiguration : SubmitPartiesEndpointConfigurationBase
 {
     public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
 }

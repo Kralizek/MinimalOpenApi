@@ -161,7 +161,7 @@ internal static class EndpointMappingGenerator
         }
 
         if (enumBinding?.Form is { } form)
-            MultipartRequiredFieldsFilterEmitter.Emit(sb, varName, form);
+            MultipartRequiredFieldsFilterEmitter.Emit(sb, varName, form, enumBinding.FormType);
 
         // Apply optional application configuration after all contract-derived metadata. It is looked
         // up at startup rather than decided at build time, because it may be implemented in any project

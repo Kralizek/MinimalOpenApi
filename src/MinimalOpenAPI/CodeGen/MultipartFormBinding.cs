@@ -30,22 +30,26 @@ internal sealed class MultipartFormBinding
     private readonly string _handlerType;
     private readonly Dictionary<string, MultipartFormRecord> _records;
     private readonly MultipartFormRecord _root;
-    private readonly Dictionary<(string Record, string Field), Leaf> _leaves = new();
+    // Keyed by wire path: a nested record may be shared by several fields (a component reused under
+    // different names), and each occurrence binds its own values.
+    private readonly Dictionary<string, Leaf> _leaves = new(StringComparer.Ordinal);
     private readonly List<Leaf> _orderedLeaves = new();
     private readonly IReadOnlyDictionary<string, OpenApiSchema> _schemas;
+    private readonly Func<string, bool> _isMapped;
 
     public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records,
-        IReadOnlyDictionary<string, OpenApiSchema> schemas)
+        IReadOnlyDictionary<string, OpenApiSchema> schemas, Func<string, bool> isMapped)
     {
         _enums = enums;
         _handlerType = handlerType;
         _records = records.ToDictionary(static r => r.TypeName, StringComparer.Ordinal);
         _root = records[records.Count - 1];
         _schemas = schemas;
+        _isMapped = isMapped;
 
-        // Property names are derived from the C# names along the path; the binding model's own type name
-        // and its IFormCollection property are reserved.
-        var names = new HashSet<string>(StringComparer.Ordinal) { FormProperty, TypeMapper.GetInlineRequestBodyTypeName() };
+        // Property names are derived from the C# names along the path; the binding model's own type name,
+        // its IFormCollection property and the helper class its projections call are reserved.
+        var names = new HashSet<string>(StringComparer.Ordinal) { FormProperty, TypeMapper.GetInlineRequestBodyTypeName(), Helpers };
         CollectLeaves(_root, string.Empty, string.Empty, names);
     }
 
@@ -58,11 +62,14 @@ internal sealed class MultipartFormBinding
     /// </summary>
     public bool RequiresComplexBinding => _orderedLeaves.Any(static leaf => leaf.Kind == LeafKind.Complex);
 
+    /// <summary>Whether a required field is bound through the complex form mapper.</summary>
+    public bool HasRequiredComplexField => _orderedLeaves.Any(static leaf => leaf.Kind == LeafKind.Complex && leaf.Field.IsRequired);
+
     /// <summary>The form record named <paramref name="typeName"/>.</summary>
     public MultipartFormRecord Record(string typeName) => _records[typeName];
 
-    /// <summary>The leaf of <paramref name="field"/> in <paramref name="record"/>.</summary>
-    public Leaf LeafOf(MultipartFormRecord record, MultipartFormField field) => _leaves[(record.TypeName, field.Name)];
+    /// <summary>The leaf bound from the dotted wire name <paramref name="path"/>.</summary>
+    public Leaf LeafAt(string path) => _leaves[path];
 
     private void CollectLeaves(MultipartFormRecord record, string pathPrefix, string namePrefix, HashSet<string> names)
     {
@@ -89,7 +96,7 @@ internal sealed class MultipartFormBinding
                     bound = unique + "Bound" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 leaf = leaf with { BoundProperty = bound };
             }
-            _leaves[(record.TypeName, field.Name)] = leaf;
+            _leaves[path] = leaf;
             _orderedLeaves.Add(leaf);
         }
     }
@@ -126,7 +133,12 @@ internal sealed class MultipartFormBinding
     private bool IsComplex(OpenApiSchema schema, HashSet<string> visited)
     {
         if (schema.Reference is { } reference)
-            return visited.Add(reference) && _schemas.TryGetValue(reference, out var resolved) && IsComplex(resolved, visited);
+        {
+            if (!visited.Add(reference) || !_schemas.TryGetValue(reference, out var resolved))
+                return false;
+            // A collection mapped to an existing CLR type is not an array the binder can parse element by element.
+            return (_isMapped(reference) && resolved.Items is not null) || IsComplex(resolved, visited);
+        }
         return TypeMapper.IsInlineObject(schema) || TypeMapper.IsDictionarySchema(schema) || schema.AllOf.Count > 0
             || (schema.Items is { } items && IsComplex(items, visited));
     }
@@ -227,12 +239,12 @@ internal sealed class MultipartFormBinding
         sb.AppendLine($"new {_handlerType}.{record.TypeName}");
         sb.AppendLine($"{indent}{{");
         foreach (var field in record.Fields)
-            sb.AppendLine($"{indent}    {field.CSharpName} = {Project(record, field, pathPrefix, indent + "    ")},");
+            sb.AppendLine($"{indent}    {field.CSharpName} = {Project(field, pathPrefix, indent + "    ")},");
         sb.Append($"{indent}}}");
         return sb.ToString();
     }
 
-    private string Project(MultipartFormRecord record, MultipartFormField field, string pathPrefix, string indent)
+    private string Project(MultipartFormField field, string pathPrefix, string indent)
     {
         var forgive = field.Nullable ? string.Empty : "!";
         if (field.NestedRecord is { } nested)
@@ -245,7 +257,7 @@ internal sealed class MultipartFormBinding
             return nestedSb.ToString();
         }
 
-        return ProjectLeaf(LeafOf(record, field));
+        return ProjectLeaf(LeafAt(pathPrefix + field.Name));
     }
 
     private static string ProjectLeaf(Leaf leaf)

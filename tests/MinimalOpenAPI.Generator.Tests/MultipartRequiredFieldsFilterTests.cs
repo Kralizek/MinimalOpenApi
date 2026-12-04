@@ -187,6 +187,70 @@ public class MultipartRequiredFieldsFilterTests
     }
 
     [Test]
+    public void SingleValuedFields_RejectRepeatedValues()
+    {
+        var section = Section(Mapping(), "uploadPhotos", "uploadNote");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(section, Does.Contain("if (form[\"count\"].Count > 1)"));
+            Assert.That(section, Does.Contain("The count field accepts a single value."));
+            Assert.That(section, Does.Not.Contain("form[\"caption\"].Count"), "repeated strings are joined, as by a handwritten endpoint");
+        });
+    }
+
+    private const string SharedComponentContract = """
+        openapi: "3.0.0"
+        info: { title: Shipments, version: "1" }
+        paths:
+          /shipments:
+            post:
+              operationId: createShipment
+              requestBody:
+                required: true
+                content:
+                  multipart/form-data:
+                    schema:
+                      type: object
+                      required: [sender, recipient]
+                      properties:
+                        sender: { $ref: '#/components/schemas/Party' }
+                        recipient: { $ref: '#/components/schemas/Party' }
+                        minimalOpenApiGeneratedEndpointRouteBuilderExtensions: { type: string }
+                        labels: { type: array, items: { type: string } }
+              responses:
+                "204": { description: Created. }
+        components:
+          schemas:
+            Party:
+              type: object
+              properties:
+                address:
+                  type: object
+                  required: [city]
+                  properties:
+                    city: { type: string }
+        """;
+
+    [Test]
+    public void ReusedNestedRecords_BindEachOccurrenceByItsPath()
+    {
+        var (result, output) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", SharedComponentContract)]);
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"sender.address.city\")]"));
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"recipient.address.city\")]"));
+            Assert.That(mapping, Does.Contain("City = Sender_Address_City!,"));
+            Assert.That(mapping, Does.Contain("City = Recipient_Address_City!,"));
+            Assert.That(mapping, Does.Contain("public string? MinimalOpenApiGeneratedEndpointRouteBuilderExtensions2 { get; init; }"),
+                "a field cannot shadow the class of the helpers the projection calls");
+        });
+    }
+
+    [Test]
     public void FormPrefixHelper_IsEmittedOnlyWhenMultipartOperationsExist()
     {
         Assert.That(Mapping(), Does.Contain("internal static bool HasFormFieldsWithPrefix("));
