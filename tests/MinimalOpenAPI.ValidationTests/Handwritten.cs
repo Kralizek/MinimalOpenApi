@@ -65,11 +65,22 @@ public sealed record HandwrittenEcho(string Summary);
 
 internal static class HandwrittenEndpoints
 {
-    public static void Map(WebApplication app)
+    public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/handwritten/items", static (HandwrittenItem item) => TypedResults.Ok(new HandwrittenEcho($"name={item.Name}")));
         app.MapGet("/handwritten/search", static ([AsParameters] HandwrittenSearch search) => TypedResults.Ok(new HandwrittenEcho($"term={search.Term}")));
         app.MapPost("/handwritten/uploads", static ([AsParameters] HandwrittenUpload upload) => TypedResults.Ok(new HandwrittenEcho($"title={upload.Title}")))
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .AddEndpointFilter(RequireDocument);
+    }
+
+    // The equivalent of the generated required-field check: an endpoint filter rejecting a form without "document".
+    private static async ValueTask<object?> RequireDocument(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var form = await context.HttpContext.Request.ReadFormAsync(context.HttpContext.RequestAborted);
+        if (form.Files.GetFile("document") is null)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["document"] = ["The document field is required."] });
+
+        return await next(context);
     }
 }

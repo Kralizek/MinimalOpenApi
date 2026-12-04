@@ -18,7 +18,12 @@ internal sealed class TestHost : IAsyncDisposable
 
     public WebApplication App => _app;
 
-    public static async Task<TestHost> StartAsync(bool validation, bool rejectInFilter = false, bool disableValidation = false)
+    /// <param name="validation">Whether the host calls <c>AddValidation()</c>.</param>
+    /// <param name="consumerFilter">
+    /// Whether an application endpoint filter rejecting every request with <c>401</c> is added to the generated
+    /// endpoints and, equivalently, to a route group containing the handwritten endpoints.
+    /// </param>
+    public static async Task<TestHost> StartAsync(bool validation, bool consumerFilter = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -28,12 +33,15 @@ internal sealed class TestHost : IAsyncDisposable
             builder.Services.AddValidation();
 
         var app = builder.Build();
-        var endpoints = app.MapMinimalOpenApiEndpoints();
-        if (disableValidation)
-            endpoints.DisableValidation();
-        if (rejectInFilter)
-            endpoints.AddEndpointFilter(static (_, _) => ValueTask.FromResult<object?>(TypedResults.Unauthorized()));
-        HandwrittenEndpoints.Map(app);
+        var generated = app.MapMinimalOpenApiEndpoints();
+        var handwritten = app.MapGroup(string.Empty);
+        if (consumerFilter)
+        {
+            generated.AddEndpointFilter(static (_, _) => ValueTask.FromResult<object?>(TypedResults.Unauthorized()));
+            handwritten.AddEndpointFilter(static (_, _) => ValueTask.FromResult<object?>(TypedResults.Unauthorized()));
+        }
+
+        HandwrittenEndpoints.Map(handwritten);
         LibraryHandwrittenEndpoints.Map(app);
 
         await app.StartAsync();

@@ -114,7 +114,7 @@ public sealed class MultipartEndpointTests
             .OfType<RouteEndpoint>()
             .Single(e => e.RoutePattern.RawText == path);
 
-        // Without AddValidation() only the antiforgery rejection wraps the framework's delegate.
+        // Only the antiforgery rejection wraps the framework's delegate; the required-field check is an endpoint filter.
         Delegate inner = endpoint.RequestDelegate!;
         var wrappers = 0;
         while (inner.Target?.GetType().GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is { } field)

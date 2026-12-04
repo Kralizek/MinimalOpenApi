@@ -850,18 +850,17 @@ the OpenAPI schema.
 The required-field check rejects missing required fields (validation
 problem, keys are the authored dotted names) and empty values of fields that cannot be empty (the Request
 Delegate Generator binds an empty value of a nullable parameter as `null` without parsing it; the runtime
-binder rejects it). Without validation it remains an endpoint filter, preserving the precedence of
-route-group filters. With active validation it is an `IEndpointConventionBuilder.Finally` convention
-that wraps the endpoint's request delegate, so it runs before parameter binding, all endpoint filters
-and ASP.NET Core validation (which inserts its filter first, after all other conventions). Its required-field
-400 can pre-empt a filter's 401/403 in this mode. `DisableValidation()` metadata restores normal filter
-ordering. The opt-in check matches routing's `IOptions<ValidationOptions>.Value.Resolvers.Count > 0`;
-`ASP0029` is suppressed only around this experimental API access, not globally. A form that cannot be
-read is left to the binder. The handler is invoked with `ToHandlerArgument()`. Each multipart
-endpoint also gets a second `Finally` convention, added last so it runs first, that answers a failed
+binder rejects it). It is always an endpoint filter, whether or not the application calls
+`AddValidation()`: it runs after parameter binding (a form that cannot be read or parsed is rejected by
+the binder first) and after route-group and endpoint filters added by the application, like a
+handwritten endpoint's own filter. ASP.NET Core inserts its validation filter ahead of all endpoint
+filters, so with `AddValidation()` validation errors may be reported before missing required fields;
+exact precedence is not part of the contract, only that the request is rejected with a validation
+problem before the handler runs. The handler is invoked with `ToHandlerArgument()`. Each multipart
+endpoint also gets a `Finally` convention, wrapping the built request delegate, that answers a failed
 antiforgery validation with `400 Bad Request` (or a `BadHttpRequestException` with `ThrowOnBadRequest`),
-because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The conventions
-wrap whichever delegate was built, so the mapping is still intercepted by the generator.
+because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The convention
+wraps whichever delegate was built, so the mapping is still intercepted by the generator.
 
 **Validation.** ASP.NET Core's validation generator (`AddValidation()`) validates the types it finds in the
 parameters of endpoints mapped in its compilation, which, with two-phase generation, includes the generated
@@ -875,9 +874,9 @@ arrays are validated through get-only, presence-aware projections, which `[AsPar
 the validation generator validates. Numeric and enum arrays bind through separate, unannotated storage
 properties; their projected values are null when absent. String arrays are read from the form, and an
 absent file list is null for validation (handlers still receive the existing empty file list). This keeps
-`minItems` from making optional fields required. Missing required
-multipart fields are answered first (see above), then binding failures (with the runtime binder, a failed
-enum binding still runs the filters before its 400); the validation filter then runs before the handler.
+`minItems` from making optional fields required. Binding failures are answered first (with the runtime
+binder, a failed enum binding still runs the filters before its 400), then the validation filter, then
+application filters and the required-field filter (see above), as for a handwritten endpoint.
 Endpoints mapped in another
 project, such as a class library, are not seen by the host's validation generator, and neither is
 single-phase generation.

@@ -124,19 +124,28 @@ public sealed class ValidationTests
     }
 
     [Test]
-    public async Task Missing_required_fields_are_reported_before_validation_errors()
+    public async Task Incomplete_and_invalid_multipart_requests_are_rejected_with_or_without_validation()
     {
-        // The required-field check runs before ASP.NET Core validation, so a request that is both incomplete and
-        // invalid is answered as it is without AddValidation() and with the legacy generation path.
+        // The required-field check is an endpoint filter. With AddValidation(), ASP.NET Core validation runs first and
+        // may report its errors before the missing fields, as it does for the equivalent handwritten endpoint; exact
+        // precedence is not guaranteed, only that the request is rejected with a contract-compatible problem.
         var calls = HandlerCalls.Count("UploadEndpoint");
+        var incompleteAndInvalid = Request.PostForm("/uploads", "title=ab&count=30&details.name=toolong");
 
         await Assert.MultipleAsync(async () =>
         {
-            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab")), Is.EqualTo("400 errors:document"), "with AddValidation()");
-            Assert.That(await SendAsync(_unvalidated, Request.PostForm("/uploads", "title=ab")), Is.EqualTo("400 errors:document"), "without AddValidation()");
-            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&count=30&details.name=toolong")), Is.EqualTo("400 errors:document"));
+            Assert.That(await SendAsync(_validated, incompleteAndInvalid),
+                Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Count,Details_Name,Title" : "400 errors:document"), "with AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, incompleteAndInvalid), Is.EqualTo("400 errors:document"), "without AddValidation()");
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=abc")), Is.EqualTo("400 errors:document"), "once valid, the missing fields are reported");
             Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls), "the handler must not run");
         });
+
+        if (GeneratedEndpointsValidated)
+        {
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab")),
+                Is.EqualTo(await SendAsync(_validated, Request.PostForm("/handwritten/uploads", "title=ab"))), "ordered like a handwritten endpoint");
+        }
     }
 
     [Test]
@@ -160,25 +169,40 @@ public sealed class ValidationTests
             Assert.That(result, Does.StartWith("200 ").And.Contains(expected.StartsWith("400", StringComparison.Ordinal) ? "states=[Active,InProgress,Active]" : expected));
     }
 
-    [TestCase(false, false, "401")]
-    [TestCase(true, false, "400 errors:document")]
-    [TestCase(true, true, "401")]
-    public async Task Group_filter_precedence_is_preserved_without_validation(bool validation, bool disableValidation, string expected)
+    // An application filter runs before the required-field check, and after ASP.NET Core validation, as it does for
+    // an equivalent handwritten endpoint with a required-field filter.
+    [TestCase(false, "title=abc", "401")]
+    [TestCase(false, "title=ab", "401")]
+    [TestCase(true, "title=abc", "401")]
+    [TestCase(true, "title=ab", "400 errors:Title")]
+    public async Task Consumer_filters_are_ordered_like_handwritten_endpoints(bool validation, string form, string expected)
     {
-        await using var host = await TestHost.StartAsync(validation, rejectInFilter: true, disableValidation);
+        await using var host = await TestHost.StartAsync(validation, consumerFilter: true);
         var calls = HandlerCalls.Count("UploadEndpoint");
 
-        Assert.That(await SendAsync(host, Request.PostForm("/uploads", "title=ab")), Is.EqualTo(expected));
-        Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls));
+        var handwritten = await SendAsync(host, Request.PostForm("/handwritten/uploads", form));
+        var generated = await SendAsync(host, Request.PostForm("/uploads", form));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(handwritten, Is.EqualTo(expected), "handwritten endpoint");
+            if (validation && !GeneratedEndpointsValidated)
+                Assert.That(generated, Is.EqualTo("401"), "the legacy generation path is not validated");
+            else
+                Assert.That(generated, Is.EqualTo(handwritten), "generated endpoint");
+            Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls));
+        });
     }
 
-    [TestCase(true, 2)]
-    [TestCase(false, 1)]
-    public void Multipart_mapping_remains_intercepted_under_the_required_field_wrappers(bool validation, int expectedWrappers)
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Multipart_mapping_remains_intercepted(bool validation)
     {
         var host = validation ? _validated : _unvalidated;
         var endpoint = host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>().Single(static endpoint => endpoint.RoutePattern.RawText == "/uploads");
+
+        // Only the antiforgery rejection wraps the framework's delegate; the required-field check is an endpoint filter.
         Delegate inner = endpoint.RequestDelegate!;
         var wrappers = 0;
         while (inner.Target?.GetType().GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is { } field)
@@ -191,7 +215,7 @@ public sealed class ValidationTests
 #else
         const bool ExpectedInterception = false;
 #endif
-        Assert.That(wrappers, Is.EqualTo(expectedWrappers));
+        Assert.That(wrappers, Is.EqualTo(1));
         Assert.That(inner.Method.DeclaringType?.FullName?.StartsWith("Microsoft.AspNetCore.Http.Generated.", StringComparison.Ordinal),
             Is.EqualTo(ExpectedInterception));
     }

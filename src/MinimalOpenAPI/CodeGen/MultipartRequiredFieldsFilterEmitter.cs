@@ -3,27 +3,19 @@ using System.Text;
 namespace MinimalOpenAPI.Generator.CodeGen;
 
 /// <summary>
-/// Emits the check that enforces the OpenAPI <c>required</c> list of a <c>multipart/form-data</c> request
-/// body before the handler runs.
-/// <para>
-/// With validation enabled, the check wraps the endpoint's request delegate with an
-/// <c>IEndpointConventionBuilder.Finally</c> convention, so it runs before binding, filters and validation (which
-/// <c>AddValidation()</c> inserts as the first endpoint filter): a request missing required fields is answered
-/// with the same validation problem whether or not the application validates. It wraps whichever delegate
-/// was built, so the mapping is still intercepted by the Request Delegate Generator. Without validation it
-/// remains an endpoint filter, preserving the precedence of application route-group filters.
-/// </para>
+/// Emits the endpoint filter that enforces the OpenAPI <c>required</c> list of a
+/// <c>multipart/form-data</c> request body before the handler runs.
 /// <para>
 /// The form is bound field by field into nullable properties (see <see cref="MultipartFormBinding"/>),
-/// so missing fields never fail binding: the check tests the presence of every required field and
+/// so missing fields never fail binding: the filter checks the presence of every required field and
 /// file (recursing into nested objects, and into optional nested objects only when the form contains any
 /// of their fields) and returns a <c>400</c> validation problem listing them. It also rejects empty values
 /// of fields whose type has no empty value (numbers, booleans, dates, uuids, and enums without an
 /// authored empty member), which the Request Delegate Generator would otherwise bind as missing (scalars)
 /// or as default values (array elements) where the runtime binder rejects them: an empty value of a
 /// required field reports it as required, and of an optional field as invalid. An empty value of an
-/// optional generated enum field still means "no value". Values that cannot be parsed, and forms that
-/// cannot be read, are rejected by ASP.NET Core binding itself.
+/// optional generated enum field still means "no value". Values that cannot be parsed are rejected by
+/// ASP.NET Core binding itself.
 /// </para>
 /// </summary>
 internal static class MultipartRequiredFieldsFilterEmitter
@@ -34,31 +26,30 @@ internal static class MultipartRequiredFieldsFilterEmitter
     /// <summary>Name of the generated helper that tests whether a form field has an empty value.</summary>
     public const string HasEmptyValueHelperName = "HasEmptyFormValue";
 
-    /// <summary>Name of the generated helper that wraps a request delegate with a required-field check.</summary>
-    public const string RejectMissingFieldsHelperName = "RejectMissingRequiredFormFields";
-
-    /// <summary>Name of the helper that chooses the check's placement according to validation registration.</summary>
-    public const string AddRequiredFieldsHelperName = "AddRequiredFormFieldsCheck";
-
     public static void Emit(StringBuilder sb, string endpointVariable, MultipartFormBinding form)
     {
         var checks = new StringBuilder();
         AppendChecks(checks, form, form.Root, prefix: string.Empty, indent: "            ");
 
-        if (checks.Length > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("        // Enforce the OpenAPI 'required' list of the multipart form, which ASP.NET Core form binding does not,");
-            sb.AppendLine("        // before validation, or in the normal filter pipeline when validation is not enabled.");
-            sb.AppendLine($"        {AddRequiredFieldsHelperName}({endpointVariable}, services, static (form, errors) =>");
-            sb.AppendLine("        {");
-            sb.Append(checks);
-            sb.AppendLine("        });");
-        }
-
+        sb.AppendLine();
+        sb.AppendLine("        // Enforce the OpenAPI 'required' list of the multipart form; ASP.NET Core form binding does not.");
+        sb.AppendLine($"        global::Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter({endpointVariable}, static async (context, next) =>");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (!context.HttpContext.Request.HasFormContentType)");
+        sb.AppendLine("                return await next(context);");
+        sb.AppendLine();
+        sb.AppendLine("            var form = await context.HttpContext.Request.ReadFormAsync(context.HttpContext.RequestAborted);");
+        sb.AppendLine("            var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
+        sb.Append(checks);
+        sb.AppendLine();
+        sb.AppendLine("            if (errors.Count > 0)");
+        sb.AppendLine("                return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);");
+        sb.AppendLine();
+        sb.AppendLine("            return await next(context);");
+        sb.AppendLine("        });");
         sb.AppendLine();
         sb.AppendLine("        // The Request Delegate Generator answers a form request that failed antiforgery validation with a 500");
-        sb.AppendLine("        // (dotnet/aspnetcore#58441); reject it with a 400, as the runtime binder does. Added last, so it runs first.");
+        sb.AppendLine("        // (dotnet/aspnetcore#58441); reject it with a 400, as the runtime binder does.");
         sb.AppendLine($"        ((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder){endpointVariable}).Finally({RejectInvalidAntiforgeryHelperName});");
     }
 
@@ -68,78 +59,6 @@ internal static class MultipartRequiredFieldsFilterEmitter
     /// <summary>Emits the shared helpers used by the generated filters and binding models.</summary>
     public static void EmitHelpers(StringBuilder sb)
     {
-        const string checkType = "global::System.Action<global::Microsoft.AspNetCore.Http.IFormCollection, global::System.Collections.Generic.Dictionary<string, string[]>>";
-        sb.AppendLine();
-        sb.AppendLine($"    internal static void {AddRequiredFieldsHelperName}(global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint, global::System.IServiceProvider services, {checkType} check)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        // Use the same opt-in condition as ASP.NET Core routing. ValidationOptions is experimental;");
-        sb.AppendLine("        // the suppression is local to this check, not to generated validation or framework diagnostics.");
-        sb.AppendLine("#pragma warning disable ASP0029");
-        sb.AppendLine("        var usesValidation = services.GetService<global::Microsoft.Extensions.Options.IOptions<global::Microsoft.Extensions.Validation.ValidationOptions>>()?.Value.Resolvers.Count > 0;");
-        sb.AppendLine("#pragma warning restore ASP0029");
-        sb.AppendLine();
-        sb.AppendLine("        global::Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter(endpoint, async (context, next) =>");
-        sb.AppendLine("        {");
-        sb.AppendLine("            if (usesValidation && context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<global::Microsoft.AspNetCore.Http.Metadata.IDisableValidationMetadata>() is null)");
-        sb.AppendLine("                return await next(context);");
-        sb.AppendLine();
-        sb.AppendLine("            if (!context.HttpContext.Request.HasFormContentType)");
-        sb.AppendLine("                return await next(context);");
-        sb.AppendLine();
-        sb.AppendLine("            var form = await context.HttpContext.Request.ReadFormAsync(context.HttpContext.RequestAborted);");
-        sb.AppendLine("            var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
-        sb.AppendLine("            check(form, errors);");
-        sb.AppendLine("            if (errors.Count > 0)");
-        sb.AppendLine("                return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);");
-        sb.AppendLine();
-        sb.AppendLine("            return await next(context);");
-        sb.AppendLine("        });");
-        sb.AppendLine();
-        sb.AppendLine("        if (usesValidation)");
-        sb.AppendLine("        {");
-        sb.AppendLine("            ((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder)endpoint).Finally(builder =>");
-        sb.AppendLine("            {");
-        sb.AppendLine("                if (!global::System.Linq.Enumerable.Any(global::System.Linq.Enumerable.OfType<global::Microsoft.AspNetCore.Http.Metadata.IDisableValidationMetadata>(builder.Metadata)))");
-        sb.AppendLine($"                    {RejectMissingFieldsHelperName}(builder, check);");
-        sb.AppendLine("            });");
-        sb.AppendLine("        }");
-        sb.AppendLine("    }");
-        sb.AppendLine();
-        sb.AppendLine("    internal static void " + RejectMissingFieldsHelperName + "(global::Microsoft.AspNetCore.Builder.EndpointBuilder builder, global::System.Action<global::Microsoft.AspNetCore.Http.IFormCollection, global::System.Collections.Generic.Dictionary<string, string[]>> check)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        if (builder.RequestDelegate is not { } inner)");
-        sb.AppendLine("            return;");
-        sb.AppendLine();
-        sb.AppendLine("        builder.RequestDelegate = async context =>");
-        sb.AppendLine("        {");
-        sb.AppendLine("            if (context.Request.HasFormContentType)");
-        sb.AppendLine("            {");
-        sb.AppendLine("                global::Microsoft.AspNetCore.Http.IFormCollection? form = null;");
-        sb.AppendLine("                try");
-        sb.AppendLine("                {");
-        sb.AppendLine("                    form = await context.Request.ReadFormAsync(context.RequestAborted);");
-        sb.AppendLine("                }");
-        sb.AppendLine("                catch (global::System.Exception exception) when (!context.RequestAborted.IsCancellationRequested &&");
-        sb.AppendLine("                    exception is global::System.IO.IOException or global::System.IO.InvalidDataException or global::Microsoft.AspNetCore.Http.BadHttpRequestException)");
-        sb.AppendLine("                {");
-        sb.AppendLine("                    // The endpoint answers a form that cannot be read as it does without this check.");
-        sb.AppendLine("                }");
-        sb.AppendLine();
-        sb.AppendLine("                if (form is not null)");
-        sb.AppendLine("                {");
-        sb.AppendLine("                    var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
-        sb.AppendLine("                    check(form, errors);");
-        sb.AppendLine("                    if (errors.Count > 0)");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        await global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors).ExecuteAsync(context);");
-        sb.AppendLine("                        return;");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                }");
-        sb.AppendLine("            }");
-        sb.AppendLine();
-        sb.AppendLine("            await inner(context);");
-        sb.AppendLine("        };");
-        sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine("    internal static bool " + HasFieldsWithPrefixHelperName + "(global::Microsoft.AspNetCore.Http.IFormCollection form, string prefix)");
         sb.AppendLine("    {");

@@ -154,7 +154,7 @@ public sealed class MultipartBindingTests
     [Test]
     public async Task UnreadableMultipartBody_IsABadRequest()
     {
-        // The required-field check reads the form before binding; a form that cannot be read is left to the binder.
+        // A form that cannot be read fails binding before the required-field filter runs.
         var calls = HandlerCalls.Count(nameof(SubmitAllEndpoint));
         using var content = new StringContent("--xyz\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHi", System.Text.Encoding.UTF8);
         content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("multipart/form-data; boundary=xyz");
