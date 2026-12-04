@@ -906,6 +906,13 @@ values directly, so ASP.NET Core's generated validation remains trim/AOT-safe at
 Existing `Minimum`/`Maximum` accessors remain unchanged for parser consumers; custom parsers should also
 populate the literal properties to preserve authored precision.
 
+String length annotations use `StringLength`, including one-sided constraints. Collection counts use
+the editor-hidden runtime `CollectionLengthAttribute`, which reads `ICollection.Count` for generated
+arrays and `IReadOnlyCollection<IFormFile>.Count` for multipart file lists. It is intentionally not a
+reflective validator of arbitrary consumer-owned Count properties. Mapped values remain opaque.
+The framework still owns validation, ordering and problem responses; only the emitted attributes change.
+No trimming/AOT diagnostic is suppressed, and presence-aware optional collection projections are unchanged.
+
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
 

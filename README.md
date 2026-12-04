@@ -498,6 +498,8 @@ With [two-phase generation](#compiler-support-and-other-source-generators), a re
 
 Omitted optional multipart arrays do not violate `minItems`: validation uses presence-aware properties rather than the empty arrays produced by framework binding. Handlers retain their existing values (including an empty file list when no files were posted).
 
+String length constraints use `StringLength`; generated arrays and multipart file lists use the reflection-free `CollectionLengthAttribute` with direct count access. These replace reflection-annotated `MinLength`/`MaxLength` metadata without weakening constraints. Code inspecting validation attributes must account for the new attribute types; default validation message wording can change, while error keys remain CLR property names. Mapped values remain opaque and receive no additional inferred validation.
+
 **Filter ordering:** the required-field check is always an endpoint filter, added when the endpoint is mapped, so filters added to the route group (for example `app.MapMinimalOpenApiEndpoints().AddEndpointFilter(...)`) run before it, as for a handwritten endpoint with its own filter: such a filter returning 401/403 takes precedence over missing fields. Filters added in an operation's `Configure` are added after the check and run after it. ASP.NET Core inserts its validation filter ahead of all endpoint filters, so with `AddValidation()` an invalid request is answered with a validation 400 before your filters run, exactly as for handwritten endpoints. Use ASP.NET Core authentication/authorization middleware for access control; middleware, antiforgery enforcement and parameter binding run before all of these.
 
 Limitations:

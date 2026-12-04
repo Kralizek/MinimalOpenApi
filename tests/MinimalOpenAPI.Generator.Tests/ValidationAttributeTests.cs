@@ -224,7 +224,7 @@ public class ValidationAttributeTests
     }
 
     [Test]
-    public void StringPropertyWithOnlyMaxLengthEmitsMaxLength()
+    public void StringPropertyWithOnlyMaxLengthEmitsStringLength()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
             userSource: NoOpHandlerImpl,
@@ -232,11 +232,11 @@ public class ValidationAttributeTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.MaxLength(10)]"));
+        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.StringLength(10)]"));
     }
 
     [Test]
-    public void StringPropertyWithOnlyMinLengthEmitsMinLength()
+    public void StringPropertyWithOnlyMinLengthEmitsStringLength()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
             userSource: NoOpHandlerImpl,
@@ -244,7 +244,7 @@ public class ValidationAttributeTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.MinLength(2)]"));
+        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.StringLength(int.MaxValue, MinimumLength = 2)]"));
     }
 
     [Test]
@@ -366,7 +366,7 @@ public class ValidationAttributeTests
     // ── Array constraint tests (YAML) ─────────────────────────────────────
 
     [Test]
-    public void ArrayPropertyWithBothMinAndMaxItemsEmitsBothAttributes()
+    public void ArrayPropertyWithBothMinAndMaxItemsEmitsCollectionLength()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
             userSource: NoOpHandlerImpl,
@@ -374,12 +374,11 @@ public class ValidationAttributeTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.MinLength(1)]"));
-        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.MaxLength(50)]"));
+        Assert.That(source, Does.Contain("[global::MinimalOpenAPI.CollectionLength(1, 50)]"));
     }
 
     [Test]
-    public void ArrayPropertyWithOnlyMinItemsEmitsMinLength()
+    public void ArrayPropertyWithOnlyMinItemsEmitsCollectionLength()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
             userSource: NoOpHandlerImpl,
@@ -387,13 +386,11 @@ public class ValidationAttributeTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        // tags has only minItems: 1 (minLength for strings was already tested above)
-        // Look for the pattern near the Tags property
-        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.MinLength(1)]"));
+        Assert.That(source, Does.Contain("[global::MinimalOpenAPI.CollectionLength(1, int.MaxValue)]"));
     }
 
     [Test]
-    public void ArrayPropertyWithOnlyMaxItemsEmitsMaxLength()
+    public void ArrayPropertyWithOnlyMaxItemsEmitsCollectionLength()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
             userSource: NoOpHandlerImpl,
@@ -401,7 +398,7 @@ public class ValidationAttributeTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
-        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.MaxLength(20)]"));
+        Assert.That(source, Does.Contain("[global::MinimalOpenAPI.CollectionLength(0, 20)]"));
     }
 
     // ── Parameters record constraint tests (YAML) ─────────────────────────

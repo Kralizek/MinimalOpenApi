@@ -144,12 +144,12 @@ dotnet build tests\MinimalOpenAPI.ValidationTests.Rdg\MinimalOpenAPI.ValidationT
 Counts below are unique complete IL warning lines in this deliberately broad project-reference
 build, including different source locations/frameworks, not distinct root causes:
 
-| Origin | Master baseline | After this increment | Interpretation |
-| --- | ---: | ---: | --- |
-| MOA runtime schema mapping | 2 | 0 | IL2026/IL3050 eliminated |
-| MOA generated sources | 50 | 50 | Primarily length attributes and unintercepted library mappings; this fixture does not exercise problem wrappers |
-| Handwritten/framework binding | 20 | 20 | Includes the same attribute constructors and handwritten library `MapPost` |
-| Compiler-engine compatibility shim | 3 | 3 | IL2060/IL2065/IL3050 when global analyzers also analyze the runtime TFM; compiler implementation is not rooted in the tested native consumer |
+| Origin | Master baseline | Baseline increment | Validation follow-up | Interpretation |
+| --- | ---: | ---: | ---: | --- |
+| MOA runtime schema mapping | 2 | 0 | 0 | IL2026/IL3050 eliminated |
+| MOA generated sources | 50 | 50 | 8 | Length warnings eliminated; remaining warnings are unintercepted library mappings. This fixture does not exercise problem wrappers |
+| Handwritten/framework binding | 20 | 20 | 20 | Includes the original handwritten attribute constructors and library `MapPost` |
+| Compiler-engine compatibility shim | 3 | 3 | 3 | IL2060/IL2065/IL3050 when global analyzers also analyze the runtime TFM; compiler implementation is not rooted in the tested native consumer |
 
 This build succeeded with warnings; it is not a clean AOT certification result. The focused packed
 native publishes are separately warning-free. Do not conflate an analyzer's compile-time dependency
@@ -157,10 +157,13 @@ with a rooted runtime dependency.
 
 ### Length and exact int64 constraints
 
-`MinLengthAttribute` and `MaxLengthAttribute` constructors are still annotated for reflection-based
+`MinLengthAttribute` and `MaxLengthAttribute` constructors are annotated for reflection-based
 `Count` lookup. The built-in `LengthAttribute` has the same limitation; it is not a drop-in warning
-fix. String-only `StringLength` and narrowly typed array validation need separate implementation
-and generated-validation verification without weakening authored constraints.
+fix. The validation follow-up instead emits `StringLength` for strings and the small, editor-hidden
+`CollectionLengthAttribute` for generated arrays and multipart file lists. Count access is through
+`ICollection` or `IReadOnlyCollection<IFormFile>`, never reflection. Mapped values remain opaque, and
+presence-aware optional projections and framework ordering are unchanged. Default messages and
+attribute types change; CLR-name error keys remain. No warning suppression was added.
 
 The initial baseline confirmed that changing only the attribute could not repair int64 precision:
 bounds were already stored as `double?` in the parser model. Confirmed failures of the former double range:
@@ -182,6 +185,11 @@ native binaries using SDK 11.0.100/MSVC. Both binaries passed HTTP checks for va
 400 error dictionaries naming all four invalid fields (2^53, upper/lower long limits, and fractional
 bounds), with six verified RDG interceptions. With validation disabled the same requests return 204.
 The permanent Linux native gate contains the same assertions; the broader native matrix remains open.
+The expanded package `0.0.0-phase5.validation` also published warning-free and executed on both Windows
+targets, accepting valid string/array lengths and rejecting all four invalid length fields with their
+validation error details. Absent optional arrays pass, and validation-disabled requests return 204.
+The existing runtime/RDG multipart tests verify requiredness, repeated values and file-list constraints;
+this is not yet a claim of complete native multipart certification.
 Substring regular-expression semantics and the exclusions for Guid/date/enum CLR types remain intact.
 
 ### Framework reproduction: trimmed Windows startup
@@ -365,7 +373,7 @@ available at the requested checkpoint; that is not approval of the factory propo
 validation/warning fixes can proceed without finalizing that API. Still required:
 
 - Factory and convention implementation, failure caching, diagnostics and all requested construction cases.
-- Trim-safe length attributes and full-matrix validation certification beyond the focused exact-int64 gate.
+- Full-matrix validation certification beyond the focused exact-int64/string/array gate.
 - Native Contracts/Endpoints, `Generate="Both"` library and multiple-library host certification;
   RDG must run in the projects compiling mappings, independently of the host's property values.
 - Native enums/unions, mapped multipart/file/array behavior, antiforgery, filters, custom JSON options,

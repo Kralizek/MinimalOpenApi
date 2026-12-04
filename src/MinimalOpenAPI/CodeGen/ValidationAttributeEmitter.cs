@@ -52,11 +52,11 @@ internal static class ValidationAttributeEmitter
             }
             else if (schema.MinLength.HasValue)
             {
-                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.MinLength({schema.MinLength.Value})]";
+                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.StringLength(int.MaxValue, MinimumLength = {schema.MinLength.Value})]";
             }
             else if (schema.MaxLength.HasValue)
             {
-                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.MaxLength({schema.MaxLength.Value})]";
+                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.StringLength({schema.MaxLength.Value})]";
             }
 
             if (schema.Pattern is not null)
@@ -114,10 +114,8 @@ internal static class ValidationAttributeEmitter
         // ── Array constraints ─────────────────────────────────────────────
         if (type == "array")
         {
-            if (schema.MinItems.HasValue)
-                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.MinLength({schema.MinItems.Value})]";
-            if (schema.MaxItems.HasValue)
-                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.MaxLength({schema.MaxItems.Value})]";
+            if (schema.MinItems.HasValue || schema.MaxItems.HasValue)
+                yield return $"{indent}[global::MinimalOpenAPI.CollectionLength({schema.MinItems?.ToString(CultureInfo.InvariantCulture) ?? "0"}, {schema.MaxItems?.ToString(CultureInfo.InvariantCulture) ?? "int.MaxValue"})]";
         }
     }
 
