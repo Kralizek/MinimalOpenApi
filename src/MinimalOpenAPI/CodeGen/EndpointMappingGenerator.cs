@@ -43,7 +43,7 @@ internal static class EndpointMappingGenerator
         sb.AppendLine();
 
         var enumBindings = EnumBindingEmitter.Create(schemas, directionality, contractsNs);
-        var bindings = new List<OperationEnumBinding>();
+        var bindings = new List<OperationBinding>();
         foreach (var op in operations)
         {
             var binding = enumBindings.Plan(op, $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(op.OperationId)}", directionality, schemas);
@@ -71,7 +71,7 @@ internal static class EndpointMappingGenerator
         SchemaDirectionalityAnalysis directionality,
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
         SchemaUnionAnalysis? unions,
-        OperationEnumBinding? enumBinding)
+        OperationBinding? enumBinding)
     {
         // Fully-qualified name of the handler base class (e.g. "global::NS.Spec.Endpoints.CreateOrderEndpointBase").
         var handlerFqn = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(operation.OperationId)}";
@@ -161,20 +161,8 @@ internal static class EndpointMappingGenerator
             sb.AppendLine("            ;");
         }
 
-        if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
-        {
-            // Lambda parameters before the form record: path parameters, then the [AsParameters] record.
-            var requestArgumentIndex = operation.Parameters.Count(p => p.Location == ParameterLocation.Path)
-                + (operation.Parameters.Any(p => p.Location != ParameterLocation.Path) ? 1 : 0);
-            MultipartRequiredFieldsFilterEmitter.Emit(
-                sb,
-                varName,
-                operation.RequestBody!.Schema!,
-                requestArgumentIndex,
-                enumBinding is { BindsForm: true } ? enumBinding.FormType : $"{handlerFqn}.{TypeMapper.GetInlineRequestBodyTypeName()}",
-                directionality,
-                schemas);
-        }
+        if (enumBinding?.Form is { } form)
+            MultipartRequiredFieldsFilterEmitter.Emit(sb, varName, form, enumBinding.FormType);
 
         // Apply optional application configuration after all contract-derived metadata. It is looked
         // up at startup rather than decided at build time, because it may be implemented in any project
@@ -189,7 +177,7 @@ internal static class EndpointMappingGenerator
         string handlerClass,
         string contractsNs,
         SchemaDirectionalityAnalysis directionality,
-        OperationEnumBinding? enumBinding,
+        OperationBinding? enumBinding,
         InlineSchemaResolver? inlineResolver = null)
     {
         var parts = new List<string>();
@@ -214,10 +202,13 @@ internal static class EndpointMappingGenerator
             // body would otherwise never be read. For object bodies [FromBody] is what they infer anyway.
             parts.Add($"[global::Microsoft.AspNetCore.Mvc.FromBody] {GetJsonRequestBodyTypeName(operation, contractsNs, directionality, inlineResolver)} request");
         }
-        else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
+        else if (enumBinding?.Form is not null)
         {
-            var type = enumBinding is { BindsForm: true } ? enumBinding.FormType : $"{handlerClass}.{TypeMapper.GetInlineRequestBodyTypeName()}";
-            parts.Add($"[global::Microsoft.AspNetCore.Mvc.FromForm] {type} request");
+            // The form is bound field by field (see MultipartFormBinding), not as a complex [FromForm] record.
+            var attribute = enumBinding.Form.RequiresComplexBinding
+                ? "global::Microsoft.AspNetCore.Mvc.FromForm"
+                : "global::Microsoft.AspNetCore.Http.AsParameters";
+            parts.Add($"[{attribute}] {enumBinding.FormType} request");
         }
 
         parts.Add($"{handlerClass} handler");
@@ -226,7 +217,7 @@ internal static class EndpointMappingGenerator
         return string.Join(",\n            ", parts);
     }
 
-    private static string BuildHandlerInvocation(OpenApiOperation operation, OperationEnumBinding? enumBinding)
+    private static string BuildHandlerInvocation(OpenApiOperation operation, OperationBinding? enumBinding)
     {
         var args = new List<string>();
 
@@ -241,7 +232,7 @@ internal static class EndpointMappingGenerator
             args.Add(enumBinding is { BindsParameters: true } ? enumBinding.ProjectParameters("parameters") : "parameters");
 
         if (TypeMapper.ShouldGenerateBody(operation.RequestBody))
-            args.Add(enumBinding is { BindsForm: true } ? enumBinding.ProjectForm("request") : "request");
+            args.Add(enumBinding?.Form is not null ? enumBinding.ProjectForm("request") : "request");
 
         args.Add("ct");
 

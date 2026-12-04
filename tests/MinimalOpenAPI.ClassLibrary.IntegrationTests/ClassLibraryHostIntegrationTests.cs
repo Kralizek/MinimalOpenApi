@@ -175,6 +175,62 @@ public class ClassLibraryHostIntegrationTests
     private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
 
     [Test]
+    public async Task LibraryMultipartEndpoint_BindsFieldsFilesEnumsArraysAndNestedObjects()
+    {
+        using var form = ImageForm(("kind", "full-size"), ("caption", "Front"), ("tags", "a"), ("tags", "b"), ("crop.width", "640"));
+
+        var response = await _client.PostAsync("/catalog/items/7/images", form);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Multiple(() =>
+        {
+            Assert.That(json.RootElement.GetProperty("itemId").GetInt32(), Is.EqualTo(7));
+            Assert.That(json.RootElement.GetProperty("fileName").GetString(), Is.EqualTo("front.png"));
+            Assert.That(json.RootElement.GetProperty("kind").GetString(), Is.EqualTo("full-size"));
+            Assert.That(json.RootElement.GetProperty("caption").GetString(), Is.EqualTo("Front"));
+            Assert.That(json.RootElement.GetProperty("tags").EnumerateArray().Select(t => t.GetString()), Is.EqualTo(new[] { "a", "b" }));
+            Assert.That(json.RootElement.GetProperty("cropWidth").GetInt32(), Is.EqualTo(640));
+        });
+    }
+
+    [Test]
+    public async Task LibraryMultipartEndpoint_ReportsMissingRequiredFields()
+    {
+        using var form = ImageForm(("kind", "thumbnail"), ("crop.height", "1"));
+
+        var response = await _client.PostAsync("/catalog/items/7/images", form);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(json.RootElement.GetProperty("errors").EnumerateObject().Select(e => e.Name), Is.EqualTo(new[] { "crop.width" }));
+    }
+
+    // The host runs in Development, where the framework throws for binding failures (ThrowOnBadRequest): only the status is stable.
+    [TestCase("kind", "huge")]
+    [TestCase("crop.width", "wide")]
+    [TestCase("crop.width", "")]
+    public async Task LibraryMultipartEndpoint_RejectsMalformedValues(string field, string value)
+    {
+        using var form = ImageForm(("kind", "thumbnail"), (field, value));
+
+        var response = await _client.PostAsync("/catalog/items/7/images", form);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    private static MultipartFormDataContent ImageForm(params (string Name, string Value)[] fields)
+    {
+        var form = new MultipartFormDataContent();
+        var image = new ByteArrayContent([1, 2, 3]);
+        image.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        form.Add(image, "image", "front.png");
+        foreach (var (name, value) in fields)
+            form.Add(new StringContent(value), name);
+        return form;
+    }
+
+    [Test]
     public async Task HostOwnDocumentEndpoint_IsMapped()
     {
         var response = await _client.GetAsync("/health");

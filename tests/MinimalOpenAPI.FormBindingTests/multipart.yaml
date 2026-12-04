@@ -1,0 +1,155 @@
+openapi: "3.0.3"
+info:
+  title: Multipart binding
+  version: "1.0.0"
+paths:
+  /forms/mapped:
+    post:
+      operationId: submitMapped
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { $ref: '#/components/schemas/Address' }
+                copies: { type: array, items: { $ref: '#/components/schemas/Address' } }
+                state: { $ref: '#/components/schemas/ShipmentState' }
+                numbers: { $ref: '#/components/schemas/NumberList' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/parties:
+    post:
+      operationId: submitParties
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [sender, recipient]
+              properties:
+                sender: { $ref: '#/components/schemas/Party' }
+                recipient: { $ref: '#/components/schemas/Party' }
+                # Named like the class holding the generated helpers that the projection below calls.
+                minimalOpenApiGeneratedEndpointRouteBuilderExtensions: { type: string }
+                labels: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/all:
+    post:
+      operationId: submitAll
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, count, document, details]
+              properties:
+                title: { type: string, minLength: 2 }
+                display-name: { type: string }
+                count: { type: integer, format: int32, minimum: 1, maximum: 100 }
+                ratio: { type: number, format: double }
+                enabled: { type: boolean }
+                day: { type: string, format: date }
+                id: { type: string, format: uuid }
+                state: { $ref: '#/components/schemas/ShipmentState' }
+                tags: { type: array, items: { type: string } }
+                scores: { type: array, items: { type: integer, format: int32 } }
+                states: { type: array, items: { $ref: '#/components/schemas/ShipmentState' } }
+                document: { type: string, format: binary }
+                attachments: { type: array, items: { type: string, format: binary } }
+                details:
+                  type: object
+                  required: [name]
+                  properties:
+                    name: { type: string }
+                    level: { type: integer, format: int32 }
+                    kind: { $ref: '#/components/schemas/ShipmentState' }
+                extra: { $ref: '#/components/schemas/Extra' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/optional:
+    post:
+      operationId: submitOptional
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                size: { type: integer, format: int32 }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/enums:
+    post:
+      operationId: submitEnums
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [state, mark]
+              properties:
+                state: { $ref: '#/components/schemas/ShipmentState' }
+                mark: { $ref: '#/components/schemas/Mark' }
+                optional-mark: { $ref: '#/components/schemas/Mark' }
+                marks: { type: array, items: { $ref: '#/components/schemas/Mark' } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+components:
+  schemas:
+    Address:
+      type: object
+      properties:
+        street: { type: string }
+        city: { type: string }
+    NumberList: { type: array, items: { type: integer, format: int32 } }
+    Party:
+      type: object
+      required: [address]
+      properties:
+        name: { type: string }
+        address:
+          type: object
+          required: [city]
+          properties:
+            city: { type: string }
+            zip: { type: integer, format: int32 }
+    ShipmentState: { type: string, enum: [in-transit, delivered] }
+    Mark: { type: string, enum: ["", flagged] }
+    Extra:
+      type: object
+      properties:
+        note: { type: string }
+        priority: { type: integer, format: int32 }
+    Echo:
+      type: object
+      required: [summary]
+      properties:
+        summary: { type: string }

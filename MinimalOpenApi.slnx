@@ -31,6 +31,8 @@
     <Project Path="tests/MinimalOpenAPI.ConsumerTests/MinimalOpenAPI.ConsumerTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.EnumIntegrationTests/MinimalOpenAPI.EnumIntegrationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.Generator.Tests/MinimalOpenAPI.Generator.Tests.csproj" />
+    <Project Path="tests/MinimalOpenAPI.FormBindingTests.Rdg/MinimalOpenAPI.FormBindingTests.Rdg.csproj" />
+    <Project Path="tests/MinimalOpenAPI.FormBindingTests/MinimalOpenAPI.FormBindingTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.Generator.PreCompilationTests/MinimalOpenAPI.Generator.PreCompilationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.ReflectionFreeJsonTests/MinimalOpenAPI.ReflectionFreeJsonTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.IntegrationTests/MinimalOpenAPI.IntegrationTests.csproj" />

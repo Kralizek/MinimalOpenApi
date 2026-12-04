@@ -819,15 +819,49 @@ System.Text.Json does for it.
 
 **Binding.** `EnumBindingEmitter` plans, per operation, the inputs whose C# type is a generated enum or an
 array of one: path parameters bind the adapter, which converts implicitly to the enum (lifted for nullable
-adapters; arrays are projected with `EnumParameter.Unwrap`); the `[AsParameters]` record and the
-multipart records containing enum fields (`MultipartFormModel`, shared with the handler base) are bound
-through internal binding models in `{Operation}EndpointBinding`, nested in the generated mapping class,
-that mirror names, binding attributes, defaults, validation attributes and `required` members and
-implement `IHandlerArgument<T>` to project to the handler's records. Optional enum form fields use
-a non-nullable `OptionalEnumParameter` (missing or empty field = no value, converting to `null`). The multipart required-field filter keeps the argument
-positions and creates an empty binding model for a missing form. Operations without enum inputs are
-mapped as before. Endpoint filters and `IParameterBindingMetadata` observe the binding types;
-`GetHandlerArgument<T>` returns the handler's view.
+adapters; arrays are projected with `EnumParameter.Unwrap`); the `[AsParameters]` record is bound
+through an internal binding model in `{Operation}EndpointBinding`, nested in the generated mapping class,
+that mirrors names, binding attributes, defaults, validation attributes and `required` members and
+implements `IHandlerArgument<T>` to project to the handler's record. Operations without enum inputs or
+multipart bodies are mapped as before. Endpoint filters and `IParameterBindingMetadata` observe the
+binding types; `GetHandlerArgument<T>` returns the handler's view.
+
+**Multipart.** `MultipartFormBinding` normally binds a `multipart/form-data` body field by field, so that
+ASP.NET Core (the runtime binder or the Request Delegate Generator) performs every conversion and the
+generator never needs its reflection-based complex form mapper (RDG003). The mapping binds an
+`[AsParameters]` binding model, `{Operation}EndpointBinding.Request`, with one nullable
+`[FromForm(Name = "<authored dotted name>")]` property per scalar, enum, array and file leaf (nested
+objects flattened), plus the `IFormCollection`. The form is read directly only where the framework cannot
+bind consistently: string arrays (.NET 10's runtime binder fails on `string[]` form fields), file lists
+(a named `IFormFileCollection` binds every file, `IReadOnlyList<IFormFile>` is RDG003) and field
+presence (an absent array binds as empty; nested objects have no binding of their own). Enum fields bind
+`OptionalEnumParameter` adapters (nullable, so a missing field stays optional) and enum arrays
+`EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
+unchanged `Request` record, including nested records only when the form contains their fields.
+
+An operation containing an opaque mapped complex CLR field (an object, or a collection such as a
+`List<int>` subclass mapped to an array component) instead keeps complex `[FromForm]` binding
+of a recursive binding model, with the same enum adapters and handler projection as before. Complex
+objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
+compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
+scalar `ContainsKey` presence test. A required mapped field is present when the complex mapper created
+it (one of its members bound), not when a key with its prefix was posted. It retains CLR-name binding
+and the framework's `RDG003` warning;
+these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
+the OpenAPI schema.
+
+Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
+(the inline object of a component referenced under two names), and each occurrence binds its own values.
+
+The required-field filter runs on the binding model: it rejects missing required fields (validation
+problem, keys are the authored dotted names), empty values of fields that cannot be empty (the Request
+Delegate Generator binds an empty value of a nullable parameter as `null` without parsing it; the runtime
+binder rejects it) and repeated values of single-valued fields that are not strings (the framework joins
+them with commas before parsing, so `1` and `2` would bind a `double` as `12`). The handler is invoked with `ToHandlerArgument()`. Each multipart endpoint also gets
+an `IEndpointConventionBuilder.Finally` convention that wraps its request delegate and answers a failed
+antiforgery validation with `400 Bad Request` (or a `BadHttpRequestException` with `ThrowOnBadRequest`),
+because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The convention
+wraps whichever delegate was built, so the mapping is still intercepted by the generator.
 
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
@@ -968,6 +1002,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.IntegrationTests` | `WebApplicationFactory` tests that boot the sample Todo API end-to-end and make HTTP requests, verifying status codes and JSON payloads. |
 | `MinimalOpenAPI.ConsumerTests` | Consumer-side unit tests on `net10.0` and `net11.0`: the samples' handlers are tested from a separate assembly through ordinary project references, without a host, using only public generated types (request and `Parameters` records, multipart files, enums, unions, typed results, problem and file wrappers, handler-base test doubles). Also the handler-facing API baseline: `HandlerFacingApi` describes, from metadata, every generated type reachable from the handler and configuration bases, and the listing must equal `ApiBaseline/handler-facing-api.txt` on every target framework. The same baseline applies to any future generator pipeline; infrastructure (codecs, classifiers, entry points, runtime binding adapters) is excluded and must not be reachable from handler signatures. |
 | `MinimalOpenAPI.EnumIntegrationTests` | Generated enums end to end on `net10.0` and `net11.0` with System.Text.Json 11: JSON in every location, schema unions, route/query/header/cookie/form binding, error handling, endpoint filters and metadata, and scalar JSON request bodies. |
+| `MinimalOpenAPI.FormBindingTests` / `.Rdg` | Multipart binding on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: accepted and rejected forms (required, optional, empty, repeated and malformed fields, nested objects, files, file lists, enums, arrays), that rejected requests never reach the handler, antiforgery enforcement compared with a handwritten endpoint, and that the generator intercepts the generated mappings under two-phase generation. Build with `-p:MinimalOpenApiPreCompilation=false` to run them against single-phase generation. |
 
 The CI pipeline (`ci.yml`) builds with `--warnaserror` so no warning can be
 silently introduced.

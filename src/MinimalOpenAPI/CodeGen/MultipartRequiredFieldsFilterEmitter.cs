@@ -1,21 +1,21 @@
 using System.Text;
 
-using MinimalOpenAPI.Abstractions.Models;
-
 namespace MinimalOpenAPI.Generator.CodeGen;
 
 /// <summary>
 /// Emits the endpoint filter that enforces the OpenAPI <c>required</c> list of a
 /// <c>multipart/form-data</c> request body before the handler runs.
 /// <para>
-/// ASP.NET Core form binding ignores both the OpenAPI <c>required</c> list and the C#
-/// <c>required</c> modifier: a form without any of the record's keys binds to <see langword="null"/>,
-/// and a missing member keeps its default value. The filter checks the presence of every required
-/// field and file (recursing into nested objects, and into optional nested objects only when the
-/// form contains any of their fields) and returns a <c>400</c> validation problem listing the missing
-/// fields. When the form record has no required members, a form without any of its keys binds to
-/// <see langword="null"/>; the filter replaces it with an empty record so handlers never receive
-/// <see langword="null"/> for the non-nullable <c>Request</c> parameter.
+/// The form is bound field by field into nullable properties (see <see cref="MultipartFormBinding"/>),
+/// so missing fields never fail binding: the filter checks the presence of every required field and
+/// file (recursing into nested objects, and into optional nested objects only when the form contains any
+/// of their fields) and returns a <c>400</c> validation problem listing them. It also rejects empty values
+/// of fields whose type has no empty value (numbers, booleans, dates, uuids, and enums without an
+/// authored empty member), which the Request Delegate Generator would otherwise bind as missing (scalars)
+/// or as default values (array elements) where the runtime binder rejects them: an empty value of a
+/// required field reports it as required, and of an optional field as invalid. An empty value of an
+/// optional generated enum field still means "no value". Values that cannot be parsed are rejected by
+/// ASP.NET Core binding itself.
 /// </para>
 /// </summary>
 internal static class MultipartRequiredFieldsFilterEmitter
@@ -23,18 +23,13 @@ internal static class MultipartRequiredFieldsFilterEmitter
     /// <summary>Name of the generated helper that tests whether a form contains fields of a nested object.</summary>
     public const string HasFieldsWithPrefixHelperName = "HasFormFieldsWithPrefix";
 
-    public static void Emit(
-        StringBuilder sb,
-        string endpointVariable,
-        OpenApiSchema schema,
-        int requestArgumentIndex,
-        string requestTypeName,
-        SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas)
+    /// <summary>Name of the generated helper that tests whether a form field has an empty value.</summary>
+    public const string HasEmptyValueHelperName = "HasEmptyFormValue";
+
+    public static void Emit(StringBuilder sb, string endpointVariable, MultipartFormBinding form, string formType)
     {
         var checks = new StringBuilder();
-        AppendChecks(checks, schema, prefix: string.Empty, indent: "            ", directionality, allSchemas);
-        var hasRequiredMembers = HasRequiredRecordMembers(schema, directionality, allSchemas);
+        AppendChecks(checks, form, form.Root, prefix: string.Empty, access: "bound?.", indent: "            ");
 
         sb.AppendLine();
         sb.AppendLine("        // Enforce the OpenAPI 'required' list of the multipart form; ASP.NET Core form binding does not.");
@@ -44,27 +39,43 @@ internal static class MultipartRequiredFieldsFilterEmitter
         sb.AppendLine("                return await next(context);");
         sb.AppendLine();
         sb.AppendLine("            var form = await context.HttpContext.Request.ReadFormAsync(context.HttpContext.RequestAborted);");
+        if (form.HasRequiredComplexField)
+        {
+            // Mapped objects are bound by the framework's complex form mapper, which creates them only when
+            // one of their members binds: their presence is the bound value, not the posted keys.
+            sb.AppendLine($"            {formType}? bound = null;");
+            sb.AppendLine("            foreach (var argument in context.Arguments)");
+            sb.AppendLine("            {");
+            sb.AppendLine($"                if (argument is {formType} candidate)");
+            sb.AppendLine("                {");
+            sb.AppendLine("                    bound = candidate;");
+            sb.AppendLine("                    break;");
+            sb.AppendLine("                }");
+            sb.AppendLine("            }");
+            sb.AppendLine();
+        }
         sb.AppendLine("            var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
         sb.Append(checks);
         sb.AppendLine();
         sb.AppendLine("            if (errors.Count > 0)");
         sb.AppendLine("                return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);");
-        if (!hasRequiredMembers)
-        {
-            sb.AppendLine();
-            sb.AppendLine($"            context.Arguments[{requestArgumentIndex}] ??= new {requestTypeName}();");
-        }
-
         sb.AppendLine();
         sb.AppendLine("            return await next(context);");
         sb.AppendLine("        });");
+        sb.AppendLine();
+        sb.AppendLine("        // The Request Delegate Generator answers a form request that failed antiforgery validation with a 500");
+        sb.AppendLine("        // (dotnet/aspnetcore#58441); reject it with a 400, as the runtime binder does.");
+        sb.AppendLine($"        ((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder){endpointVariable}).Finally({RejectInvalidAntiforgeryHelperName});");
     }
 
-    /// <summary>Emits the shared prefix helper used by the generated filters.</summary>
+    /// <summary>Name of the generated helper that rejects form requests that failed antiforgery validation.</summary>
+    public const string RejectInvalidAntiforgeryHelperName = "RejectInvalidAntiforgeryToken";
+
+    /// <summary>Emits the shared helpers used by the generated filters and binding models.</summary>
     public static void EmitHelpers(StringBuilder sb)
     {
         sb.AppendLine();
-        sb.AppendLine("    private static bool " + HasFieldsWithPrefixHelperName + "(global::Microsoft.AspNetCore.Http.IFormCollection form, string prefix)");
+        sb.AppendLine("    internal static bool " + HasFieldsWithPrefixHelperName + "(global::Microsoft.AspNetCore.Http.IFormCollection form, string prefix)");
         sb.AppendLine("    {");
         sb.AppendLine("        foreach (var key in form.Keys)");
         sb.AppendLine("        {");
@@ -80,32 +91,59 @@ internal static class MultipartRequiredFieldsFilterEmitter
         sb.AppendLine();
         sb.AppendLine("        return false;");
         sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    internal static bool " + HasEmptyValueHelperName + "(global::Microsoft.AspNetCore.Http.IFormCollection form, string name)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (!form.TryGetValue(name, out var values))");
+        sb.AppendLine("            return false;");
+        sb.AppendLine();
+        sb.AppendLine("        foreach (var value in values)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (string.IsNullOrEmpty(value))");
+        sb.AppendLine("                return true;");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+        sb.AppendLine("        return false;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    internal static void " + RejectInvalidAntiforgeryHelperName + "(global::Microsoft.AspNetCore.Builder.EndpointBuilder builder)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (builder.RequestDelegate is not { } inner)");
+        sb.AppendLine("            return;");
+        sb.AppendLine();
+        sb.AppendLine("        builder.RequestDelegate = context =>");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (context.Features.Get<global::Microsoft.AspNetCore.Antiforgery.IAntiforgeryValidationFeature>() is not { IsValid: false })");
+        sb.AppendLine("                return inner(context);");
+        sb.AppendLine();
+        sb.AppendLine("            if (context.RequestServices.GetService<global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Routing.RouteHandlerOptions>>()?.Value.ThrowOnBadRequest == true)");
+        sb.AppendLine("                throw new global::Microsoft.AspNetCore.Http.BadHttpRequestException(\"Invalid anti-forgery token found in the request.\", global::Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest);");
+        sb.AppendLine();
+        sb.AppendLine("            context.Response.StatusCode = global::Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest;");
+        sb.AppendLine("            return global::System.Threading.Tasks.Task.CompletedTask;");
+        sb.AppendLine("        };");
+        sb.AppendLine("    }");
+        MultipartFormBinding.EmitHelpers(sb);
     }
 
-    private static void AppendChecks(
-        StringBuilder sb,
-        OpenApiSchema schema,
-        string prefix,
-        string indent,
-        SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas)
+    private static void AppendChecks(StringBuilder sb, MultipartFormBinding form, MultipartFormRecord record, string prefix, string access, string indent)
     {
-        foreach (var property in FormProperties(schema, directionality, allSchemas))
+        foreach (var field in record.Fields)
         {
-            var fieldName = prefix + property.Name;
+            var fieldName = prefix + field.Name;
             var literal = Literal(fieldName);
-            var error = $"errors[{literal}] = new[] {{ {Literal($"The {fieldName} field is required.")} }};";
+            var required = $"errors[{literal}] = new[] {{ {Literal($"The {fieldName} field is required.")} }};";
 
-            if (property.NestedObject is { } nested)
+            if (field.NestedRecord is { } nested)
             {
                 var nestedChecks = new StringBuilder();
-                AppendChecks(nestedChecks, nested, fieldName + ".", indent + "    ", directionality, allSchemas);
+                AppendChecks(nestedChecks, form, form.Record(nested), fieldName + ".", access + field.CSharpName + "?.", indent + "    ");
                 var hasFieldsCall = $"{HasFieldsWithPrefixHelperName}(form, {Literal(fieldName + ".")})";
 
-                if (property.IsRequired)
+                if (field.IsRequired)
                 {
                     sb.AppendLine($"{indent}if (!{hasFieldsCall})");
-                    sb.AppendLine($"{indent}    {error}");
+                    sb.AppendLine($"{indent}    {required}");
                     if (nestedChecks.Length > 0)
                     {
                         sb.AppendLine($"{indent}else");
@@ -125,60 +163,50 @@ internal static class MultipartRequiredFieldsFilterEmitter
                 continue;
             }
 
-            if (!property.IsRequired)
-                continue;
+            var leaf = form.LeafAt(fieldName);
+            var hasEmpty = $"{HasEmptyValueHelperName}(form, {literal})";
+            switch (leaf.Kind)
+            {
+                case MultipartFormBinding.LeafKind.Complex when field.IsRequired:
+                    AppendCheck(sb, indent, $"{access}{field.CSharpName} is null", required);
+                    break;
+                case MultipartFormBinding.LeafKind.File when field.IsRequired:
+                    AppendCheck(sb, indent, $"form.Files.GetFile({literal}) is null", required);
+                    break;
+                case MultipartFormBinding.LeafKind.FileArray when field.IsRequired:
+                    AppendCheck(sb, indent, $"form.Files.GetFiles({literal}).Count == 0", required);
+                    break;
+                case MultipartFormBinding.LeafKind.String or MultipartFormBinding.LeafKind.StringArray when field.IsRequired:
+                    AppendCheck(sb, indent, $"!form.ContainsKey({literal})", required);
+                    break;
+                case MultipartFormBinding.LeafKind.Scalar or MultipartFormBinding.LeafKind.Enum when field.IsRequired:
+                    AppendCheck(sb, indent, leaf.AcceptsEmpty ? $"!form.ContainsKey({literal})" : $"!form.ContainsKey({literal}) || {hasEmpty}", required);
+                    break;
+                case MultipartFormBinding.LeafKind.Scalar or MultipartFormBinding.LeafKind.ScalarArray or MultipartFormBinding.LeafKind.EnumArray when !leaf.AcceptsEmpty:
+                    if (field.IsRequired)
+                        AppendCheck(sb, indent, $"!form.ContainsKey({literal})", required);
+                    var invalid = $"errors[{literal}] = new[] {{ {Literal($"The value '' is not valid for {fieldName}.")} }};";
+                    AppendCheck(sb, indent, hasEmpty, invalid);
+                    break;
+                case MultipartFormBinding.LeafKind.EnumArray when field.IsRequired:
+                    AppendCheck(sb, indent, $"!form.ContainsKey({literal})", required);
+                    break;
+            }
 
-            var missing = TypeMapper.IsFormFileSchema(property.Schema)
-                ? $"form.Files.GetFile({literal}) is null"
-                : TypeMapper.IsFormFileArraySchema(property.Schema)
-                    ? $"form.Files.GetFiles({literal}).Count == 0"
-                    : $"!form.ContainsKey({literal})";
-            sb.AppendLine($"{indent}if ({missing})");
-            sb.AppendLine($"{indent}    {error}");
+            // ASP.NET Core joins repeated values of a single-valued field with commas before parsing them, so
+            // "1" and "2" would bind a number as 12; only strings accept repeated values (joined, as by a
+            // handwritten endpoint).
+            if (leaf.Kind is MultipartFormBinding.LeafKind.Scalar or MultipartFormBinding.LeafKind.Enum)
+                AppendCheck(sb, indent, $"form[{literal}].Count > 1", $"errors[{literal}] = new[] {{ {Literal($"The {fieldName} field accepts a single value.")} }};");
         }
     }
 
-    /// <summary>
-    /// Whether the generated form record declares C# <c>required</c> members, so that it cannot be
-    /// created empty. Mirrors the record emission in <see cref="HandlerBaseGenerator"/>.
-    /// </summary>
-    private static bool HasRequiredRecordMembers(
-        OpenApiSchema schema,
-        SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas)
-        => FormProperties(schema, directionality, allSchemas).Any(p => p.IsRequired && !directionality.IsNullable(p.Schema));
-
-    private static IEnumerable<FormProperty> FormProperties(
-        OpenApiSchema schema,
-        SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> allSchemas)
+    private static void AppendCheck(StringBuilder sb, string indent, string condition, string statement)
     {
-        foreach (var entry in schema.Properties)
-        {
-            var propertySchema = entry.Value;
-            if (!directionality.ShouldIncludeProperty(propertySchema, SchemaGenerationScope.Request))
-                continue;
-
-            OpenApiSchema? nested = null;
-            if (propertySchema.Reference is not null && !directionality.IsMapped(propertySchema.Reference))
-                allSchemas.TryGetValue(propertySchema.Reference, out nested);
-            else if (TypeMapper.IsInlineObject(propertySchema))
-                nested = propertySchema;
-
-            if (nested is not null && !TypeMapper.IsInlineObject(nested))
-                nested = null;
-
-            // Fields the form record omits (MOA011) cannot be enforced either.
-            if (nested is null && HandlerBaseGenerator.IsUnsupportedMultipartFormShape(propertySchema, allSchemas, directionality.IsMapped))
-                continue;
-
-            var isRequired = schema.Required.Contains(entry.Key, StringComparer.OrdinalIgnoreCase);
-            yield return new FormProperty(entry.Key, propertySchema, isRequired, nested);
-        }
+        sb.AppendLine($"{indent}if ({condition})");
+        sb.AppendLine($"{indent}    {statement}");
     }
 
     private static string Literal(string value)
         => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-
-    private sealed record FormProperty(string Name, OpenApiSchema Schema, bool IsRequired, OpenApiSchema? NestedObject);
 }

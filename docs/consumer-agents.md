@@ -293,9 +293,9 @@ A `multipart/form-data` request generates a form-bound nested `Request` record.
 - scalar fields use normal primitive mappings;
 - nested objects bind through dotted keys such as `metadata.title`.
 
-Required form fields and files are enforced before the handler runs: a form missing any of them is rejected with `400 Bad Request`, and the handler never receives a `null` `Request`. Handlers do not need null checks for required members, and should not return their own `400` for missing required fields.
+Required form fields and files are enforced before the handler runs: a form missing any of them is rejected with `400 Bad Request`, and the handler never receives a `null` `Request`. Malformed values, and empty values of fields that are not strings, files or enums with an empty member, are rejected with `400` too. Handlers do not need null checks for required members, and should not return their own `400` for missing required fields.
 
-Use the generated request type exactly as emitted. Do not replace it with a manually authored form model.
+Use the generated request type exactly as emitted. Do not replace it with a manually authored form model. The generated endpoint binds the form field by field and reconstructs the `Request` record; endpoint filters see an internal binding model and must read it with `context.GetHandlerArgument<T>(index)`.
 
 Array-of-object and dictionary form fields produce `MOA011`. Restructure the contract rather than bypassing the diagnostic unless the endpoint is intentionally implemented outside MinimalOpenAPI.
 
@@ -395,7 +395,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 - Cookie parameters require application-specific binding or `HttpContext` access.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.
-- Endpoint filters of operations with generated enum inputs see binding types in `context.Arguments`; read them with `context.GetHandlerArgument<T>(index)`. Do not replace those arguments with the handler's types.
+- Endpoint filters of operations with generated enum inputs or a multipart body see binding types in `context.Arguments`; read them with `context.GetHandlerArgument<T>(index)`. Do not replace those arguments with the handler's types.
 
 ## Troubleshooting
 
@@ -424,7 +424,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 | `MOA025` | Unsupported schema union | Check the reported schema path and use a supported JSON shape with distinguishable cases. |
 | `MOA026` | Missing System.Text.Json union API | Reference System.Text.Json 11 or later on .NET 10, or target .NET 11 or later. |
 | `NotImplementedException` at runtime | Missing override or call to base implementation | Override `HandleAsync` and remove the base call. |
-| `InvalidCastException` from `context.GetArgument<T>` in an endpoint filter | The operation has generated enum inputs, which are bound through adapters and binding models | Use `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`). |
+| `InvalidCastException` from `context.GetArgument<T>` in an endpoint filter | The operation has generated enum inputs or a multipart body, which are bound through adapters and binding models | Use `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`). |
 | A JSON enum value is rejected or written differently than expected | Generated enums read and write the authored values; an application-wide `JsonStringEnumConverter` replaces that converter | Send the authored value (or the C# name); remove the global converter to use the contract's rules. See `docs/enums.md`. |
 | Duplicate route at startup | Manual and generated mapping both register the operation | Remove the manual mapping. |
 | Library endpoints return 404, or the log warns that `MapMinimalOpenApiEndpoints()` mapped no endpoints | The MinimalOpenAPI generator does not run in the host | Let the package flow to the host (no `PrivateAssets` on its analyzers), or call each document's `<SpecName>MinimalOpenApi.Register()` before `AddMinimalOpenApi()`. |

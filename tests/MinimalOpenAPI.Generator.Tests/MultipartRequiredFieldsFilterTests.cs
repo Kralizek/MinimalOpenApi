@@ -103,7 +103,7 @@ public class MultipartRequiredFieldsFilterTests
             Assert.That(section, Does.Contain("global::Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter(uploadPhotosEndpointBase, static async (context, next) =>"));
             Assert.That(section, Does.Contain("if (form.Files.GetFile(\"cover\") is null)"));
             Assert.That(section, Does.Contain("if (form.Files.GetFiles(\"pages\").Count == 0)"));
-            Assert.That(section, Does.Contain("if (!form.ContainsKey(\"count\"))"), "value-type fields are checked by key presence");
+            Assert.That(section, Does.Contain("if (!form.ContainsKey(\"count\") || HasEmptyFormValue(form, \"count\"))"), "value-type fields are checked by key presence and must not be empty");
             Assert.That(section, Does.Not.Contain("\"caption\""), "optional fields are not checked");
             Assert.That(section, Does.Contain("return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);"));
         });
@@ -123,8 +123,8 @@ public class MultipartRequiredFieldsFilterTests
 
             // Optional $ref nested object: its required fields are checked only when it is present.
             Assert.That(section, Does.Contain("if (HasFormFieldsWithPrefix(form, \"location.\"))"));
-            Assert.That(section, Does.Contain("if (!form.ContainsKey(\"location.latitude\"))"));
-            Assert.That(section, Does.Contain("if (!form.ContainsKey(\"location.longitude\"))"));
+            Assert.That(section, Does.Contain("if (!form.ContainsKey(\"location.latitude\") || HasEmptyFormValue(form, \"location.latitude\"))"));
+            Assert.That(section, Does.Contain("if (!form.ContainsKey(\"location.longitude\") || HasEmptyFormValue(form, \"location.longitude\"))"));
         });
     }
 
@@ -137,23 +137,44 @@ public class MultipartRequiredFieldsFilterTests
     }
 
     [Test]
-    public void FormRecordWithoutRequiredMembers_NullRequestIsReplacedWithEmptyRecord()
+    public void FormRecordWithoutRequiredMembers_IsAlwaysReconstructed()
     {
+        // The [AsParameters] binding model is never null, so the handler always receives a record.
         var section = Section(Mapping(), "uploadNote", "postJson");
 
-        Assert.That(section, Does.Contain("context.Arguments[0] ??= new global::TestProject.Openapi.Endpoints.UploadNoteEndpointBase.Request();"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(section, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadNoteEndpointBinding.Request request,"));
+            Assert.That(section, Does.Not.Contain("??= new"));
+        });
     }
 
     [Test]
-    public void RequestArgumentIndex_AccountsForPathAndParameterRecord()
+    public void BindingModel_FollowsPathParametersAndTheParameterRecord()
     {
-        // uploadPhotos has one path parameter and an [AsParameters] record before the form record,
-        // so a null-replacement would target index 2; check through a contract without required members.
-        var contract = Contract.Replace("required: [cover, pages, count, details]", "required: []");
-        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", contract)]);
-        var section = Section(GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs"), "uploadPhotos", "uploadNote");
+        var section = Section(Mapping(), "uploadPhotos", "uploadNote");
 
-        Assert.That(section, Does.Contain("context.Arguments[2] ??= new global::TestProject.Openapi.Endpoints.UploadPhotosEndpointBase.Request();"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(section.IndexOf("UploadPhotosEndpointBase.Parameters parameters,", StringComparison.Ordinal),
+                Is.GreaterThan(0).And.LessThan(section.IndexOf("[global::Microsoft.AspNetCore.Http.AsParameters] UploadPhotosEndpointBinding.Request request,", StringComparison.Ordinal)));
+            Assert.That(section, Does.Contain("=> handler.HandleAsync(albumId, parameters, ((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadPhotosEndpointBase.Request>)request).ToHandlerArgument(), ct));"));
+        });
+    }
+
+    [Test]
+    public void MultipartOperation_RejectsFailedAntiforgeryValidationWithBadRequest()
+    {
+        // dotnet/aspnetcore#58441: the Request Delegate Generator answers a failed antiforgery validation with a 500.
+        var mapping = Mapping();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Section(mapping, "uploadPhotos", "uploadNote"), Does.Contain("((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder)uploadPhotosEndpointBase).Finally(RejectInvalidAntiforgeryToken);"));
+            Assert.That(mapping, Does.Contain("internal static void RejectInvalidAntiforgeryToken(global::Microsoft.AspNetCore.Builder.EndpointBuilder builder)"));
+            Assert.That(mapping, Does.Contain("IAntiforgeryValidationFeature>() is not { IsValid: false })"));
+            Assert.That(mapping[mapping.IndexOf("// postJson", StringComparison.Ordinal)..], Does.Not.Contain("RejectInvalidAntiforgeryToken(endpointBuilder)"));
+        });
     }
 
     [Test]
@@ -166,9 +187,73 @@ public class MultipartRequiredFieldsFilterTests
     }
 
     [Test]
+    public void SingleValuedFields_RejectRepeatedValues()
+    {
+        var section = Section(Mapping(), "uploadPhotos", "uploadNote");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(section, Does.Contain("if (form[\"count\"].Count > 1)"));
+            Assert.That(section, Does.Contain("The count field accepts a single value."));
+            Assert.That(section, Does.Not.Contain("form[\"caption\"].Count"), "repeated strings are joined, as by a handwritten endpoint");
+        });
+    }
+
+    private const string SharedComponentContract = """
+        openapi: "3.0.0"
+        info: { title: Shipments, version: "1" }
+        paths:
+          /shipments:
+            post:
+              operationId: createShipment
+              requestBody:
+                required: true
+                content:
+                  multipart/form-data:
+                    schema:
+                      type: object
+                      required: [sender, recipient]
+                      properties:
+                        sender: { $ref: '#/components/schemas/Party' }
+                        recipient: { $ref: '#/components/schemas/Party' }
+                        minimalOpenApiGeneratedEndpointRouteBuilderExtensions: { type: string }
+                        labels: { type: array, items: { type: string } }
+              responses:
+                "204": { description: Created. }
+        components:
+          schemas:
+            Party:
+              type: object
+              properties:
+                address:
+                  type: object
+                  required: [city]
+                  properties:
+                    city: { type: string }
+        """;
+
+    [Test]
+    public void ReusedNestedRecords_BindEachOccurrenceByItsPath()
+    {
+        var (result, output) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", SharedComponentContract)]);
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"sender.address.city\")]"));
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"recipient.address.city\")]"));
+            Assert.That(mapping, Does.Contain("City = Sender_Address_City!,"));
+            Assert.That(mapping, Does.Contain("City = Recipient_Address_City!,"));
+            Assert.That(mapping, Does.Contain("public string? MinimalOpenApiGeneratedEndpointRouteBuilderExtensions2 { get; init; }"),
+                "a field cannot shadow the class of the helpers the projection calls");
+        });
+    }
+
+    [Test]
     public void FormPrefixHelper_IsEmittedOnlyWhenMultipartOperationsExist()
     {
-        Assert.That(Mapping(), Does.Contain("private static bool HasFormFieldsWithPrefix("));
+        Assert.That(Mapping(), Does.Contain("internal static bool HasFormFieldsWithPrefix("));
 
         var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", OpenApiFixtures.GetClientYaml)]);
         Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs"), Does.Not.Contain("HasFormFieldsWithPrefix"));

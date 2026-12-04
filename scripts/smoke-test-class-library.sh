@@ -80,6 +80,41 @@ expect /openapi/billing.yaml 200 'title: Billing API'
 expect /openapi/inventory.yaml 200 'title: Inventory API'
 expect /openapi/health.yaml 200 'operationId: getHealth'
 
+# expect_form <path> <expected status> <expected body fragment> <curl -F arguments...>
+expect_form() {
+  local path="$1" status="$2" fragment="$3"
+  shift 3
+  local form_args=() field body actual
+  for field in "$@"; do
+    form_args+=(-F "$field")
+  done
+  body="$(curl --silent --show-error --write-out '\n%{http_code}' "${form_args[@]}" "$base_url$path" || true)"
+  actual="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+
+  if [[ "$actual" != "$status" ]]; then
+    echo "FAIL POST $path: expected status $status, got '${actual:-<none>}': $body" >&2
+    failures=$((failures + 1))
+  elif [[ -n "$fragment" && "$body" != *"$fragment"* ]]; then
+    echo "FAIL POST $path: body does not contain '$fragment': $body" >&2
+    failures=$((failures + 1))
+  else
+    echo "ok   POST $path -> $status"
+  fi
+}
+
+# Multipart endpoint declared and handled in a library (#128): bound field by field by the framework.
+image_file="$(mktemp)"
+printf 'png' > "$image_file"
+if command -v cygpath > /dev/null; then
+  # Git Bash on Windows runs a native curl, which cannot read MSYS paths.
+  image_file="$(cygpath -m "$image_file")"
+fi
+expect_form /catalog/items/7/images 200 '"kind":"full-size"' "image=@$image_file;filename=front.png" "kind=full-size" "tags=a" "tags=b" "crop.width=640"
+expect_form /catalog/items/7/images 400 '"crop.width"' "image=@$image_file;filename=front.png" "kind=thumbnail" "crop.height=1"
+expect_form /catalog/items/7/images 400 '' "image=@$image_file;filename=front.png" "kind=huge"
+rm -f "$image_file"
+
 if [[ $failures -ne 0 ]]; then
   echo "$failures check(s) failed. Host log:" >&2
   cat "$log_file" >&2

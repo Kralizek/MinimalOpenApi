@@ -1,0 +1,154 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+
+using Microsoft.AspNetCore.Http.HttpResults;
+
+using MinimalOpenAPI.FormBindingTests.Multipart.Contracts;
+using MinimalOpenAPI.FormBindingTests.Multipart.Endpoints;
+
+namespace MinimalOpenAPI.FormBindingTests;
+
+public sealed record PostalAddress(string Street, string City);
+
+public sealed class NumberList : List<int>;
+
+public sealed class SubmitMappedEndpoint : SubmitMappedEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitMappedEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = $"to={request.To.Street}/{request.To.City};copies={SubmitAllEndpoint.List(request.Copies?.Select(static a => $"{a.Street}/{a.City}"))};state={request.State};numbers={SubmitAllEndpoint.List(request.Numbers?.Select(static n => n.ToString(CultureInfo.InvariantCulture)))}",
+        }));
+    }
+}
+
+public sealed class SubmitMappedEndpointConfiguration : SubmitMappedEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+public sealed class SubmitPartiesEndpoint : SubmitPartiesEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitPartiesEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = string.Join(";",
+                $"sender={Describe(request.Sender.Name, request.Sender.Address.City, request.Sender.Address.Zip)}",
+                $"recipient={Describe(request.Recipient.Name, request.Recipient.Address.City, request.Recipient.Address.Zip)}",
+                $"helpers={SubmitAllEndpoint.Show(request.MinimalOpenApiGeneratedEndpointRouteBuilderExtensions)}",
+                $"labels={SubmitAllEndpoint.List(request.Labels)}"),
+        }));
+    }
+
+    private static string Describe(string? name, string city, int? zip)
+        => $"{SubmitAllEndpoint.Show(name)}@{city}/{SubmitAllEndpoint.Show(zip?.ToString(CultureInfo.InvariantCulture))}";
+}
+
+public sealed class SubmitPartiesEndpointConfiguration : SubmitPartiesEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+// Ordinary handlers written against the public handler-facing request records: they must compile and behave
+// the same whatever the endpoint mapping binds.
+
+public sealed class SubmitAllEndpoint : SubmitAllEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitAllEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo { Summary = Describe(request) }));
+    }
+
+    internal static string Describe(Request r) => string.Join(";",
+        $"title={r.Title}",
+        $"display-name={Show(r.DisplayName)}",
+        $"count={r.Count}",
+        $"ratio={Show(r.Ratio?.ToString(CultureInfo.InvariantCulture))}",
+        $"enabled={Show(r.Enabled?.ToString())}",
+        $"day={Show(r.Day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}",
+        $"id={Show(r.Id?.ToString())}",
+        $"state={Show(r.State?.ToString())}",
+        $"tags={List(r.Tags)}",
+        $"scores={List(r.Scores?.Select(static s => s.ToString(CultureInfo.InvariantCulture)))}",
+        $"states={List(r.States?.Select(static s => s.ToString()))}",
+        $"document={Show(r.Document?.FileName)}",
+        $"attachments={List(r.Attachments?.Select(static f => f.FileName))}",
+        $"details={(r.Details is null ? "null" : $"{r.Details.Name}/{Show(r.Details.Level?.ToString(CultureInfo.InvariantCulture))}/{Show(r.Details.Kind?.ToString())}")}",
+        $"extra={(r.Extra is null ? "null" : $"{Show(r.Extra.Note)}/{Show(r.Extra.Priority?.ToString(CultureInfo.InvariantCulture))}")}");
+
+    internal static string Show(string? value) => value is null ? "null" : $"'{value}'";
+
+    internal static string List(IEnumerable<string?>? values) => values is null ? "null" : $"[{string.Join(",", values.Select(Show))}]";
+}
+
+public sealed class SubmitOptionalEndpoint : SubmitOptionalEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitOptionalEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = request is null
+                ? "request=null"
+                : $"note={SubmitAllEndpoint.Show(request.Note)};size={SubmitAllEndpoint.Show(request.Size?.ToString(CultureInfo.InvariantCulture))}",
+        }));
+    }
+}
+
+public sealed class SubmitEnumsEndpoint : SubmitEnumsEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitEnumsEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = string.Join(";",
+                $"state={request.State}",
+                $"mark={request.Mark}",
+                $"optional-mark={SubmitAllEndpoint.Show(request.OptionalMark?.ToString())}",
+                $"marks={SubmitAllEndpoint.List(request.Marks?.Select(static m => m.ToString()))}"),
+        }));
+    }
+}
+
+public sealed class SubmitEnumsEndpointConfiguration : SubmitEnumsEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+/// <summary>Counts handler invocations, so tests can assert that rejected requests never reach a handler.</summary>
+internal static class HandlerCalls
+{
+    private static readonly ConcurrentDictionary<string, int> Calls = new();
+
+    public static void Record(string handler) => Calls.AddOrUpdate(handler, 1, static (_, count) => count + 1);
+
+    public static int Count(string handler) => Calls.TryGetValue(handler, out var count) ? count : 0;
+}
+
+public sealed class SubmitAllEndpointConfiguration : SubmitAllEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+public sealed class SubmitOptionalEndpointConfiguration : SubmitOptionalEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+/// <summary>Per-host endpoint configuration: antiforgery is disabled unless a test asks for it.</summary>
+internal static class FormEndpoints
+{
+    public static bool RequireAntiforgery { get; set; }
+
+    public static void Configure(RouteHandlerBuilder endpoint)
+    {
+        if (!RequireAntiforgery)
+            endpoint.DisableAntiforgery();
+    }
+}

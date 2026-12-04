@@ -261,8 +261,10 @@ public class MultipartRequestBodyGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
 
-        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm]"),
-            "Lambda parameter must be decorated with [FromForm] for multipart bodies");
+        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadFileEndpointBinding.Request request"),
+            "Multipart bodies are bound field by field through an [AsParameters] binding model");
+        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \""),
+            "Each form field is bound with [FromForm] under its authored name");
     }
 
     [Test]
@@ -274,8 +276,8 @@ public class MultipartRequestBodyGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
 
-        Assert.That(source, Does.Contain("UploadFileEndpointBase.Request request"),
-            "Lambda parameter must use the fully-qualified nested Request type");
+        Assert.That(source, Does.Contain("UploadFileEndpointBase.Request>)request).ToHandlerArgument()"),
+            "The binding model is projected to the fully-qualified nested Request type");
     }
 
     [Test]
@@ -287,8 +289,9 @@ public class MultipartRequestBodyGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
 
-        Assert.That(source, Does.Contain("handler.HandleAsync(request, ct)"),
-            "Handler invocation must pass the request argument");
+        Assert.That(source, Does.Contain("handler.HandleAsync(((global::MinimalOpenAPI.IHandlerArgument<"),
+            "Handler invocation must pass the reconstructed request");
+        Assert.That(source, Does.Contain("request).ToHandlerArgument(), ct)"));
     }
 
     // ── JSON spec ─────────────────────────────────────────────────────────
@@ -315,8 +318,8 @@ public class MultipartRequestBodyGenerationTests
 
         var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
 
-        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm]"),
-            "Lambda parameter must be decorated with [FromForm] for multipart bodies (JSON spec)");
+        Assert.That(source, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadFileEndpointBinding.Request request"),
+            "Multipart bodies are bound field by field through an [AsParameters] binding model (JSON spec)");
     }
 
     // ── Required + nullable: true field ──────────────────────────────────
