@@ -96,9 +96,52 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /constraints:
+    post:
+      operationId: submitConstraints
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                big: { type: integer, format: int64, minimum: 0 }
+                code: { type: string, pattern: 'b' }
+                id: { type: string, format: uuid, maxLength: 36 }
+                numbers: { $ref: '#/components/schemas/Numbers' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /constrained:
+    post:
+      operationId: createConstrained
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Constrained' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
 components:
   schemas:
     Status: { type: string, enum: [active, in-progress] }
+    # Constraints whose DataAnnotations mapping depends on the CLR target or on OpenAPI semantics.
+    Constrained:
+      type: object
+      properties:
+        big: { type: integer, format: int64, minimum: 0 }
+        code: { type: string, pattern: 'b' }
+        id: { type: string, format: uuid, maxLength: 36 }
+        numbers: { $ref: '#/components/schemas/Numbers' }
+    Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
     Item:
       type: object
       required: [name]

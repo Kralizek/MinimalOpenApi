@@ -89,7 +89,7 @@ internal sealed class MultipartFormBinding
 
             var leaf = CreateLeaf(path, unique, field);
             if (leaf.Kind is LeafKind.ScalarArray or LeafKind.EnumArray
-                && ValidationAttributeEmitter.GetAttributes(field.Schema, string.Empty).Any())
+                && Validations(field.Schema, string.Empty).Any())
             {
                 var bound = unique + "Bound";
                 for (var i = 2; !names.Add(bound); i++)
@@ -143,6 +143,20 @@ internal sealed class MultipartFormBinding
             || (schema.Items is { } items && IsComplex(items, visited));
     }
 
+    // Constraints of a field declared as a reference are those of the referenced component. A component mapped
+    // to an existing CLR type is opaque: its schema does not describe the bound value.
+    private IEnumerable<string> Validations(OpenApiSchema schema, string indent)
+    {
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (schema.Reference is { } reference)
+        {
+            if (!visited.Add(reference) || _isMapped(reference) || !_schemas.TryGetValue(reference, out var resolved))
+                return [];
+            schema = resolved;
+        }
+        return ValidationAttributeEmitter.GetAttributes(schema, indent);
+    }
+
     /// <summary>Emits the binding model, nested in the operation's binding class.</summary>
     public void Emit(StringBuilder sb)
     {
@@ -163,7 +177,7 @@ internal sealed class MultipartFormBinding
         foreach (var leaf in _orderedLeaves)
         {
             // Constraints are enforced by ASP.NET Core validation when the application opts in with AddValidation().
-            var validations = ValidationAttributeEmitter.GetAttributes(leaf.Field.Schema, indent).ToList();
+            var validations = Validations(leaf.Field.Schema, indent).ToList();
             if (leaf.BoundType is null || leaf.BoundProperty != leaf.Property)
             {
                 // Validate presence-aware projections, not the empty arrays the framework binds for missing fields.
@@ -214,7 +228,7 @@ internal sealed class MultipartFormBinding
                 ? nested + "?"
                 : _enums.Resolve(field.CSharpType, optionalForm: field.Nullable)?.Type ?? field.CSharpType;
             sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(field.Name)})]");
-            foreach (var validation in ValidationAttributeEmitter.GetAttributes(field.Schema, indent))
+            foreach (var validation in Validations(field.Schema, indent))
                 sb.AppendLine(validation);
             sb.AppendLine($"{indent}public {type} {field.CSharpName} {{ get; init; }} = default!;");
         }

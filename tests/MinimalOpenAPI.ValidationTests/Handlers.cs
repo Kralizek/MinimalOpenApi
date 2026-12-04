@@ -74,3 +74,22 @@ public sealed class UploadEndpointConfiguration : UploadEndpointConfigurationBas
 {
     public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
 }
+
+public sealed class SubmitConstraintsEndpoint : SubmitConstraintsEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(SubmitConstraintsEndpoint),
+            $"big={CreateItemEndpoint.Show(request.Big)};code={CreateItemEndpoint.Show(request.Code)};id={CreateItemEndpoint.Show(request.Id)};numbers={CreateItemEndpoint.List(request.Numbers)}");
+}
+
+public sealed class SubmitConstraintsEndpointConfiguration : SubmitConstraintsEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
+}
+
+public sealed class CreateConstrainedEndpoint : CreateConstrainedEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Constrained body, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(CreateConstrainedEndpoint),
+            $"big={CreateItemEndpoint.Show(body.Big)};code={CreateItemEndpoint.Show(body.Code)};id={CreateItemEndpoint.Show(body.Id)};numbers={CreateItemEndpoint.List(body.Numbers)}");
+}
