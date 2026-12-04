@@ -108,10 +108,16 @@ for validation in false true; do
   expect GET /openapi/schema.yaml 200 ''
   cmp "$repo_root/sample/SmokeTest/openapi.yaml" "$body"
   expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid"}'
+  expect POST /validated 204 '' -H 'content-type: application/json' \
+    --data '{"name":"valid","exact":9007199254740993,"upper":9223372036854775806,"lower":-9223372036854775807,"fractional":9007199254740993}'
   if [[ "$validation" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
+    expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \
+      -H 'content-type: application/json' --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
   else
     expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"x"}'
+    expect POST /validated 204 '' -H 'content-type: application/json' \
+      --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
   fi
   kill "$pid"
   wait "$pid" || true

@@ -35,5 +35,9 @@ paths:
               required: [name]
               properties:
                 name: { type: string, minLength: 2, maxLength: 20 }
+                exact: { type: integer, format: int64, minimum: 9007199254740993, maximum: 9007199254740993 }
+                upper: { type: integer, format: int64, minimum: 9223372036854775805, maximum: 9223372036854775806 }
+                lower: { type: integer, format: int64, minimum: -9223372036854775807, maximum: -9223372036854775806 }
+                fractional: { type: integer, format: int64, minimum: 9007199254740992.00000000000000001, maximum: 9007199254740993.00000000000000001 }
       responses:
         "204": { description: Accepted. }

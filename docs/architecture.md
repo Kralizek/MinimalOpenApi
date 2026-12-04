@@ -896,6 +896,16 @@ Endpoints mapped in another
 project, such as a class library, are not seen by the host's validation generator, and neither is
 single-phase generation.
 
+For `integer`/`int64`, both parsers retain `MinimumLiteral` and `MaximumLiteral` alongside the existing
+`double?` model properties. Schema cloning preserves these literals, and `allOf` conflict checks compare
+their exact integral bounds rather than rounded doubles alone. Generation rounds lower bounds up and
+upper bounds down using decimal digits/exponents and bounded `BigInteger` arithmetic, intersects with
+the `long` range, then emits the runtime `Int64RangeAttribute`. Its validation compares boxed `long`
+values directly, so ASP.NET Core's generated validation remains trim/AOT-safe at 2^53 and the signed
+64-bit limits. An empty intersection rejects supplied values but accepts null, preserving optionality.
+Existing `Minimum`/`Maximum` accessors remain unchanged for parser consumers; custom parsers should also
+populate the literal properties to preserve authored precision.
+
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
 

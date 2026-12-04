@@ -78,8 +78,14 @@ public sealed class OpenApiSchema
     /// <summary>Inclusive lower bound for an <c>integer</c> or <c>number</c>-typed schema (<c>minimum</c> keyword).</summary>
     public double? Minimum { get; init; }
 
+    /// <summary>The authored numeric text of <c>minimum</c>, retained for exact integral validation.</summary>
+    public string? MinimumLiteral { get; init; }
+
     /// <summary>Inclusive upper bound for an <c>integer</c> or <c>number</c>-typed schema (<c>maximum</c> keyword).</summary>
     public double? Maximum { get; init; }
+
+    /// <summary>The authored numeric text of <c>maximum</c>, retained for exact integral validation.</summary>
+    public string? MaximumLiteral { get; init; }
 
     /// <summary>Minimum number of items for an <c>array</c>-typed schema (<c>minItems</c> keyword).</summary>
     public int? MinItems { get; init; }

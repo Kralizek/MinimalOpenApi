@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
+
 using MinimalOpenAPI.Abstractions.Models;
 
 namespace MinimalOpenAPI.Generator.CodeGen;
@@ -66,17 +70,29 @@ internal static class ValidationAttributeEmitter
         // ── Numeric constraints ───────────────────────────────────────────
         if (type is "integer" or "number")
         {
-            // Filter out values that cannot be expressed in a C# attribute argument.
-            var hasMin = schema.Minimum.HasValue
-                && !double.IsNaN(schema.Minimum.Value)
-                && !double.IsInfinity(schema.Minimum.Value);
-            var hasMax = schema.Maximum.HasValue
-                && !double.IsNaN(schema.Maximum.Value)
-                && !double.IsInfinity(schema.Maximum.Value);
+            var exact = type == "integer" && IsInt64(schema);
+            var hasMin = HasNumericBound(schema.Minimum, schema.MinimumLiteral, exact);
+            var hasMax = HasNumericBound(schema.Maximum, schema.MaximumLiteral, exact);
 
             if (hasMin || hasMax)
             {
-                if (type == "integer" && !IsInt64(schema) && FitsInt32(schema.Minimum, hasMin) && FitsInt32(schema.Maximum, hasMax))
+                if (exact)
+                {
+                    var min = hasMin ? RoundIntegralBound(schema.MinimumLiteral, schema.Minimum, roundUp: true) : long.MinValue;
+                    var max = hasMax ? RoundIntegralBound(schema.MaximumLiteral, schema.Maximum, roundUp: false) : long.MaxValue;
+                    if (min > long.MaxValue || max < long.MinValue || min > max)
+                    {
+                        min = long.MaxValue;
+                        max = long.MinValue;
+                    }
+                    else
+                    {
+                        min = BigInteger.Max(min, long.MinValue);
+                        max = BigInteger.Min(max, long.MaxValue);
+                    }
+                    yield return $"{indent}[global::MinimalOpenAPI.Int64Range({FormatInt64(min)}, {FormatInt64(max)})]";
+                }
+                else if (type == "integer" && FitsInt32(schema.Minimum, hasMin) && FitsInt32(schema.Maximum, hasMax))
                 {
                     var min = hasMin
                         ? FormatInteger(schema.Minimum!.Value)
@@ -88,8 +104,6 @@ internal static class ValidationAttributeEmitter
                 }
                 else
                 {
-                    // The double range also covers 64-bit integers: an int range would reject (or fail to
-                    // convert) values beyond int, and the Range(Type, string, string) overload is not trim-safe.
                     var min = hasMin ? FormatDouble(schema.Minimum!.Value) : "double.MinValue";
                     var max = hasMax ? FormatDouble(schema.Maximum!.Value) : "double.MaxValue";
                     yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({min}, {max})]";
@@ -115,6 +129,63 @@ internal static class ValidationAttributeEmitter
 
     private static bool FitsInt32(double? bound, bool present) =>
         !present || (bound!.Value >= int.MinValue && bound.Value <= int.MaxValue);
+
+    internal static bool HaveEquivalentIntegralBounds(OpenApiSchema left, OpenApiSchema right) =>
+        !string.Equals(left.Type, "integer", StringComparison.OrdinalIgnoreCase) || !IsInt64(left) || !IsInt64(right)
+        || (EquivalentBound(left.Minimum, left.MinimumLiteral, right.Minimum, right.MinimumLiteral, roundUp: true)
+            && EquivalentBound(left.Maximum, left.MaximumLiteral, right.Maximum, right.MaximumLiteral, roundUp: false));
+
+    private static bool HasNumericBound(double? value, string? literal, bool exact) =>
+        (value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value))
+        || (exact && IsNumericLiteral(literal));
+
+    private static bool IsNumericLiteral(string? literal) =>
+        literal is not null && Regex.IsMatch(literal.Trim(),
+            @"\A[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z", RegexOptions.CultureInvariant);
+
+    private static bool EquivalentBound(double? left, string? leftLiteral, double? right, string? rightLiteral, bool roundUp)
+    {
+        var hasLeft = HasNumericBound(left, leftLiteral, exact: true);
+        var hasRight = HasNumericBound(right, rightLiteral, exact: true);
+        return hasLeft == hasRight && (!hasLeft || RoundIntegralBound(leftLiteral, left, roundUp) == RoundIntegralBound(rightLiteral, right, roundUp));
+    }
+
+    private static BigInteger RoundIntegralBound(string? literal, double? fallback, bool roundUp)
+    {
+        // The YAML parser also accepts legacy non-numeric scalar spellings such as grouped numbers.
+        var text = literal is not null && IsNumericLiteral(literal)
+            ? literal.Trim() : fallback!.Value.ToString("R", CultureInfo.InvariantCulture);
+        var exponentOffset = text.IndexOfAny(['e', 'E']);
+        var exponent = exponentOffset < 0 ? BigInteger.Zero
+            : BigInteger.Parse(text.Substring(exponentOffset + 1), CultureInfo.InvariantCulture);
+        var significand = exponentOffset < 0 ? text : text.Substring(0, exponentOffset);
+        var negative = significand.StartsWith("-", StringComparison.Ordinal);
+        significand = significand.TrimStart('+', '-');
+        var decimalOffset = significand.IndexOf('.');
+        var scale = (decimalOffset < 0 ? 0 : significand.Length - decimalOffset - 1) - exponent;
+        var digits = significand.Replace(".", "").TrimStart('0');
+        if (digits.Length == 0)
+            return BigInteger.Zero;
+
+        var integerDigits = digits.Length - scale;
+        // Only the position relative to the Int64 limits matters outside nineteen decimal digits.
+        if (integerDigits > 19)
+            return negative ? (BigInteger)long.MinValue - 1 : (BigInteger)long.MaxValue + 1;
+
+        var integer = integerDigits <= 0 ? BigInteger.Zero
+            : BigInteger.Parse(digits.Substring(0, Math.Min((int)integerDigits, digits.Length)), CultureInfo.InvariantCulture);
+        if (scale < 0)
+            integer *= BigInteger.Pow(10, (int)-scale);
+        var fractional = scale > 0 && (integerDigits <= 0 || digits.Substring((int)integerDigits).Any(static digit => digit != '0'));
+        if (fractional && roundUp != negative)
+            integer++;
+        return negative ? -integer : integer;
+    }
+
+    private static string FormatInt64(BigInteger value) =>
+        value == long.MinValue ? "long.MinValue"
+        : value == long.MaxValue ? "long.MaxValue"
+        : value.ToString(CultureInfo.InvariantCulture) + "L";
 
     private static string UnanchoredPattern(string pattern) => "(?s:.*?)(?:" + pattern + ")(?s:.*)";
 

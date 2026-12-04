@@ -162,9 +162,8 @@ with a rooted runtime dependency.
 fix. String-only `StringLength` and narrowly typed array validation need separate implementation
 and generated-validation verification without weakening authored constraints.
 
-Exact int64 validation is **not fixed**. Bounds are already stored as `double?` in the parser model,
-so changing only the emitted attribute cannot restore lost precision. Confirmed examples with the
-current double range:
+The initial baseline confirmed that changing only the attribute could not repair int64 precision:
+bounds were already stored as `double?` in the parser model. Confirmed failures of the former double range:
 
 | Authored range | Incorrectly accepted value |
 | --- | --- |
@@ -172,9 +171,17 @@ current double range:
 | 9223372036854775805..9223372036854775806 | 9223372036854775807 |
 | -9223372036854775807..-9223372036854775806 | -9223372036854775808 |
 
-A candidate repair must preserve lossless authored numeric bounds through parsing, then compare
-int64 values without double conversion, using a trim-safe validation attribute compatible with
-ASP.NET Core's generated validation. This is still work to do, not a certified capability.
+The independent precision follow-up now retains lossless numeric literals in both parsers and schema
+cloning, rounds fractional bounds inward without decimal/double rounding, and emits a small runtime
+`Int64RangeAttribute`. `allOf` still accepts equivalent numeric spellings but detects formerly hidden
+precision conflicts. Empty intersections with the `long` range reject supplied values without making
+optional values required. The existing public `double?` properties remain unchanged.
+
+Packed production package `0.0.0-phase5.int64` published warning-free to actual net10/net11 win-x64
+native binaries using SDK 11.0.100/MSVC. Both binaries passed HTTP checks for valid exact bounds and
+400 error dictionaries naming all four invalid fields (2^53, upper/lower long limits, and fractional
+bounds), with six verified RDG interceptions. With validation disabled the same requests return 204.
+The permanent Linux native gate contains the same assertions; the broader native matrix remains open.
 Substring regular-expression semantics and the exclusions for Guid/date/enum CLR types remain intact.
 
 ### Framework reproduction: trimmed Windows startup
@@ -353,11 +360,12 @@ The small warning fixes ship together with their focused native regression gate 
 is measured against an actual packed native consumer from the start. This is a prerequisite increment,
 not the complete work packages B or C.
 
-After the mapped-construction design is approved, keep its implementation in a dedicated PR, followed
-by the remaining validation/warning fixes and the full certification/layout matrix. Still required:
+Keep mapped construction in a dedicated PR after its design is approved. No maintainer response was
+available at the requested checkpoint; that is not approval of the factory proposal. Independent
+validation/warning fixes can proceed without finalizing that API. Still required:
 
 - Factory and convention implementation, failure caching, diagnostics and all requested construction cases.
-- Trim-safe length attributes and exact int64 bounds, verified with generated validation.
+- Trim-safe length attributes and full-matrix validation certification beyond the focused exact-int64 gate.
 - Native Contracts/Endpoints, `Generate="Both"` library and multiple-library host certification;
   RDG must run in the projects compiling mappings, independently of the host's property values.
 - Native enums/unions, mapped multipart/file/array behavior, antiforgery, filters, custom JSON options,

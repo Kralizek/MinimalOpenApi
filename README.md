@@ -507,7 +507,7 @@ Limitations:
 - Path parameters get no data annotations, so their constraints are not enforced.
 - Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
 - Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
-- `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). `int64` bounds are checked as `double`, so bounds beyond 2^53 are approximate.
+- `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). `integer`/`int64` bounds are exact, including beyond 2^53 and near both `long` limits: generated `Int64RangeAttribute` metadata compares integers without reflection or floating-point conversion. Fractional lower/upper bounds are rounded inward to the permitted integers; a range containing no `long` value rejects every supplied value, not an absent optional value. Other numeric formats retain their existing range validation.
 - Length and pattern constraints of `uuid`, `date`, `date-time` and enum strings are not enforced: these bind `Guid`, date and enum types, not the submitted text.
 - A JSON or parameter property declared as a `$ref` to a constrained component (for example an array component with `maxItems`) does not take the component's constraints; multipart fields do.
 

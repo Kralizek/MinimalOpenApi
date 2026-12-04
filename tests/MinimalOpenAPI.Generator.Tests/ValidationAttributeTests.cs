@@ -300,6 +300,69 @@ public class ValidationAttributeTests
         Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.Range(0, int.MaxValue)]"));
     }
 
+    [TestCase("9007199254740993", "9007199254740993", "9007199254740993L", "9007199254740993L")]
+    [TestCase("9223372036854775805", "9223372036854775806", "9223372036854775805L", "9223372036854775806L")]
+    [TestCase("-9223372036854775807", "-9223372036854775806", "-9223372036854775807L", "-9223372036854775806L")]
+    [TestCase("9007199254740992.00000000000000001", "9007199254740993.00000000000000001", "9007199254740993L", "9007199254740993L")]
+    [TestCase("-1.000000000000000000001", "-0.000000000000000000001", "-1L", "-1L")]
+    [TestCase("9.007199254740993e15", "9.007199254740993E+15", "9007199254740993L", "9007199254740993L")]
+    [TestCase("-1e100", "1e100", "long.MinValue", "long.MaxValue")]
+    [TestCase("9223372036854775808", "1e100", "long.MaxValue", "long.MinValue")]
+    [TestCase("-1e100", "-9223372036854775809", "long.MaxValue", "long.MinValue")]
+    [TestCase("1e1000", "1e1001", "long.MaxValue", "long.MinValue")]
+    [TestCase("1e-1000", "1", "1L", "1L")]
+    public void Int64_bounds_remain_exact_through_both_parsers_and_schema_cloning(string minimum, string maximum, string expectedMin, string expectedMax)
+    {
+        var yaml = $$"""
+            openapi: "3.0.0"
+            info: { title: Exact integers, version: "1" }
+            paths: {}
+            components:
+              schemas:
+                Request:
+                  type: object
+                  properties:
+                    value: { type: integer, format: int64, minimum: {{minimum}}, maximum: {{maximum}} }
+            """;
+        var json = """
+            {"openapi":"3.0.0","info":{"title":"Exact integers","version":"1"},"paths":{},
+             "components":{"schemas":{"Request":{"type":"object","properties":{
+               "value":{"type":"integer","format":"int64","minimum":$min,"maximum":$max}
+             }}}}}
+            """.Replace("$min", minimum).Replace("$max", maximum);
+
+        foreach (var file in new[] { ("openapi.yaml", yaml), ("openapi.json", json) })
+        {
+            var (result, _) = GeneratorTestHelper.RunGenerator(NoOpHandlerImpl, [file]);
+            var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+            Assert.That(source, Does.Contain($"[global::MinimalOpenAPI.Int64Range({expectedMin}, {expectedMax})]"), file.Item1);
+        }
+    }
+
+    [TestCase("9007199254740992", "9007199254740993", true)]
+    [TestCase("9007199254740993", "9007199254740993.0", false)]
+    public void AllOf_compares_integral_bounds_without_losing_precision_or_rejecting_equivalent_spellings(string first, string second, bool conflict)
+    {
+        var yaml = $$"""
+            openapi: "3.0.0"
+            info: { title: Composed integers, version: "1" }
+            paths: {}
+            components:
+              schemas:
+                Request:
+                  allOf:
+                    - type: object
+                      properties:
+                        value: { type: integer, format: int64, minimum: {{first}} }
+                    - type: object
+                      properties:
+                        value: { type: integer, format: int64, minimum: {{second}} }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(NoOpHandlerImpl, [("openapi.yaml", yaml)]);
+        Assert.That(result.Diagnostics.Any(static diagnostic => diagnostic.Id == "MOA007"), Is.EqualTo(conflict));
+    }
+
     // ── Array constraint tests (YAML) ─────────────────────────────────────
 
     [Test]
