@@ -288,9 +288,10 @@ public static class ServiceCollectionExtensions
             _ => "application/octet-stream",
         };
 
-        return builder.MapGet(
+        var endpoint = builder.MapGet(
             overridePath,
-            () => Results.File(File.OpenRead(absolutePath), contentType));
+            (HttpContext context) => Results.File(File.OpenRead(absolutePath), contentType).ExecuteAsync(context));
+        return new RouteHandlerBuilder([endpoint]);
     }
 }
 #endif

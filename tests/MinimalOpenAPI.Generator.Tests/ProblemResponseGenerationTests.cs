@@ -39,6 +39,9 @@ public class ProblemResponseGenerationTests
         Assert.That(source, Does.Contain("httpContext.Response.StatusCode = global::Microsoft.AspNetCore.Http.StatusCodes.Status409Conflict;"));
         Assert.That(source, Does.Contain("global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync("));
         Assert.That(source, Does.Not.Contain("httpContext.Response.WriteAsJsonAsync("));
+        Assert.That(source, Does.Contain("options.GetTypeInfo(typeof(global::Microsoft.AspNetCore.Mvc.ProblemDetails))"));
+        Assert.That(source, Does.Contain("options.GetTypeInfo(typeof(NotFoundResponse))"));
+        Assert.That(source, Does.Not.Contain("options: null"));
         Assert.That(source, Does.Contain("contentType: \"application/problem+json\""));
     }
 

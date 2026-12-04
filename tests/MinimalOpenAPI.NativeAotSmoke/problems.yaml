@@ -1,0 +1,39 @@
+openapi: "3.0.3"
+info: { title: Native problem responses, version: "1" }
+paths:
+  /problems/{kind}:
+    get:
+      operationId: getProblem
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "404":
+          description: An untyped problem.
+          content:
+            application/problem+json: {}
+        "409":
+          description: An inline typed problem.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [reason]
+                properties:
+                  reason: { type: string }
+  /validated:
+    post:
+      operationId: validateName
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 20 }
+      responses:
+        "204": { description: Accepted. }

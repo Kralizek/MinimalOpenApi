@@ -634,10 +634,15 @@ internal static class HandlerBaseGenerator
         sb.AppendLine("        {");
         sb.AppendLine($"            httpContext.Response.StatusCode = {statusCodeExpression};");
         sb.AppendLine();
+        sb.AppendLine("            var options = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions");
+        sb.AppendLine("                .GetService<global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>>(httpContext.RequestServices)");
+        sb.AppendLine("                ?.Value.SerializerOptions ?? new global::Microsoft.AspNetCore.Http.Json.JsonOptions().SerializerOptions;");
+        sb.AppendLine($"            var jsonTypeInfo = (global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<{payloadType}>)options.GetTypeInfo(typeof({payloadType}));");
+        sb.AppendLine();
         sb.AppendLine("            return global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync(");
         sb.AppendLine("                httpContext.Response,");
         sb.AppendLine("                Value,");
-        sb.AppendLine("                options: null,");
+        sb.AppendLine("                jsonTypeInfo,");
         sb.AppendLine("                contentType: \"application/problem+json\");");
         sb.AppendLine("        }");
         sb.AppendLine("    }");

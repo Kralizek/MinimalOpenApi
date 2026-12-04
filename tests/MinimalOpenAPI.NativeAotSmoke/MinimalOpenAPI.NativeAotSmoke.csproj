@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MinimalOpenAPI.Samples.SmokeTest</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <MinimalOpenAPIVersion Condition="'$(MinimalOpenAPIVersion)' == ''">*-*</MinimalOpenAPIVersion>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MinimalOpenAPI" Version="$(MinimalOpenAPIVersion)" />
+    <Compile Include="..\..\sample\SmokeTest\*.cs" Exclude="..\..\sample\SmokeTest\Program.cs" />
+    <OpenApi Include="..\..\sample\SmokeTest\openapi.yaml"
+             ExcludeStatusCodesFromHandlers="401;403" PublishAs="/openapi/schema.yaml" />
+    <MinimalOpenApiHandler Include="ping" OpenApiFile="..\..\sample\SmokeTest\openapi.yaml"
+                          IncludeStatusCodes="401;403" ExcludeStatusCodes="401" />
+    <OpenApi Include="problems.yaml" />
+  </ItemGroup>
+</Project>

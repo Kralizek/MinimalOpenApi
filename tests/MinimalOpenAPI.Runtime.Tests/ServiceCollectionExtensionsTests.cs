@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
@@ -226,6 +227,30 @@ public class ServiceCollectionExtensionsTests
 
         Assert.That(result.Schemas[0].Endpoint, Is.Not.Null);
         Assert.DoesNotThrow(() => result.Schemas[0].Endpoint.WithName("schema"));
+    }
+
+    [Test]
+    public async Task MapOpenApiSchemas_DescriptorConventionsAndFiltersApplyToTheMappedEndpoint()
+    {
+        ServiceCollectionExtensions.RegisterSchemaFile("non-existent.yaml", "/schema.yaml");
+        await using var app = WebApplication.CreateBuilder().Build();
+        var descriptor = app.MapOpenApiSchemas().Schemas.Single();
+        descriptor.Endpoint.WithName("schema").AddEndpointFilter((_, _) =>
+            ValueTask.FromResult<object?>(TypedResults.Text("filtered")));
+        var endpoint = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Single();
+        var context = new DefaultHttpContext { RequestServices = app.Services };
+        context.Response.Body = new MemoryStream();
+
+        await endpoint.RequestDelegate!(context);
+
+        context.Response.Body.Position = 0;
+        using var reader = new StreamReader(context.Response.Body);
+        Assert.Multiple(() =>
+        {
+            Assert.That(endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName, Is.EqualTo("schema"));
+            Assert.That(reader.ReadToEnd(), Is.EqualTo("filtered"));
+        });
     }
 
     [Test]

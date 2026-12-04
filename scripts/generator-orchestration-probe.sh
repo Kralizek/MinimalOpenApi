@@ -11,9 +11,9 @@
 # (only possible when the generated endpoints are emitted before compilation), and HTTP checks against the
 # running app.
 #
-# Usage: scripts/generator-orchestration-probe.sh [output-dir] [dotnet ...]
+# Usage: scripts/generator-orchestration-probe.sh [output-dir] [dotnet-or-sdk ...]
 #   output-dir  defaults to artifacts/generator-orchestration-probe; summary.md there is the report.
-#   dotnet      dotnet executables to build with (default: dotnet on PATH). Install older SDKs side by side
+#   dotnet-or-sdk  dotnet executables or installed SDK versions (default: dotnet on PATH). Install SDKs side by side
 #               with dotnet-install.sh --install-dir, e.g. 10.0.100 (Roslyn 5.0) and 10.0.404 (Roslyn 5.9).
 #               The consumer is built outside the repository, so the repository's global.json does not apply.
 set -u
@@ -26,10 +26,18 @@ if (( ${#dotnets[@]} == 0 )); then
   dotnets=("$(command -v dotnet)")
 fi
 
-rm -rf "$out"
+if [[ -e "$out" ]]; then
+  echo "Output path already exists; choose a new directory: $out" >&2
+  exit 1
+fi
 mkdir -p "$out/feed"
 out="$(cd "$out" && pwd)"
 export NUGET_PACKAGES="$out/packages"
+feed="$out/feed"
+if command -v cygpath > /dev/null; then
+  export NUGET_PACKAGES="$(cygpath -m "$NUGET_PACKAGES")"
+  feed="$(cygpath -m "$feed")"
+fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 version="0.0.0-orchestration.$(date +%s)"
 
@@ -52,10 +60,20 @@ summary="$out/summary.md"
 
 port=5310
 failed=0
-for dotnet in "${dotnets[@]}"; do
-  sdk="$(cd "$out" && "$dotnet" --version)"
-  dotnet_root="$(dirname "$(readlink -f "$dotnet")")"
-  compiler="$("$dotnet" "$dotnet_root/sdk/$sdk/Roslyn/bincore/csc.dll" -version 2>/dev/null | head -1)"
+for tool in "${dotnets[@]}"; do
+  if [[ "$tool" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$ ]]; then
+    dotnet="$(command -v dotnet)"
+    sdk="$tool"
+  else
+    dotnet="$tool"
+    sdk="$(cd "$out" && "$dotnet" --version | tr -d '\r')"
+  fi
+  sdk_root="$("$dotnet" --list-sdks | tr -d '\r' | awk -v sdk="$sdk" '$1 == sdk { sub(/^[^[]*\[/, ""); sub(/\]$/, ""); print }')"
+  if [[ -z "$sdk_root" ]]; then
+    echo "SDK $sdk is not installed for $dotnet" >&2
+    exit 1
+  fi
+  compiler="$("$dotnet" "$sdk_root/$sdk/Roslyn/bincore/csc.dll" -version 2>/dev/null | head -1 | tr -d '\r')"
   tfms="net10.0"
   if [[ "${sdk%%.*}" -ge 11 ]]; then
     tfms="net10.0;net11.0"
@@ -65,8 +83,9 @@ for dotnet in "${dotnets[@]}"; do
     work="$out/consumer-$sdk-$mode"
     cp -r "$repo_root/sample/SmokeTest" "$work"
     rm -rf "$work/bin" "$work/obj"
-    sed -i "s#<add key=\"local-artifacts\" value=\"[^\"]*\" />#<add key=\"local-artifacts\" value=\"$out/feed\" />#" "$work/nuget.config"
+    sed -i "s#<add key=\"local-artifacts\" value=\"[^\"]*\" />#<add key=\"local-artifacts\" value=\"$feed\" />#" "$work/nuget.config"
     sed -i "s#<TargetFramework>net10.0</TargetFramework>#<TargetFrameworks>$tfms</TargetFrameworks>#" "$work/SmokeTest.csproj"
+    printf '{"sdk":{"version":"%s","rollForward":"disable"}}\n' "$sdk" > "$work/global.json"
 
     args=(-c Release -p:MinimalOpenAPIVersion="$version" -p:EnableRequestDelegateGenerator=true -p:EmitCompilerGeneratedFiles=true)
     if [[ "$mode" == false ]]; then
@@ -94,6 +113,12 @@ for dotnet in "${dotnets[@]}"; do
       fi
       moa027="$(grep -c "warning MOA027" "$work/build.log" | tr -d ' ')"
       [[ "$moa027" -gt 0 ]] && moa027="yes" || moa027="no"
+      expected_interceptors=4
+      [[ "$moa027" == yes ]] && expected_interceptors=0
+      if (( build_exit == 0 && interceptors != expected_interceptors )); then
+        echo "Expected $expected_interceptors RDG interceptors, got $interceptors ($sdk, $mode, $tfm)" >&2
+        failed=1
+      fi
       warnings="$(grep -oE "warning [A-Z]+[0-9]+" "$work/build.log" | grep -v MOA027 | sort | uniq -c | awk '{print $3" ×"$1}' | paste -sd ',' - | sed 's/,/, /g')"
 
       http="-"
@@ -107,7 +132,7 @@ for dotnet in "${dotnets[@]}"; do
           sleep 0.5
         done
         ping="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/ping")"
-        items="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/tenants/$(cat /proc/sys/kernel/random/uuid)/items")"
+        items="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/tenants/11111111-1111-1111-1111-111111111111/items")"
         bad="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{' "http://127.0.0.1:$port/accounts")"
         kill "$pid" 2>/dev/null
         wait "$pid" 2>/dev/null
@@ -115,7 +140,10 @@ for dotnet in "${dotnets[@]}"; do
         if [[ "$mode" == reflection-free && "$moa027" == yes ]]; then
           # Single-phase generation has no JSON contexts, so payloads need reflection: expected to fail.
           http="$http (expected without generated JSON contexts)"
-        elif [[ "$ping" != 200 ]]; then
+          if [[ "$ping" != 500 || "$items" != 500 || "$bad" != 500 ]]; then
+            failed=1
+          fi
+        elif [[ "$ping" != 200 || "$items" != 200 || "$bad" != 400 ]]; then
           failed=1
         fi
       fi

@@ -403,7 +403,7 @@ Use a generated union through its own type: convert from a case (`Pet pet = new 
 - An object alternative mapped to an existing CLR type with `<MinimalOpenApiType>` becomes that type in the union; it is still classified by the wire shape its schema declares. An enum alternative can be mapped to an existing enum that declares `[JsonConverter(typeof(JsonStringEnumConverter))]` (or a converter deriving from it) whose names match the schema's values; a converter registered only in the JSON options cannot be seen at build time. A union component that is itself mapped generates no union and needs no System.Text.Json 11 reference.
 - MOA025 reports unsupported shapes, including unions in parameters or multipart bodies, an enum next to string, number or other enum alternatives, mapped scalar alternatives, mapped enums without a string enum converter, a discriminator combined with scalar alternatives, nullable union schemas/cases, a union used directly as another union's case, and conflicting composition. See the [schema roadmap](docs/schema-feature-roadmap.md) for boundaries.
 
-Classification selects a CLR case; it is **not JSON Schema validation** and does not enforce `oneOf` exclusivity or `anyOf` match counts. The authored document and JSON wire shape are unchanged. Use reflection-based JSON metadata for generated unions: a `JsonSerializerContext` in the same compilation cannot see generated contracts, and trimming and Native AOT support for these contracts are not established.
+Classification selects a CLR case; it is **not JSON Schema validation** and does not enforce `oneOf` exclusivity or `anyOf` match counts. The authored document and JSON wire shape are unchanged. With [two-phase generation](#compiler-support-and-other-source-generators), generated JSON contexts can see the union contracts. Older compilers require reflection-based metadata. Trimming and Native AOT certification for these contracts is not complete.
 
 ## `readOnly` and `writeOnly`
 
@@ -522,6 +522,8 @@ On a compiler with Roslyn's pre-compilation source output (Roslyn 5.9 or later: 
 
 With two-phase generation, every project that generates a document's endpoints also gets a generated, internal `JsonSerializerContext` (`{SpecName}MinimalOpenApiJsonContext_{hash}`) of the document's JSON request and response payloads, including inline, problem, union and mapped types and the types they reach. The generated registration adds it to the HTTP JSON options, so the payloads use source-generated metadata on JIT as they would under Native AOT, with no JSON type list to maintain. It works with reflection-based serialization disabled (`JsonSerializerIsReflectionEnabledByDefault=false`).
 
+Each context also includes framework validation problems, even for documents without multipart operations, so validation responses retain their `errors` dictionary with reflection disabled. Generated typed and untyped problem wrappers use the configured HTTP JSON metadata, including application resolver modifiers.
+
 The registration runs before your own `ConfigureHttpJsonOptions` calls, wherever they are made:
 
 - Contexts you insert at the start of `TypeInfoResolverChain` keep precedence.
@@ -549,6 +551,8 @@ Two-phase generation is a prerequisite for Native AOT, not Native AOT support. T
 - With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
 - In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400) before the handler runs. This covers JSON bodies, parameters and multipart form fields, the same way on .NET 10 and .NET 11. Single-phase generation does not, as before. See [Validation](#validation) for what is and is not validated.
 - A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
+
+The [phase 5 baseline and design checkpoint](docs/native-aot-phase5.md) records actual packed-package native execution, remaining blockers and the proposed mapped-form construction design. The focused native smoke gate publishes an executable with `PublishAot=true`, verifies RDG interception and exercises its HTTP responses. It is not certification of every supported JIT contract shape or project layout. In particular, keep the mapped-complex multipart and class-library limitations above in mind; do not suppress their warnings to obtain a successful publish.
 
 ## Samples
 
