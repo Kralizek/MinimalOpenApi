@@ -73,7 +73,8 @@ bash scripts/smoke-test-native.sh net11.0 /tmp/moa-native-net11
 
 Use new output directories. Optional third and fourth arguments select the port and package feed.
 The script records SDK, TFM and RID, enables `PublishAot`, treats build/linker/native warnings as
-errors, checks six actual RDG interceptions, and rejects a managed entry assembly in the publish
+errors, compares the resolved NuGet package byte-for-byte with the freshly packed artifact,
+checks six actual RDG interceptions, and rejects a managed entry assembly in the publish
 output. It starts the native binary twice, with validation disabled and enabled, and checks:
 
 - Ping and constrained Guid routes, including an invalid Guid.
@@ -95,12 +96,18 @@ the smoke script's additional switches enforce regression-test assertions, not a
 | net11.0, win-x64, Native AOT | Pass: the same HTTP assertions and interceptions, no publish warnings |
 | net11.0, Windows JIT, reflection-based JSON disabled | Pass: the same HTTP assertions and interceptions |
 | net10.0, win-x64, trimmed | Publish passed without warnings; execution failed before listening (see framework reproduction below) |
-| net11.0, linux-x64, Native AOT | Restore blocked by NU3008 on `runtime.linux-x64.Microsoft.DotNet.ILCompiler` 11.0.0; integrity verification was not bypassed |
+| net11.0, linux-x64, Native AOT | Pass in GitHub CI: all native HTTP assertions, validation off/on, six interceptions, no publish warnings; local acquisition failure described below |
 | Packed class-library JIT host | Pass: library-owned, split Contracts/Endpoints, host-owned handlers, multiple documents, multipart and schema HTTP checks |
 
-The native Linux check ran in the .NET 11 AOT SDK container on Ubuntu 26.04. A fresh isolated
-restore encountered the net11 compiler-package integrity failure. This is a package acquisition
-blocker, not evidence that the net11 Linux generated code failed to compile or execute.
+The local native Linux check ran in the .NET 11 AOT SDK container on Ubuntu 26.04. A fresh isolated
+restore encountered NU3008 on `runtime.linux-x64.Microsoft.DotNet.ILCompiler` 11.0.0; verification
+was not bypassed. The subsequent [packed-package CI run](https://github.com/Kralizek/MinimalOpenApi/actions/runs/47395344717)
+on baseline head `eeb1e99` successfully acquired the package, published and executed **both** net10
+and net11 Linux native applications. Its downloaded evidence records SDK 11.0.100, `linux-x64`
+and the freshly packed version `1.2.0-preview.38`; both targets passed every assertion in both
+validation modes. The local package acquisition failure is therefore not a confirmed net11 Linux
+compilation/runtime limitation. The baseline head's build/test, package/native smoke and consumer
+skill CI checks all passed.
 Native library-hosted layouts remain uncertified.
 
 ### Repository validation for this increment

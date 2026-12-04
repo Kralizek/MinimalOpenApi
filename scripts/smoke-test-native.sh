@@ -42,6 +42,10 @@ dotnet publish "$project" -c Release -f "$tfm" -p:TargetFrameworks="$tfm" \
     cat "$out/publish.log" >&2
     exit 1
   }
+if ! cmp -s "${packages[0]}" "$NUGET_PACKAGES/minimalopenapi/${version,,}/minimalopenapi.${version,,}.nupkg"; then
+  echo "The resolved MinimalOpenAPI package does not match the freshly packed artifact" >&2
+  exit 1
+fi
 rdg="$(find "$out/generated" -path '*RequestDelegateGenerator*' -name '*.cs' | head -1)"
 [[ -n "$rdg" ]] || { echo "RDG emitted no interceptors" >&2; exit 1; }
 count="$(grep -c 'InterceptsLocationAttribute(1,' "$rdg")"
