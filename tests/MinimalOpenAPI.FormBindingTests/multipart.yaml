@@ -17,6 +17,29 @@ paths:
                 to: { $ref: '#/components/schemas/Address' }
                 copies: { type: array, items: { $ref: '#/components/schemas/Address' } }
                 state: { $ref: '#/components/schemas/ShipmentState' }
+                numbers: { $ref: '#/components/schemas/NumberList' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/parties:
+    post:
+      operationId: submitParties
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [sender, recipient]
+              properties:
+                sender: { $ref: '#/components/schemas/Party' }
+                recipient: { $ref: '#/components/schemas/Party' }
+                # Named like the class holding the generated helpers that the projection below calls.
+                minimalOpenApiGeneratedEndpointRouteBuilderExtensions: { type: string }
+                labels: { type: array, items: { type: string } }
       responses:
         "200":
           description: The bound values
@@ -106,6 +129,18 @@ components:
       properties:
         street: { type: string }
         city: { type: string }
+    NumberList: { type: array, items: { type: integer, format: int32 } }
+    Party:
+      type: object
+      required: [address]
+      properties:
+        name: { type: string }
+        address:
+          type: object
+          required: [city]
+          properties:
+            city: { type: string }
+            zip: { type: integer, format: int32 }
     ShipmentState: { type: string, enum: [in-transit, delivered] }
     Mark: { type: string, enum: ["", flagged] }
     Extra:

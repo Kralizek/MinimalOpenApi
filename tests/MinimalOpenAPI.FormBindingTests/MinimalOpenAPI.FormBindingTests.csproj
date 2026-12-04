@@ -34,6 +34,7 @@
   <ItemGroup>
     <OpenApi Include="multipart.yaml" Namespace="Multipart" />
     <MinimalOpenApiType Include="Address" ClrType="MinimalOpenAPI.FormBindingTests.PostalAddress" />
+    <MinimalOpenApiType Include="NumberList" ClrType="MinimalOpenAPI.FormBindingTests.NumberList" />
   </ItemGroup>
 
 </Project>

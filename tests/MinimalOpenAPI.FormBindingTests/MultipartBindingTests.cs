@@ -21,9 +21,13 @@ public sealed class MultipartBindingTests
     private const string None = "display-name=null;count=3;ratio=null;enabled=null;day=null;id=null;state=null;tags=null;scores=null;states=null;document='d.bin';attachments=[];details=n/null/null;extra=null";
 
     [TestCase("to.street=Main&to.city=Oslo&copies[0].street=A&copies[0].city=B&state=in-transit",
-        "200 to=Main/Oslo;copies=['A/B'];state=InTransit")]
-    [TestCase("to.street=Main&to.city=Oslo", "200 to=Main/Oslo;copies=null;state=")]
+        "200 to=Main/Oslo;copies=['A/B'];state=InTransit;numbers=null")]
+    [TestCase("to.street=Main&to.city=Oslo", "200 to=Main/Oslo;copies=null;state=;numbers=null")]
     [TestCase("copies[0].street=A&copies[0].city=B", "400 errors:to")]
+    // A mapped object is present only when one of its members binds, not when any key carries its prefix.
+    [TestCase("to.unknown=x&state=in-transit", "400 errors:to")]
+    // A collection mapped to an existing CLR type is bound by the complex form mapper too.
+    [TestCase("to.street=Main&to.city=Oslo&numbers[0]=1&numbers[1]=2", "200 to=Main/Oslo;copies=null;state=;numbers=['1','2']")]
     public async Task Mapped_objects_and_object_arrays_preserve_complex_form_binding(string form, string expected)
         => Assert.That(await PostAsync("/forms/mapped", form), Is.EqualTo(expected));
 
@@ -72,7 +76,7 @@ public sealed class MultipartBindingTests
     [TestCase(Form.Valid + "&scores=1&scores=", "400 errors:scores")]
     [TestCase(Form.Valid + "&states=", "400 errors:states")]
     [TestCase(Form.Valid + "&details.level=", "400 errors:details.level")]
-    // Malformed values, unknown enum values and repeated single values are binding failures.
+    // Malformed values and unknown enum values are binding failures.
     [TestCase("title=Hi&count=abc&@document=d.bin&details.name=n", "400")]
     [TestCase(Form.Valid + "&ratio=abc", "400")]
     [TestCase(Form.Valid + "&enabled=maybe", "400")]
@@ -84,7 +88,12 @@ public sealed class MultipartBindingTests
     [TestCase(Form.Valid + "&details.level=zz", "400")]
     [TestCase(Form.Valid + "&details.kind=bad", "400")]
     [TestCase(Form.Valid + "&extra.priority=bad", "400")]
-    [TestCase(Form.Valid + "&count=4", "400")]
+    // Repeated values of a single-valued field are rejected, including those the framework would parse once
+    // joined with commas ("1,2" as the number 12).
+    [TestCase(Form.Valid + "&count=4", "400 errors:count")]
+    [TestCase(Form.Valid + "&ratio=1&ratio=2", "400 errors:ratio")]
+    [TestCase(Form.Valid + "&details.level=1&details.level=2", "400 errors:details.level")]
+    [TestCase(Form.Valid + "&state=delivered&state=in-transit", "400 errors:state")]
     [TestCase("", "400")]
     public async Task RejectedForms_NeverReachTheHandler(string form, string expected)
     {
@@ -114,6 +123,15 @@ public sealed class MultipartBindingTests
     }
 
     public sealed record TextEcho(string Summary);
+
+    // Two fields reuse a component with an inline object: each occurrence binds its own values. One field is
+    // named like the class of the generated helpers that the projection calls.
+    [TestCase("sender.name=S&sender.address.city=A&sender.address.zip=1&recipient.address.city=B&recipient.address.zip=2&minimalOpenApiGeneratedEndpointRouteBuilderExtensions=h&labels=x",
+        "200 sender='S'@A/'1';recipient=null@B/'2';helpers='h';labels=['x']")]
+    [TestCase("sender.address.city=A&recipient.address.zip=2", "400 errors:recipient.address.city")]
+    [TestCase("sender.address.city=A&recipient.name=R", "400 errors:recipient.address")]
+    public async Task ReusedComponents_BindEachOccurrence(string form, string expected)
+        => Assert.That(await PostAsync("/forms/parties", form), Is.EqualTo(expected));
 
     [TestCase("note=n&size=2", "200 note='n';size='2'")]
     [TestCase("note=", "200 note='';size=null")]

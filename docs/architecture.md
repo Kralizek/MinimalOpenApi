@@ -839,18 +839,25 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
-An operation containing an opaque mapped complex CLR field instead keeps complex `[FromForm]` binding
+An operation containing an opaque mapped complex CLR field (an object, or a collection such as a
+`List<int>` subclass mapped to an array component) instead keeps complex `[FromForm]` binding
 of a recursive binding model, with the same enum adapters and handler projection as before. Complex
 objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
 compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
-scalar `ContainsKey` presence test. It retains CLR-name binding and the framework's `RDG003` warning;
+scalar `ContainsKey` presence test. A required mapped field is present when the complex mapper created
+it (one of its members bound), not when a key with its prefix was posted. It retains CLR-name binding
+and the framework's `RDG003` warning;
 these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
 the OpenAPI schema.
 
+Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
+(the inline object of a component referenced under two names), and each occurrence binds its own values.
+
 The required-field filter runs on the binding model: it rejects missing required fields (validation
-problem, keys are the authored dotted names) and empty values of fields that cannot be empty (the Request
+problem, keys are the authored dotted names), empty values of fields that cannot be empty (the Request
 Delegate Generator binds an empty value of a nullable parameter as `null` without parsing it; the runtime
-binder rejects it). The handler is invoked with `ToHandlerArgument()`. Each multipart endpoint also gets
+binder rejects it) and repeated values of single-valued fields that are not strings (the framework joins
+them with commas before parsing, so `1` and `2` would bind a `double` as `12`). The handler is invoked with `ToHandlerArgument()`. Each multipart endpoint also gets
 an `IEndpointConventionBuilder.Finally` convention that wraps its request delegate and answers a failed
 antiforgery validation with `400 Bad Request` (or a `BadHttpRequestException` with `ThrowOnBadRequest`),
 because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The convention
