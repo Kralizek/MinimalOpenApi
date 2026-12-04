@@ -165,8 +165,8 @@ public for framework reasons:
 
 - enum codecs (`MinimalOpenApiEnumCodecs`), union classifiers (`*JsonClassifier`), entry points and
   registration classes;
-- the `MinimalOpenAPI.Enums` binding adapters (`EnumParameter<TEnum, TCodec>`) and the internal binding
-  models used for enum inputs. They exist between ASP.NET Core binding and the handler; handlers always
+- the `MinimalOpenAPI.Enums` binding adapters (`EnumParameter<TEnum, TCodec>`) and the hidden binding
+  models (public but `[EditorBrowsable(Never)]`) used for enum inputs and multipart bodies. They exist between ASP.NET Core binding and the handler; handlers always
   receive the enum values and the `Parameters`/`Request` records.
 
 A handler-facing type that a test cannot construct or inspect through its public API is a MinimalOpenAPI

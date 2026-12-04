@@ -9,8 +9,8 @@ namespace MinimalOpenAPI;
 /// </summary>
 /// <remarks>
 /// Operations whose route, query, header or cookie inputs include generated enums bind them with codec
-/// adapters, through an internal binding model of the handler's <c>Parameters</c> record, and operations
-/// with a multipart body bind the form field by field through an internal binding model of the handler's
+/// adapters, through a binding model of the handler's <c>Parameters</c> record, and operations
+/// with a multipart body bind the form field by field through a binding model of the handler's
 /// <c>Request</c> record. Endpoint filters therefore observe those binding types in
 /// <see cref="EndpointFilterInvocationContext.Arguments"/>. Use
 /// <see cref="HandlerArgumentExtensions.GetHandlerArgument{T}"/> to read the handler's argument either way.

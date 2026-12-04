@@ -6,13 +6,13 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// Converts OpenAPI constraint keywords (<c>minLength</c>, <c>maxLength</c>,
 /// <c>pattern</c>, <c>minimum</c>, <c>maximum</c>, <c>minItems</c>, <c>maxItems</c>)
 /// to <c>System.ComponentModel.DataAnnotations</c> attribute strings for use in
-/// generated DTO and <c>Parameters</c> record properties.
+/// generated DTO and <c>Parameters</c> record properties, and the multipart binding models.
 /// </summary>
 /// <remarks>
 /// ASP.NET Core Minimal APIs do not run <c>DataAnnotations</c> validation
 /// automatically. The generated attributes provide OpenAPI endpoint metadata
-/// and IDE-level hints; runtime enforcement requires the consumer to enable
-/// filter-based validation (e.g. <c>app.UseDataAnnotationsValidation()</c>).
+/// and IDE-level hints; runtime enforcement requires the application to opt in
+/// with <c>builder.Services.AddValidation()</c> (.NET 10+).
 /// </remarks>
 internal static class ValidationAttributeEmitter
 {
@@ -27,7 +27,9 @@ internal static class ValidationAttributeEmitter
         var type = schema.Type?.ToLowerInvariant();
 
         // ── String constraints ────────────────────────────────────────────
-        if (type == "string")
+        // Only where the property is a CLR string: uuid and date formats bind Guid and date types, and enums
+        // bind generated enums, to which length attributes cannot be applied and whose text is not the wire text.
+        if (type == "string" && schema.Enum is null && !IsNonStringFormat(schema.Format))
         {
             var format = schema.Format?.ToLowerInvariant();
 
@@ -55,7 +57,9 @@ internal static class ValidationAttributeEmitter
 
             if (schema.Pattern is not null)
             {
-                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.RegularExpression({EscapeStringLiteral(schema.Pattern)})]";
+                // An OpenAPI pattern matches anywhere in the value; RegularExpressionAttribute requires the
+                // match to span the whole value, so the pattern is surrounded by an unconstrained prefix and suffix.
+                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.RegularExpression({EscapeStringLiteral(UnanchoredPattern(schema.Pattern))})]";
             }
         }
 
@@ -72,7 +76,7 @@ internal static class ValidationAttributeEmitter
 
             if (hasMin || hasMax)
             {
-                if (type == "integer")
+                if (type == "integer" && !IsInt64(schema) && FitsInt32(schema.Minimum, hasMin) && FitsInt32(schema.Maximum, hasMax))
                 {
                     var min = hasMin
                         ? FormatInteger(schema.Minimum!.Value)
@@ -84,6 +88,8 @@ internal static class ValidationAttributeEmitter
                 }
                 else
                 {
+                    // The double range also covers 64-bit integers: an int range would reject (or fail to
+                    // convert) values beyond int, and the Range(Type, string, string) overload is not trim-safe.
                     var min = hasMin ? FormatDouble(schema.Minimum!.Value) : "double.MinValue";
                     var max = hasMax ? FormatDouble(schema.Maximum!.Value) : "double.MaxValue";
                     yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({min}, {max})]";
@@ -100,6 +106,17 @@ internal static class ValidationAttributeEmitter
                 yield return $"{indent}[global::System.ComponentModel.DataAnnotations.MaxLength({schema.MaxItems.Value})]";
         }
     }
+
+    private static bool IsNonStringFormat(string? format) =>
+        format?.ToLowerInvariant() is "uuid" or "date" or "date-time";
+
+    private static bool IsInt64(OpenApiSchema schema) =>
+        string.Equals(schema.Format, "int64", StringComparison.OrdinalIgnoreCase);
+
+    private static bool FitsInt32(double? bound, bool present) =>
+        !present || (bound!.Value >= int.MinValue && bound.Value <= int.MaxValue);
+
+    private static string UnanchoredPattern(string pattern) => "(?s:.*?)(?:" + pattern + ")(?s:.*)";
 
     private static string FormatInteger(double value)
     {

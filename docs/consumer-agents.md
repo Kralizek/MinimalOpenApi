@@ -295,7 +295,7 @@ A `multipart/form-data` request generates a form-bound nested `Request` record.
 
 Required form fields and files are enforced before the handler runs: a form missing any of them is rejected with `400 Bad Request`, and the handler never receives a `null` `Request`. Malformed values, and empty values of fields that are not strings, files or enums with an empty member, are rejected with `400` too. Handlers do not need null checks for required members, and should not return their own `400` for missing required fields.
 
-Use the generated request type exactly as emitted. Do not replace it with a manually authored form model. The generated endpoint binds the form field by field and reconstructs the `Request` record; endpoint filters see an internal binding model and must read it with `context.GetHandlerArgument<T>(index)`.
+Use the generated request type exactly as emitted. Do not replace it with a manually authored form model. The generated endpoint binds the form field by field and reconstructs the `Request` record; endpoint filters see a binding model and must read it with `context.GetHandlerArgument<T>(index)`.
 
 Array-of-object and dictionary form fields produce `MOA011`. Restructure the contract rather than bypassing the diagnostic unless the endpoint is intentionally implemented outside MinimalOpenAPI.
 
@@ -391,7 +391,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 
 ## Other runtime limitations
 
-- Runtime `DataAnnotations` validation is not automatically executed by ASP.NET Core Minimal APIs.
+- Runtime `DataAnnotations` validation is not automatically executed by ASP.NET Core Minimal APIs. With `builder.Services.AddValidation()` and two-phase generation, ASP.NET Core enforces the generated constraints on JSON bodies, query/header parameters and multipart fields before the handler runs, on .NET 10 and .NET 11. Not validated: single-phase generation, endpoints mapped in a referenced class library (an ASP.NET Core limitation), and path parameters. Error keys are C# property names (`Details_Name` for the multipart field `details.name`). Do not add a custom validation framework to work around these; document the gap instead.
 - Cookie parameters require application-specific binding or `HttpContext` access.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.

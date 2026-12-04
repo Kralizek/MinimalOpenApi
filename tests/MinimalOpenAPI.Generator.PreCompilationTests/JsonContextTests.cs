@@ -158,7 +158,7 @@ public class JsonContextTests
                 // body, string?) is named without the annotation, which typeof rejects.
                 "int?",
                 "string",
-                // The multipart body's required-fields filter writes validation problems; the file response is not JSON.
+                // The multipart body's required-field check writes validation problems; the file response is not JSON.
                 "global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails",
             }));
             Assert.That(context, Does.Match(@"internal sealed partial class PayloadsMinimalOpenApiJsonContext_[0-9a-f]{8} : global::System\.Text\.Json\.Serialization\.JsonSerializerContext"));

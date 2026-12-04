@@ -1,0 +1,44 @@
+openapi: "3.0.3"
+info:
+  title: Validation in a class library
+  version: "1.0.0"
+paths:
+  /library/items:
+    post:
+      operationId: libraryCreateItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LibraryItem' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryEcho' }
+  /library/filter:
+    get:
+      operationId: libraryFilter
+      parameters:
+        - { name: status, in: query, required: true, schema: { $ref: '#/components/schemas/LibraryStatus' } }
+        - { name: term, in: query, required: true, schema: { type: string, minLength: 3 } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibraryEcho' }
+components:
+  schemas:
+    LibraryStatus: { type: string, enum: [active, in-progress] }
+    LibraryItem:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 10 }
+    LibraryEcho:
+      type: object
+      required: [summary]
+      properties:
+        summary: { type: string }

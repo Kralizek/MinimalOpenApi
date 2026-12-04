@@ -248,8 +248,8 @@ public class TypeMappingObjectTests
             Assert.That(upload, Does.Contain("public global::Domain.PostalAddress[]? Copies { get; init; }"), "not an unsupported shape (MOA011)");
             Assert.That(upload, Does.Not.Contain("record RequestTo"), "no nested form record built from the component's properties");
             Assert.That(result.Diagnostics.Where(d => d.Id == "MOA011"), Is.Empty);
-            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] UploadLabelEndpointBinding.Request request"));
-            Assert.That(mapping, Does.Contain("if (argument is UploadLabelEndpointBinding.Request candidate)"));
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request request"));
+            Assert.That(mapping, Does.Contain("if (argument is MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request candidate)"));
             Assert.That(mapping, Does.Contain("if (bound?.To is null)"), "a required mapped object is present when the complex mapper created it");
             Assert.That(mapping, Does.Not.Contain("Form.ContainsKey(\"copies\")"), "complex arrays use indexed keys and are not scalar-array projections");
         });
@@ -288,7 +288,7 @@ public class TypeMappingObjectTests
         Assert.Multiple(() =>
         {
             Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
-            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] UploadScoresEndpointBinding.Request request"),
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadScoresEndpointBinding.Request request"),
                 "a mapped collection is not a scalar array the binder can parse inside [AsParameters]");
         });
     }

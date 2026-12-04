@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    ASP.NET Core validation (#151) of generated endpoints, with and without AddValidation(), compared with equivalent
+    handwritten endpoints. This project binds with the runtime binder (RequestDelegateFactory);
+    MinimalOpenAPI.ValidationTests.Rdg compiles the same sources with the Request Delegate Generator.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MinimalOpenAPI.ValidationTests</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
+    <DefineConstants>$(DefineConstants);MOA_SINGLE_PHASE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MinimalOpenAPI.ValidationTests.Library\MinimalOpenAPI.ValidationTests.Library.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets" />
+
+  <ItemGroup>
+    <OpenApi Include="validation.yaml" Namespace="Validation" />
+  </ItemGroup>
+
+</Project>

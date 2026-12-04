@@ -2,7 +2,7 @@ namespace MinimalOpenAPI.Generator.Tests;
 
 /// <summary>
 /// Route, query, header, cookie and form inputs of generated enums are bound with codec adapters
-/// through internal binding models in the endpoint mapping (#141); handler signatures are unchanged.
+/// through binding models in the endpoint mapping (#141); handler signatures are unchanged.
 /// </summary>
 [TestFixture]
 public class EnumBindingGenerationTests
@@ -100,10 +100,16 @@ public class EnumBindingGenerationTests
     [Test]
     public void Parameters_with_enums_bind_a_binding_model_projected_to_the_handler_record()
     {
-        var (mapping, handler) = Generate();
+        var (generated, handler) = Generate();
+        var mapping = generated.ReplaceLineEndings("\n");
+        const string Hidden = "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
 
-        Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] GetItemsEndpointBinding.Parameters parameters,"));
-        Assert.That(mapping, Does.Contain("internal static class GetItemsEndpointBinding"));
+        Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] MinimalOpenApiEndpointBindings.GetItemsEndpointBinding.Parameters parameters,"));
+        // Binding models are public, so the validation generator sees them on every SDK, but hidden from IntelliSense.
+        Assert.That(mapping, Does.Contain("public static class MinimalOpenApiEndpointBindings"));
+        Assert.That(mapping, Does.Contain(Hidden + "\n    public static class GetItemsEndpointBinding"));
+        Assert.That(mapping, Does.Contain(Hidden + "\n        public sealed class Parameters"));
+        Assert.That(mapping, Does.Not.Contain("internal static class GetItemsEndpointBinding"));
         Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromQuery(Name = \"filter\")]"));
         Assert.That(mapping, Does.Contain($"public {Adapter}? Filter {{ get; init; }}"));
         Assert.That(mapping, Does.Contain($"public {Adapter}[] Many {{ get; init; }} = default!;"));
@@ -144,7 +150,7 @@ public class EnumBindingGenerationTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] UploadEndpointBinding.Request request,"));
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Http.AsParameters] MinimalOpenApiEndpointBindings.UploadEndpointBinding.Request request,"));
             Assert.That(mapping, Does.Contain("=> handler.HandleAsync(((global::MinimalOpenAPI.IHandlerArgument<global::TestProject.Openapi.Endpoints.UploadEndpointBase.Request>)request).ToHandlerArgument(), ct));"));
             // Every enum field binds an optional adapter: presence and emptiness of required fields are checked by the filter.
             Assert.That(mapping, Does.Contain($"public {Optional} State {{ get; init; }}"));

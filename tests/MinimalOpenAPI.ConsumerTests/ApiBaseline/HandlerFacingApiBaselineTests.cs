@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 
 namespace MinimalOpenAPI.ConsumerTests.ApiBaseline;
@@ -105,13 +106,23 @@ public sealed class HandlerFacingApiBaselineTests
     public void InfrastructureTypes_AreNotHandlerFacing()
     {
         var infrastructure = HandlerFacingApi.GetNonHandlerFacingTypes(SampleAssemblies.All);
+        var bindings = SampleAssemblies.All.SelectMany(static assembly => assembly.GetTypes())
+            .Where(static type => type.FullName?.Contains(".MinimalOpenApiEndpointBindings", StringComparison.Ordinal) == true)
+            .ToArray();
 
+        Assert.That(bindings, Is.Not.Empty);
         Assert.Multiple(() =>
         {
             Assert.That(infrastructure, Has.Member(typeof(global::MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.MinimalOpenApiEnumCodecs)));
             Assert.That(infrastructure, Has.Member(typeof(global::MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.MinimalOpenApiEnumCodecs.PetStatusCodec)));
             Assert.That(infrastructure, Has.Member(typeof(global::MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.Contracts.AdoptionOutcomeJsonClassifier)));
             Assert.That(infrastructure, Has.Member(typeof(global::MinimalOpenAPI.Samples.UnionsAndEnums.Openapi.OpenapiMinimalOpenApi)));
+            foreach (var binding in bindings)
+            {
+                Assert.That(binding.IsVisible, Is.True, binding.FullName);
+                Assert.That(binding.GetCustomAttribute<EditorBrowsableAttribute>()?.State, Is.EqualTo(EditorBrowsableState.Never), binding.FullName);
+                Assert.That(infrastructure, Has.Member(binding), binding.FullName);
+            }
         });
     }
 

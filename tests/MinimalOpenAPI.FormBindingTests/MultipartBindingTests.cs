@@ -169,6 +169,20 @@ public sealed class MultipartBindingTests
         Assert.That(HandlerCalls.Count(nameof(SubmitAllEndpoint)), Is.EqualTo(calls));
     }
 
+    [Test]
+    public async Task UnreadableMultipartBody_IsABadRequest()
+    {
+        // A form that cannot be read fails binding before the required-field filter runs.
+        var calls = HandlerCalls.Count(nameof(SubmitAllEndpoint));
+        using var content = new StringContent("--xyz\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHi", System.Text.Encoding.UTF8);
+        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse("multipart/form-data; boundary=xyz");
+
+        using var response = await _host.Client.PostAsync("/forms/all", content);
+
+        Assert.That(await Form.DescribeAsync(response), Is.EqualTo("400"));
+        Assert.That(HandlerCalls.Count(nameof(SubmitAllEndpoint)), Is.EqualTo(calls));
+    }
+
     private async Task<string> PostAsync(string path, string form)
     {
         using var content = Form.Parse(form);
