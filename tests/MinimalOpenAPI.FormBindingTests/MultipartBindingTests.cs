@@ -18,6 +18,13 @@ public sealed class MultipartBindingTests
 
     private const string None = "display-name=null;count=3;ratio=null;enabled=null;day=null;id=null;state=null;tags=null;scores=null;states=null;document='d.bin';attachments=[];details=n/null/null;extra=null";
 
+    [TestCase("to.street=Main&to.city=Oslo&copies[0].street=A&copies[0].city=B&state=in-transit",
+        "200 to=Main/Oslo;copies=['A/B'];state=InTransit")]
+    [TestCase("to.street=Main&to.city=Oslo", "200 to=Main/Oslo;copies=null;state=")]
+    [TestCase("copies[0].street=A&copies[0].city=B", "400 errors:to")]
+    public async Task Mapped_objects_and_object_arrays_preserve_complex_form_binding(string form, string expected)
+        => Assert.That(await PostAsync("/forms/mapped", form), Is.EqualTo(expected));
+
     // Every field kind, authored (non-identifier) names, nested objects, enum wire values, arrays and files.
     [TestCase(Form.Valid, "title=Hi;" + None)]
     [TestCase(Form.Valid + "&display-name=D&ratio=1.5&enabled=true&day=2024-02-29&id=0f8fad5b-d9cb-469f-a165-70867728950e&state=delivered&tags=a&tags=b&scores=1&scores=2&states=in-transit&states=delivered&@attachments=a1.bin&@attachments=a2.bin&details.level=4&details.kind=delivered&extra.note=x&extra.priority=2",

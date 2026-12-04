@@ -440,7 +440,7 @@ requestBody:
             type: string
 ```
 
-Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`. Fields are bound by their authored names, including names that are not C# identifiers (`display-name`).
+Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`. Fields are bound by their authored names, including names that are not C# identifiers (`display-name`). C# property spellings such as `DisplayName` are no longer aliases for a different authored name.
 
 The form is bound field by field by ASP.NET Core form binding (also by the Request Delegate Generator) and the handler receives the reconstructed `Request` record. The schema's `required` list is enforced before the handler runs. A form that omits a required field or file is rejected with `400 Bad Request` and validation problem details that list the missing fields by their authored names, and the handler always receives a non-null `Request`. Required fields of an optional nested object are checked only when the form contains that object. Malformed values (`count=abc`), empty values of fields that are not strings, files or enums with an empty member (`count=`), and repeated values of single-valued fields that are not strings are rejected with `400 Bad Request` as well. The `400` is produced outside the handler, so it is not part of the handler's result type.
 
@@ -448,7 +448,7 @@ Endpoint filters of multipart operations see an internal binding model in place 
 
 Antiforgery, request-size limits, file validation, and storage policies remain application responsibilities. Configure them through normal ASP.NET Core services, middleware, and the generated endpoint configuration. A request that fails antiforgery validation is rejected with `400 Bad Request`, with or without the Request Delegate Generator.
 
-Array-of-object and dictionary form fields are not supported by ASP.NET Core's generated form binding and produce diagnostic `MOA011`.
+Unmapped array-of-object and dictionary form fields are not supported and produce diagnostic `MOA011`. A form containing an object or collection mapped through `<MinimalOpenApiType>` retains the framework's reflection-based complex form binding for the whole request, including enum adapters. Such mappings use CLR member names as before; the framework's complex mapper does not honor property-level `FromForm(Name)`. They are not intercepted by RDG (the framework reports `RDG003`) and are not Native AOT-compatible. Other multipart operations still use field-by-field binding. This compatibility path preserves existing mapped CLR types without guessing their members from the schema.
 
 ## Publishing authored schemas
 

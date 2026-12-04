@@ -152,6 +152,9 @@ internal static class MultipartRequiredFieldsFilterEmitter
             var hasEmpty = $"{HasEmptyValueHelperName}(form, {literal})";
             switch (leaf.Kind)
             {
+                case MultipartFormBinding.LeafKind.Complex when field.IsRequired:
+                    AppendCheck(sb, indent, $"!form.ContainsKey({literal}) && !{HasFieldsWithPrefixHelperName}(form, {Literal(fieldName + ".")}) && !{HasFieldsWithPrefixHelperName}(form, {Literal(fieldName + "[")})", required);
+                    break;
                 case MultipartFormBinding.LeafKind.File when field.IsRequired:
                     AppendCheck(sb, indent, $"form.Files.GetFile({literal}) is null", required);
                     break;

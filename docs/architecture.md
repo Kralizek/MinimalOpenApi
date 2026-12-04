@@ -826,7 +826,7 @@ implements `IHandlerArgument<T>` to project to the handler's record. Operations 
 multipart bodies are mapped as before. Endpoint filters and `IParameterBindingMetadata` observe the
 binding types; `GetHandlerArgument<T>` returns the handler's view.
 
-**Multipart.** `MultipartFormBinding` binds every `multipart/form-data` body field by field, so that
+**Multipart.** `MultipartFormBinding` normally binds a `multipart/form-data` body field by field, so that
 ASP.NET Core (the runtime binder or the Request Delegate Generator) performs every conversion and the
 generator never needs its reflection-based complex form mapper (RDG003). The mapping binds an
 `[AsParameters]` binding model, `{Operation}EndpointBinding.Request`, with one nullable
@@ -838,6 +838,14 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `OptionalEnumParameter` adapters (nullable, so a missing field stays optional) and enum arrays
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
+
+An operation containing an opaque mapped complex CLR field instead keeps complex `[FromForm]` binding
+of a recursive binding model, with the same enum adapters and handler projection as before. Complex
+objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
+compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
+scalar `ContainsKey` presence test. It retains CLR-name binding and the framework's `RDG003` warning;
+these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
+the OpenAPI schema.
 
 The required-field filter runs on the binding model: it rejects missing required fields (validation
 problem, keys are the authored dotted names) and empty values of fields that cannot be empty (the Request

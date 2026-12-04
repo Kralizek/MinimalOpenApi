@@ -1,5 +1,7 @@
 using System.Text;
 
+using MinimalOpenAPI.Abstractions.Models;
+
 namespace MinimalOpenAPI.Generator.CodeGen;
 
 /// <summary>
@@ -29,13 +31,16 @@ internal sealed class MultipartFormBinding
     private readonly MultipartFormRecord _root;
     private readonly Dictionary<(string Record, string Field), Leaf> _leaves = new();
     private readonly List<Leaf> _orderedLeaves = new();
+    private readonly IReadOnlyDictionary<string, OpenApiSchema> _schemas;
 
-    public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records)
+    public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records,
+        IReadOnlyDictionary<string, OpenApiSchema> schemas)
     {
         _enums = enums;
         _handlerType = handlerType;
         _records = records.ToDictionary(static r => r.TypeName, StringComparer.Ordinal);
         _root = records[records.Count - 1];
+        _schemas = schemas;
 
         // Property names are derived from the C# names along the path; the binding model's own type name
         // and its IFormCollection property are reserved.
@@ -45,6 +50,12 @@ internal sealed class MultipartFormBinding
 
     /// <summary>The request record.</summary>
     public MultipartFormRecord Root => _root;
+
+    /// <summary>
+    /// Mapped complex CLR types remain opaque to generation and need the framework's complex form mapper.
+    /// Putting them in an AsParameters model crashes RequestDelegateFactory when it builds the endpoint.
+    /// </summary>
+    public bool RequiresComplexBinding => _orderedLeaves.Any(static leaf => leaf.Kind == LeafKind.Complex);
 
     /// <summary>The form record named <paramref name="typeName"/>.</summary>
     public MultipartFormRecord Record(string typeName) => _records[typeName];
@@ -80,6 +91,8 @@ internal sealed class MultipartFormBinding
             return new Leaf(path, property, field, LeafKind.File, "global::Microsoft.AspNetCore.Http.IFormFile?", AcceptsEmpty: true);
         if (TypeMapper.IsFormFileArraySchema(field.Schema))
             return new Leaf(path, property, field, LeafKind.FileArray, BoundType: null, AcceptsEmpty: true);
+        if (IsComplex(field.Schema, new HashSet<string>(StringComparer.Ordinal)))
+            return new Leaf(path, property, field, LeafKind.Complex, field.CSharpType, AcceptsEmpty: true);
 
         var core = field.CSharpType.EndsWith("?", StringComparison.Ordinal)
             ? field.CSharpType.Substring(0, field.CSharpType.Length - 1)
@@ -101,9 +114,24 @@ internal sealed class MultipartFormBinding
         return new Leaf(path, property, field, isArray ? LeafKind.ScalarArray : LeafKind.Scalar, core + "?", AcceptsEmpty: false);
     }
 
+    private bool IsComplex(OpenApiSchema schema, HashSet<string> visited)
+    {
+        if (schema.Reference is { } reference)
+            return visited.Add(reference) && _schemas.TryGetValue(reference, out var resolved) && IsComplex(resolved, visited);
+        return TypeMapper.IsInlineObject(schema) || TypeMapper.IsDictionarySchema(schema) || schema.AllOf.Count > 0
+            || (schema.Items is { } items && IsComplex(items, visited));
+    }
+
     /// <summary>Emits the binding model, nested in the operation's binding class.</summary>
     public void Emit(StringBuilder sb)
     {
+        if (RequiresComplexBinding)
+        {
+            foreach (var record in _records.Values)
+                EmitComplexRecord(sb, record);
+            return;
+        }
+
         const string indent = "            ";
         var handlerRequest = $"{_handlerType}.{_root.TypeName}";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> field by field.</summary>");
@@ -120,6 +148,37 @@ internal sealed class MultipartFormBinding
         sb.AppendLine();
         sb.AppendLine($"{indent}{handlerRequest} global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>.ToHandlerArgument()");
         sb.AppendLine($"{indent}    => {Construct(_root, string.Empty, indent + "    ")};");
+        sb.AppendLine("        }");
+    }
+
+    // Keep the pre-existing complex-form path for opaque mapped objects, including enum adapters and
+    // nested records. Do not infer the CLR object's members from the authored schema.
+    private void EmitComplexRecord(StringBuilder sb, MultipartFormRecord record)
+    {
+        const string indent = "            ";
+        var handlerRequest = $"{_handlerType}.{record.TypeName}";
+        sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> through the framework's complex form mapper.</summary>");
+        sb.AppendLine($"        internal sealed class {record.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>");
+        sb.AppendLine("        {");
+        foreach (var field in record.Fields)
+        {
+            var type = field.NestedRecord is { } nested
+                ? nested + "?"
+                : _enums.Resolve(field.CSharpType, optionalForm: field.Nullable)?.Type ?? field.CSharpType;
+            sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(field.Name)})]");
+            sb.AppendLine($"{indent}public {type} {field.CSharpName} {{ get; init; }} = default!;");
+        }
+        sb.AppendLine();
+        sb.AppendLine($"{indent}{handlerRequest} global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>.ToHandlerArgument() => new()");
+        sb.AppendLine($"{indent}{{");
+        foreach (var field in record.Fields)
+        {
+            var value = field.NestedRecord is { } nested
+                ? $"((global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.{nested}>?){field.CSharpName})?.ToHandlerArgument(){(field.Nullable ? string.Empty : "!")}"
+                : _enums.Resolve(field.CSharpType, optionalForm: field.Nullable)?.Project(field.CSharpName) ?? field.CSharpName;
+            sb.AppendLine($"{indent}    {field.CSharpName} = {value},");
+        }
+        sb.AppendLine($"{indent}}};");
         sb.AppendLine("        }");
     }
 
@@ -224,6 +283,9 @@ internal sealed class MultipartFormBinding
 
         /// <summary>A file list, read from the form's files.</summary>
         FileArray,
+
+        /// <summary>An opaque mapped object or collection, bound through the complex form mapper.</summary>
+        Complex,
     }
 
     /// <summary>A scalar, enum, array or file field of the form.</summary>

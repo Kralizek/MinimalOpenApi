@@ -3,6 +3,26 @@ info:
   title: Multipart binding
   version: "1.0.0"
 paths:
+  /forms/mapped:
+    post:
+      operationId: submitMapped
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { $ref: '#/components/schemas/Address' }
+                copies: { type: array, items: { $ref: '#/components/schemas/Address' } }
+                state: { $ref: '#/components/schemas/ShipmentState' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /forms/all:
     post:
       operationId: submitAll
@@ -81,6 +101,11 @@ paths:
               schema: { $ref: '#/components/schemas/Echo' }
 components:
   schemas:
+    Address:
+      type: object
+      properties:
+        street: { type: string }
+        city: { type: string }
     ShipmentState: { type: string, enum: [in-transit, delivered] }
     Mark: { type: string, enum: ["", flagged] }
     Extra:

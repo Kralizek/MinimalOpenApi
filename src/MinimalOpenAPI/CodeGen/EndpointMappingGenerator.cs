@@ -205,7 +205,10 @@ internal static class EndpointMappingGenerator
         else if (enumBinding?.Form is not null)
         {
             // The form is bound field by field (see MultipartFormBinding), not as a complex [FromForm] record.
-            parts.Add($"[global::Microsoft.AspNetCore.Http.AsParameters] {enumBinding.FormType} request");
+            var attribute = enumBinding.Form.RequiresComplexBinding
+                ? "global::Microsoft.AspNetCore.Mvc.FromForm"
+                : "global::Microsoft.AspNetCore.Http.AsParameters";
+            parts.Add($"[{attribute}] {enumBinding.FormType} request");
         }
 
         parts.Add($"{handlerClass} handler");

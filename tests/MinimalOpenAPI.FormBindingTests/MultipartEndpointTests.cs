@@ -120,6 +120,19 @@ public sealed class MultipartEndpointTests
     }
 
     [Test]
+    public void MappedMultipartMapping_UsesTheRuntimeBinder()
+    {
+        var endpoint = _host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Single(e => e.RoutePattern.RawText == "/forms/mapped");
+        var inner = (Delegate)endpoint.RequestDelegate!.Target!.GetType()
+            .GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+            .GetValue(endpoint.RequestDelegate.Target)!;
+
+        Assert.That(IsGenerated(inner), Is.False);
+    }
+
+    [Test]
     public void HandwrittenMapping_IsInterceptedWhenTheGeneratorIsEnabled()
     {
         var endpoint = _host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
