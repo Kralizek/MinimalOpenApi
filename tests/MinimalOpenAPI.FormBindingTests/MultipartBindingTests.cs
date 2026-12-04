@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc;
+
 namespace MinimalOpenAPI.FormBindingTests;
 
 /// <summary>
@@ -93,6 +95,25 @@ public sealed class MultipartBindingTests
         Assert.That(described, Is.EqualTo(expected));
         Assert.That(HandlerCalls.Count(nameof(SubmitAllEndpoint)), Is.EqualTo(calls));
     }
+
+    // Repeated plain-text fields are not rejected: like a handwritten endpoint, the values are joined with commas.
+    [TestCase("title=a&title=b&count=3&@document=d.bin&details.name=n", "title=a,b;display-name=null")]
+    [TestCase(Form.Valid + "&display-name=a&display-name=b", "title=Hi;display-name='a,b'")]
+    public async Task RepeatedTextFields_BindLikeAHandwrittenEndpoint(string form, string expected)
+    {
+        await using var host = await TestHost.StartAsync(configureApp: static app => app.MapPost("/handwritten/text",
+                ([FromForm(Name = "title")] string title, [FromForm(Name = "display-name")] string? displayName) =>
+                    TypedResults.Ok(new TextEcho($"title={title};display-name={(displayName is null ? "null" : $"'{displayName}'")}")))
+            .DisableAntiforgery());
+
+        var handwritten = await Form.DescribeAsync(await host.Client.PostAsync("/handwritten/text", Form.Parse(form)));
+        var generated = await Form.DescribeAsync(await host.Client.PostAsync("/forms/all", Form.Parse(form)));
+
+        Assert.That(handwritten, Is.EqualTo("200 " + expected));
+        Assert.That(generated, Does.StartWith(handwritten + ";"));
+    }
+
+    public sealed record TextEcho(string Summary);
 
     [TestCase("note=n&size=2", "200 note='n';size='2'")]
     [TestCase("note=", "200 note='';size=null")]
