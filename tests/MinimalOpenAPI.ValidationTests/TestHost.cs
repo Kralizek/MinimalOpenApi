@@ -16,7 +16,9 @@ internal sealed class TestHost : IAsyncDisposable
 
     public HttpClient Client { get; }
 
-    public static async Task<TestHost> StartAsync(bool validation)
+    public WebApplication App => _app;
+
+    public static async Task<TestHost> StartAsync(bool validation, bool rejectInFilter = false, bool disableValidation = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -26,7 +28,11 @@ internal sealed class TestHost : IAsyncDisposable
             builder.Services.AddValidation();
 
         var app = builder.Build();
-        app.MapMinimalOpenApiEndpoints();
+        var endpoints = app.MapMinimalOpenApiEndpoints();
+        if (disableValidation)
+            endpoints.DisableValidation();
+        if (rejectInFilter)
+            endpoints.AddEndpointFilter(static (_, _) => ValueTask.FromResult<object?>(TypedResults.Unauthorized()));
         HandwrittenEndpoints.Map(app);
         LibraryHandwrittenEndpoints.Map(app);
 

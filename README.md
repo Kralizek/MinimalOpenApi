@@ -440,7 +440,7 @@ requestBody:
             type: string
 ```
 
-Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`. Fields are bound by their authored names, including names that are not C# identifiers (`display-name`).
+Nested object fields use ASP.NET Core dotted form keys such as `metadata.title`. Fields are bound by their authored names, including names that are not C# identifiers (`display-name`). C# property spellings such as `DisplayName` are no longer aliases for a different authored name.
 
 The form is bound field by field by ASP.NET Core form binding (also by the Request Delegate Generator) and the handler receives the reconstructed `Request` record. The schema's `required` list is enforced before the handler runs. A form that omits a required field or file is rejected with `400 Bad Request` and validation problem details that list the missing fields by their authored names, and the handler always receives a non-null `Request`. Required fields of an optional nested object are checked only when the form contains that object. Malformed values (`count=abc`), empty values of fields that are not strings, files or enums with an empty member (`count=`), and repeated values of single-valued fields that are not strings are rejected with `400 Bad Request` as well. The `400` is produced outside the handler, so it is not part of the handler's result type.
 
@@ -448,7 +448,7 @@ Endpoint filters of multipart operations see a binding model in place of the `Re
 
 Antiforgery, request-size limits, file validation, and storage policies remain application responsibilities. Configure them through normal ASP.NET Core services, middleware, and the generated endpoint configuration. A request that fails antiforgery validation is rejected with `400 Bad Request`, with or without the Request Delegate Generator.
 
-Array-of-object and dictionary form fields are not supported by ASP.NET Core's generated form binding and produce diagnostic `MOA011`.
+Unmapped array-of-object and dictionary form fields are not supported and produce diagnostic `MOA011`. A form containing an object or collection mapped through `<MinimalOpenApiType>` retains the framework's reflection-based complex form binding for the whole request, including enum adapters. Such mappings use CLR member names as before; the framework's complex mapper does not honor property-level `FromForm(Name)`. They are not intercepted by RDG (the framework reports `RDG003`) and are not Native AOT-compatible. Other multipart operations still use field-by-field binding. This compatibility path preserves existing mapped CLR types without guessing their members from the schema.
 
 ## Publishing authored schemas
 
@@ -495,6 +495,10 @@ builder.Services.AddValidation();
 ```
 
 With [two-phase generation](#compiler-support-and-other-source-generators), a request violating them is answered with a validation problem (400) before the handler runs, the same way on .NET 10 and .NET 11, with or without the Request Delegate Generator. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without `AddValidation()` nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not. Missing required multipart fields are checked before validation runs, so a multipart request that is both incomplete and invalid gets the same required-field problem with or without `AddValidation()`.
+
+Omitted optional multipart arrays do not violate `minItems`: validation uses presence-aware properties rather than the empty arrays produced by framework binding. Handlers retain their existing values (including an empty file list when no files were posted).
+
+**Filter ordering:** without validation, the required-field check remains in the endpoint-filter pipeline, after route-group filters; a group filter returning 401/403 still takes precedence. With active validation, the required-field check wraps the endpoint delegate and runs before binding and endpoint filters, because ASP.NET Core inserts validation ahead of those filters. An incomplete request can therefore return a required-field 400 instead of a filter-produced 401/403. `DisableValidation()` restores normal filter ordering for that endpoint or group. Use ASP.NET Core authentication/authorization middleware for access control; middleware and antiforgery enforcement run before these checks.
 
 Limitations:
 

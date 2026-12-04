@@ -240,6 +240,7 @@ public class TypeMappingObjectTests
     {
         var (result, _) = Run();
         var upload = GeneratorTestHelper.GetGeneratedSource(result, "Objects.UploadLabelEndpointBase.g.cs");
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "Objects.EndpointMapping.g.cs");
 
         Assert.Multiple(() =>
         {
@@ -247,6 +248,9 @@ public class TypeMappingObjectTests
             Assert.That(upload, Does.Contain("public global::Domain.PostalAddress[]? Copies { get; init; }"), "not an unsupported shape (MOA011)");
             Assert.That(upload, Does.Not.Contain("record RequestTo"), "no nested form record built from the component's properties");
             Assert.That(result.Diagnostics.Where(d => d.Id == "MOA011"), Is.Empty);
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request request"));
+            Assert.That(mapping, Does.Contain("HasFormFieldsWithPrefix(form, \"to.\")"));
+            Assert.That(mapping, Does.Not.Contain("Form.ContainsKey(\"copies\")"), "complex arrays use indexed keys and are not scalar-array projections");
         });
     }
 

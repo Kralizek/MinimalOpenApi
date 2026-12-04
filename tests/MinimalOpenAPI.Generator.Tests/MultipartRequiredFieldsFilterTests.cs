@@ -100,10 +100,10 @@ public class MultipartRequiredFieldsFilterTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(section, Does.Contain("((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder)uploadPhotosEndpointBase).Finally(static builder => RejectMissingRequiredFormFields(builder, static (form, errors) =>"),
-                "the check wraps the request delegate, so it runs before binding, endpoint filters and validation");
+            Assert.That(section, Does.Contain("AddRequiredFormFieldsCheck(uploadPhotosEndpointBase, services, static (form, errors) =>"),
+                "the helper chooses a filter without validation, or an early wrapper with validation");
             Assert.That(section, Does.Not.Contain("AddEndpointFilter("));
-            Assert.That(section.IndexOf("RejectMissingRequiredFormFields(", StringComparison.Ordinal), Is.LessThan(section.IndexOf("Finally(RejectInvalidAntiforgeryToken)", StringComparison.Ordinal)),
+            Assert.That(section.IndexOf("AddRequiredFormFieldsCheck(", StringComparison.Ordinal), Is.LessThan(section.IndexOf("Finally(RejectInvalidAntiforgeryToken)", StringComparison.Ordinal)),
                 "the antiforgery wrapper is added last, so it runs first");
             Assert.That(section, Does.Contain("if (form.Files.GetFile(\"cover\") is null)"));
             Assert.That(section, Does.Contain("if (form.Files.GetFiles(\"pages\").Count == 0)"));
@@ -185,9 +185,10 @@ public class MultipartRequiredFieldsFilterTests
     public void JsonOperation_HasNoFormFilter()
     {
         var mapping = Mapping();
-        var section = mapping[mapping.IndexOf("// postJson", StringComparison.Ordinal)..];
+        var start = mapping.IndexOf("// postJson", StringComparison.Ordinal);
+        var section = mapping[start..mapping.IndexOf("    internal static void AddRequiredFormFieldsCheck(", start, StringComparison.Ordinal)];
 
-        Assert.That(section, Does.Not.Contain("AddEndpointFilter").And.Not.Contain("Finally(static builder => RejectMissingRequiredFormFields("));
+        Assert.That(section, Does.Not.Contain("AddEndpointFilter").And.Not.Contain("AddRequiredFormFieldsCheck("));
     }
 
     [Test]
@@ -198,7 +199,7 @@ public class MultipartRequiredFieldsFilterTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(section, Does.Not.Contain("RejectMissingRequiredFormFields"));
+            Assert.That(section, Does.Not.Contain("AddRequiredFormFieldsCheck"));
             Assert.That(section, Does.Contain("Finally(RejectInvalidAntiforgeryToken);"));
         });
     }

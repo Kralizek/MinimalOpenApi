@@ -1,5 +1,7 @@
 using System.Text;
 
+using MinimalOpenAPI.Abstractions.Models;
+
 namespace MinimalOpenAPI.Generator.CodeGen;
 
 /// <summary>
@@ -16,6 +18,7 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// <c>string[]</c> from forms), file lists (the framework cannot bind a named file collection) and the
 /// presence of fields (the framework binds an absent array as empty, and has no notion of a nested
 /// object). It implements <c>IHandlerArgument&lt;Request&gt;</c> to reconstruct the handler's record.
+/// Forms containing opaque mapped complex CLR types retain the framework's complex form mapper instead.
 /// </para>
 /// </summary>
 internal sealed class MultipartFormBinding
@@ -29,13 +32,16 @@ internal sealed class MultipartFormBinding
     private readonly MultipartFormRecord _root;
     private readonly Dictionary<(string Record, string Field), Leaf> _leaves = new();
     private readonly List<Leaf> _orderedLeaves = new();
+    private readonly IReadOnlyDictionary<string, OpenApiSchema> _schemas;
 
-    public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records)
+    public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records,
+        IReadOnlyDictionary<string, OpenApiSchema> schemas)
     {
         _enums = enums;
         _handlerType = handlerType;
         _records = records.ToDictionary(static r => r.TypeName, StringComparer.Ordinal);
         _root = records[records.Count - 1];
+        _schemas = schemas;
 
         // Property names are derived from the C# names along the path; the binding model's own type name
         // and its IFormCollection property are reserved.
@@ -45,6 +51,12 @@ internal sealed class MultipartFormBinding
 
     /// <summary>The request record.</summary>
     public MultipartFormRecord Root => _root;
+
+    /// <summary>
+    /// Mapped complex CLR types remain opaque to generation and need the framework's complex form mapper.
+    /// Putting them in an AsParameters model crashes RequestDelegateFactory when it builds the endpoint.
+    /// </summary>
+    public bool RequiresComplexBinding => _orderedLeaves.Any(static leaf => leaf.Kind == LeafKind.Complex);
 
     /// <summary>The form record named <paramref name="typeName"/>.</summary>
     public MultipartFormRecord Record(string typeName) => _records[typeName];
@@ -69,6 +81,14 @@ internal sealed class MultipartFormBinding
                 unique = name + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             var leaf = CreateLeaf(path, unique, field);
+            if (leaf.Kind is LeafKind.ScalarArray or LeafKind.EnumArray
+                && ValidationAttributeEmitter.GetAttributes(field.Schema, string.Empty).Any())
+            {
+                var bound = unique + "Bound";
+                for (var i = 2; !names.Add(bound); i++)
+                    bound = unique + "Bound" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                leaf = leaf with { BoundProperty = bound };
+            }
             _leaves[(record.TypeName, field.Name)] = leaf;
             _orderedLeaves.Add(leaf);
         }
@@ -80,6 +100,8 @@ internal sealed class MultipartFormBinding
             return new Leaf(path, property, field, LeafKind.File, "global::Microsoft.AspNetCore.Http.IFormFile?", AcceptsEmpty: true);
         if (TypeMapper.IsFormFileArraySchema(field.Schema))
             return new Leaf(path, property, field, LeafKind.FileArray, BoundType: null, AcceptsEmpty: true);
+        if (IsComplex(field.Schema, new HashSet<string>(StringComparer.Ordinal)))
+            return new Leaf(path, property, field, LeafKind.Complex, field.CSharpType, AcceptsEmpty: true);
 
         var core = field.CSharpType.EndsWith("?", StringComparison.Ordinal)
             ? field.CSharpType.Substring(0, field.CSharpType.Length - 1)
@@ -101,9 +123,24 @@ internal sealed class MultipartFormBinding
         return new Leaf(path, property, field, isArray ? LeafKind.ScalarArray : LeafKind.Scalar, core + "?", AcceptsEmpty: false);
     }
 
+    private bool IsComplex(OpenApiSchema schema, HashSet<string> visited)
+    {
+        if (schema.Reference is { } reference)
+            return visited.Add(reference) && _schemas.TryGetValue(reference, out var resolved) && IsComplex(resolved, visited);
+        return TypeMapper.IsInlineObject(schema) || TypeMapper.IsDictionarySchema(schema) || schema.AllOf.Count > 0
+            || (schema.Items is { } items && IsComplex(items, visited));
+    }
+
     /// <summary>Emits the binding model, nested in the operation's binding class.</summary>
     public void Emit(StringBuilder sb)
     {
+        if (RequiresComplexBinding)
+        {
+            foreach (var record in _records.Values)
+                EmitComplexRecord(sb, record);
+            return;
+        }
+
         const string indent = "            ";
         var handlerRequest = $"{_handlerType}.{_root.TypeName}";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> field by field.</summary>");
@@ -115,32 +152,72 @@ internal sealed class MultipartFormBinding
         {
             // Constraints are enforced by ASP.NET Core validation when the application opts in with AddValidation().
             var validations = ValidationAttributeEmitter.GetAttributes(leaf.Field.Schema, indent).ToList();
-            if (leaf.BoundType is null)
+            if (leaf.BoundType is null || leaf.BoundProperty != leaf.Property)
             {
-                // String and file arrays are read from the form, not bound; a constrained one is exposed as a
-                // get-only property, which [AsParameters] does not bind but ASP.NET Core validation validates.
+                // Validate presence-aware projections, not the empty arrays the framework binds for missing fields.
                 if (validations.Count == 0)
                     continue;
 
                 sb.AppendLine();
                 foreach (var validation in validations)
                     sb.AppendLine(validation);
-                sb.AppendLine(leaf.Kind == LeafKind.StringArray
-                    ? $"{indent}public string[]? {leaf.Property} => {Helpers}.{StringArrayHelperName}({FormProperty}, {Literal(leaf.Path)});"
-                    : $"{indent}public global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile> {leaf.Property} => {FormProperty}.Files.GetFiles({Literal(leaf.Path)});");
-                continue;
+                var type = leaf.Kind == LeafKind.FileArray
+                    ? "global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile>?"
+                    : leaf.Field.CSharpType;
+                var value = leaf.Kind == LeafKind.FileArray
+                    ? $"{FormProperty}.Files.GetFiles({Literal(leaf.Path)}) is {{ Count: > 0 }} files ? files : null"
+                    : ProjectLeaf(leaf);
+                sb.AppendLine($"{indent}public {type} {leaf.Property} => {value};");
+                if (leaf.BoundType is null)
+                    continue;
             }
 
             sb.AppendLine();
             sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(leaf.Path)})]");
-            foreach (var validation in validations)
-                sb.AppendLine(validation);
-            sb.AppendLine($"{indent}public {leaf.BoundType} {leaf.Property} {{ get; init; }}");
+            if (leaf.BoundProperty == leaf.Property)
+                foreach (var validation in validations)
+                    sb.AppendLine(validation);
+            sb.AppendLine($"{indent}public {leaf.BoundType} {leaf.BoundProperty} {{ get; init; }}");
         }
 
         sb.AppendLine();
         sb.AppendLine($"{indent}{handlerRequest} global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>.ToHandlerArgument()");
         sb.AppendLine($"{indent}    => {Construct(_root, string.Empty, indent + "    ")};");
+        sb.AppendLine("        }");
+    }
+
+    // Keep the pre-existing complex-form path for opaque mapped objects, including enum adapters and
+    // nested records. Do not infer the CLR object's members from the authored schema.
+    private void EmitComplexRecord(StringBuilder sb, MultipartFormRecord record)
+    {
+        const string indent = "            ";
+        var handlerRequest = $"{_handlerType}.{record.TypeName}";
+        sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> through the framework's complex form mapper.</summary>");
+        sb.AppendLine($"        {OperationBinding.EditorBrowsableNever}");
+        sb.AppendLine($"        public sealed class {record.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>");
+        sb.AppendLine("        {");
+        foreach (var field in record.Fields)
+        {
+            var type = field.NestedRecord is { } nested
+                ? nested + "?"
+                : _enums.Resolve(field.CSharpType, optionalForm: field.Nullable)?.Type ?? field.CSharpType;
+            sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(field.Name)})]");
+            foreach (var validation in ValidationAttributeEmitter.GetAttributes(field.Schema, indent))
+                sb.AppendLine(validation);
+            sb.AppendLine($"{indent}public {type} {field.CSharpName} {{ get; init; }} = default!;");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine($"{indent}{handlerRequest} global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>.ToHandlerArgument() => new()");
+        sb.AppendLine($"{indent}{{");
+        foreach (var field in record.Fields)
+        {
+            var value = field.NestedRecord is { } nested
+                ? $"((global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.{nested}>?){field.CSharpName})?.ToHandlerArgument(){(field.Nullable ? string.Empty : "!")}"
+                : _enums.Resolve(field.CSharpType, optionalForm: field.Nullable)?.Project(field.CSharpName) ?? field.CSharpName;
+            sb.AppendLine($"{indent}    {field.CSharpName} = {value},");
+        }
+        sb.AppendLine($"{indent}}};");
         sb.AppendLine("        }");
     }
 
@@ -168,7 +245,13 @@ internal sealed class MultipartFormBinding
             return nestedSb.ToString();
         }
 
-        var leaf = LeafOf(record, field);
+        return ProjectLeaf(LeafOf(record, field));
+    }
+
+    private static string ProjectLeaf(Leaf leaf)
+    {
+        var field = leaf.Field;
+        var forgive = field.Nullable ? string.Empty : "!";
         var path = Literal(leaf.Path);
         var present = $"{FormProperty}.ContainsKey({path})";
         return leaf.Kind switch
@@ -176,8 +259,8 @@ internal sealed class MultipartFormBinding
             LeafKind.File or LeafKind.String => leaf.Property + forgive,
             LeafKind.FileArray => $"{FormProperty}.Files.GetFiles({path})",
             LeafKind.StringArray => $"{Helpers}.{StringArrayHelperName}({FormProperty}, {path}){forgive}",
-            LeafKind.ScalarArray => $"({present} ? {leaf.Property} : null){forgive}",
-            LeafKind.EnumArray => $"({present} ? global::MinimalOpenAPI.Enums.EnumParameter.Unwrap({leaf.Property}) : null){forgive}",
+            LeafKind.ScalarArray => $"({present} ? {leaf.BoundProperty} : null){forgive}",
+            LeafKind.EnumArray => $"({present} ? global::MinimalOpenAPI.Enums.EnumParameter.Unwrap({leaf.BoundProperty}) : null){forgive}",
             LeafKind.Enum => field.Nullable ? EnumValue(leaf, path) : $"({EnumValue(leaf, path)}).GetValueOrDefault()",
             _ => field.Nullable ? leaf.Property : $"{leaf.Property} ?? default!",
         };
@@ -245,6 +328,9 @@ internal sealed class MultipartFormBinding
 
         /// <summary>A file list, read from the form's files.</summary>
         FileArray,
+
+        /// <summary>An opaque mapped object or collection, bound through the complex form mapper.</summary>
+        Complex,
     }
 
     /// <summary>A scalar, enum, array or file field of the form.</summary>
@@ -254,5 +340,9 @@ internal sealed class MultipartFormBinding
     /// <param name="Kind">How the leaf is bound.</param>
     /// <param name="BoundType">The binding model's property type, or <see langword="null"/> when the leaf is read from the form.</param>
     /// <param name="AcceptsEmpty">Whether an empty value is a value of the field (strings, files, enums with an authored empty member).</param>
-    public sealed record Leaf(string Path, string Property, MultipartFormField Field, LeafKind Kind, string? BoundType, bool AcceptsEmpty);
+    public sealed record Leaf(string Path, string Property, MultipartFormField Field, LeafKind Kind, string? BoundType, bool AcceptsEmpty)
+    {
+        /// <summary>The property the framework binds; constrained arrays validate a separate projection.</summary>
+        public string BoundProperty { get; init; } = Property;
+    }
 }

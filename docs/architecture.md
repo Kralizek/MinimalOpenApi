@@ -826,7 +826,7 @@ implements `IHandlerArgument<T>` to project to the handler's record. Operations 
 multipart bodies are mapped as before. Endpoint filters and `IParameterBindingMetadata` observe the
 binding types; `GetHandlerArgument<T>` returns the handler's view.
 
-**Multipart.** `MultipartFormBinding` binds every `multipart/form-data` body field by field, so that
+**Multipart.** `MultipartFormBinding` normally binds a `multipart/form-data` body field by field, so that
 ASP.NET Core (the runtime binder or the Request Delegate Generator) performs every conversion and the
 generator never needs its reflection-based complex form mapper (RDG003). The mapping binds an
 `[AsParameters]` binding model, `MinimalOpenApiEndpointBindings.{Operation}EndpointBinding.Request`, with one
@@ -839,13 +839,25 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
+An operation containing an opaque mapped complex CLR field instead keeps complex `[FromForm]` binding
+of a recursive binding model, with the same enum adapters and handler projection as before. Complex
+objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
+compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
+scalar `ContainsKey` presence test. It retains CLR-name binding and the framework's `RDG003` warning;
+these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
+the OpenAPI schema.
+
 The required-field check rejects missing required fields (validation
 problem, keys are the authored dotted names) and empty values of fields that cannot be empty (the Request
 Delegate Generator binds an empty value of a nullable parameter as `null` without parsing it; the runtime
-binder rejects it). It is an `IEndpointConventionBuilder.Finally` convention that wraps the endpoint's
-request delegate, so it runs before parameter binding, endpoint filters and ASP.NET Core validation (which
-inserts its filter first, after all other conventions, so no endpoint filter can run before it); a form that
-cannot be read is left to the binder. The handler is invoked with `ToHandlerArgument()`. Each multipart
+binder rejects it). Without validation it remains an endpoint filter, preserving the precedence of
+route-group filters. With active validation it is an `IEndpointConventionBuilder.Finally` convention
+that wraps the endpoint's request delegate, so it runs before parameter binding, all endpoint filters
+and ASP.NET Core validation (which inserts its filter first, after all other conventions). Its required-field
+400 can pre-empt a filter's 401/403 in this mode. `DisableValidation()` metadata restores normal filter
+ordering. The opt-in check matches routing's `IOptions<ValidationOptions>.Value.Resolvers.Count > 0`;
+`ASP0029` is suppressed only around this experimental API access, not globally. A form that cannot be
+read is left to the binder. The handler is invoked with `ToHandlerArgument()`. Each multipart
 endpoint also gets a second `Finally` convention, added last so it runs first, that answers a failed
 antiforgery validation with `400 Bad Request` (or a `BadHttpRequestException` with `ThrowOnBadRequest`),
 because the Request Delegate Generator answers it with a 500 (dotnet/aspnetcore#58441). The conventions
@@ -858,9 +870,12 @@ annotations. They are public and `[EditorBrowsable(Never)]`, in a public static 
 `{Namespace}.Endpoints.MinimalOpenApiEndpointBindings` next to the internal mapping class: the .NET 10
 validation generator skips internal `[AsParameters]` types that the .NET 11 one validates, and generated
 accessibility must not depend on the SDK, target framework or generation path. They implement
-`IHandlerArgument<T>` explicitly and are never reachable from handler signatures. Constrained string and file
-arrays of multipart bodies, which are read from the form rather than bound, are exposed as get-only
-properties, which `[AsParameters]` ignores and the validation generator validates. Missing required
+`IHandlerArgument<T>` explicitly and are never reachable from handler signatures. Constrained multipart
+arrays are validated through get-only, presence-aware projections, which `[AsParameters]` ignores and
+the validation generator validates. Numeric and enum arrays bind through separate, unannotated storage
+properties; their projected values are null when absent. String arrays are read from the form, and an
+absent file list is null for validation (handlers still receive the existing empty file list). This keeps
+`minItems` from making optional fields required. Missing required
 multipart fields are answered first (see above), then binding failures (with the runtime binder, a failed
 enum binding still runs the filters before its 400); the validation filter then runs before the handler.
 Endpoints mapped in another

@@ -62,7 +62,8 @@ public class MultipartValidationAttributeTests
         {
             Assert.That(mapping, Does.Contain($"{Indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"title\")]\n{Indent}[global::System.ComponentModel.DataAnnotations.MinLength(3)]\n{Indent}public string? Title {{ get; init; }}"));
             Assert.That(mapping, Does.Contain($"{Indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"count\")]\n{Indent}[global::System.ComponentModel.DataAnnotations.Range(1, 10)]\n"));
-            Assert.That(mapping, Does.Contain($"{Indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"scores\")]\n{Indent}[global::System.ComponentModel.DataAnnotations.MaxLength(2)]\n"));
+            Assert.That(mapping, Does.Contain($"{Indent}[global::System.ComponentModel.DataAnnotations.MaxLength(2)]\n{Indent}public int[]? Scores => (Form.ContainsKey(\"scores\") ? ScoresBound : null);"));
+            Assert.That(mapping, Does.Contain($"{Indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"scores\")]\n{Indent}public int[]? ScoresBound {{ get; init; }}"));
             Assert.That(mapping, Does.Contain($"{Indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"details.name\")]\n{Indent}[global::System.ComponentModel.DataAnnotations.MaxLength(5)]\n{Indent}public string? Details_Name {{ get; init; }}"));
         });
     }
@@ -76,7 +77,7 @@ public class MultipartValidationAttributeTests
         {
             // Not bound (the .NET 10 string[] form-binding defect), but visible to validation.
             Assert.That(mapping, Does.Contain("[global::System.ComponentModel.DataAnnotations.MaxLength(2)]\n            public string[]? Tags => MinimalOpenApiGeneratedEndpointRouteBuilderExtensions.GetFormStrings(Form, \"tags\");"));
-            Assert.That(mapping, Does.Contain("[global::System.ComponentModel.DataAnnotations.MaxLength(1)]\n            public global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile> Attachments => Form.Files.GetFiles(\"attachments\");"));
+            Assert.That(mapping, Does.Contain("[global::System.ComponentModel.DataAnnotations.MaxLength(1)]\n            public global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile>? Attachments => Form.Files.GetFiles(\"attachments\") is { Count: > 0 } files ? files : null;"));
             Assert.That(mapping, Does.Not.Contain("public string[]? Labels =>"), "unconstrained arrays need no property");
             Assert.That(mapping, Does.Not.Contain("FromForm(Name = \"tags\")"));
         });

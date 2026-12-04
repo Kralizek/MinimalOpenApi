@@ -66,7 +66,8 @@ public sealed class UploadEndpoint : UploadEndpointBase
             $"tags={CreateItemEndpoint.List(request.Tags)}",
             $"document={request.Document.FileName}",
             $"attachments={CreateItemEndpoint.List(request.Attachments?.Select(static f => f.FileName))}",
-            $"details={CreateItemEndpoint.Show(request.Details?.Name)}"));
+            $"details={CreateItemEndpoint.Show(request.Details?.Name)}",
+            $"states={CreateItemEndpoint.List(request.States)}"));
 }
 
 public sealed class UploadEndpointConfiguration : UploadEndpointConfigurationBase

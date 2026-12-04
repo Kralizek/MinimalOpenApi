@@ -93,7 +93,7 @@ internal sealed class EnumBindingEmitter
         {
             var formRecords = MultipartFormModel.Create(
                 TypeMapper.GetInlineRequestBodyTypeName(), operation.RequestBody!.Schema!, directionality, schemas, [], _contractsNamespace);
-            form = new MultipartFormBinding(this, handlerType, formRecords);
+            form = new MultipartFormBinding(this, handlerType, formRecords, schemas);
         }
 
         if (path.Count == 0 && !bindParameters && form is null)
@@ -202,7 +202,9 @@ internal sealed class OperationBinding
     public string ProjectParameters(string variable) => Project(variable, $"{_handlerType}.Parameters", nullable: false);
 
     /// <summary>The expression projecting the bound multipart model <paramref name="variable"/> to the handler's record.</summary>
-    public string ProjectForm(string variable) => Project(variable, $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
+    public string ProjectForm(string variable) => Project(
+        Form is { RequiresComplexBinding: true } ? $"({variable} ?? new {FormType}())" : variable,
+        $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
 
     // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly: their properties are named
     // after authored parameters and fields, so a public method could collide with one of them.

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 
 namespace MinimalOpenAPI.ValidationTests;
@@ -45,7 +46,7 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/search?term=abc&limit=5", "trace"), "200 term=abc;limit=5;trace=trace").SetName("Grouped parameters");
         yield return new TestCaseData(Request.Get("/filter?status=in-progress&term=abc&limit=5", "trace"), "200 status=InProgress;term=abc;limit=5;trace=trace").SetName("Enum-bound grouped parameters");
         yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
-        yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n").SetName("Multipart body");
+        yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
     }
 
     public static IEnumerable<TestCaseData> InvalidRequests()
@@ -117,7 +118,7 @@ public sealed class ValidationTests
         await Assert.MultipleAsync(async () =>
         {
             Assert.That(await SendAsync(_validated, Request.Get("/filter?status=bogus&term=abc")), Is.EqualTo("400"), "an unknown enum value fails binding");
-            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&@document=d.bin")), Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Title" : "200 title=ab;count=null;status=null;scores=null;tags=null;document=d.bin;attachments=[];details=null"));
+            Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&@document=d.bin")), Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Title" : "200 title=ab;count=null;status=null;scores=null;tags=null;document=d.bin;attachments=[];details=null;states=null"));
             Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=abc")), Is.EqualTo("400 errors:document"), "missing required fields are reported as before");
         });
     }
@@ -136,6 +137,63 @@ public sealed class ValidationTests
             Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=ab&count=30&details.name=toolong")), Is.EqualTo("400 errors:document"));
             Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls), "the handler must not run");
         });
+    }
+
+    [Test]
+    public async Task Omitted_optional_arrays_are_validated_as_the_values_received_by_the_handler()
+    {
+        var request = Request.PostForm("/uploads", "title=abc&@document=d.bin");
+        const string Expected = "200 title=abc;count=null;status=null;scores=null;tags=null;document=d.bin;attachments=[];details=null;states=null";
+
+        Assert.That(await SendAsync(_validated, request), Is.EqualTo(Expected));
+        Assert.That(await SendAsync(_unvalidated, request), Is.EqualTo(Expected));
+    }
+
+    [TestCase("states=active&states=in-progress", "states=[Active,InProgress]")]
+    [TestCase("states=active&states=in-progress&states=active", "400 errors:States")]
+    public async Task Optional_enum_arrays_are_validated_when_present(string form, string expected)
+    {
+        var result = await SendAsync(_validated, Request.PostForm("/uploads", "title=abc&@document=d.bin&" + form));
+        if (expected.StartsWith("400", StringComparison.Ordinal) && GeneratedEndpointsValidated)
+            Assert.That(result, Is.EqualTo(expected));
+        else
+            Assert.That(result, Does.StartWith("200 ").And.Contains(expected.StartsWith("400", StringComparison.Ordinal) ? "states=[Active,InProgress,Active]" : expected));
+    }
+
+    [TestCase(false, false, "401")]
+    [TestCase(true, false, "400 errors:document")]
+    [TestCase(true, true, "401")]
+    public async Task Group_filter_precedence_is_preserved_without_validation(bool validation, bool disableValidation, string expected)
+    {
+        await using var host = await TestHost.StartAsync(validation, rejectInFilter: true, disableValidation);
+        var calls = HandlerCalls.Count("UploadEndpoint");
+
+        Assert.That(await SendAsync(host, Request.PostForm("/uploads", "title=ab")), Is.EqualTo(expected));
+        Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls));
+    }
+
+    [TestCase(true, 2)]
+    [TestCase(false, 1)]
+    public void Multipart_mapping_remains_intercepted_under_the_required_field_wrappers(bool validation, int expectedWrappers)
+    {
+        var host = validation ? _validated : _unvalidated;
+        var endpoint = host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>().Single(static endpoint => endpoint.RoutePattern.RawText == "/uploads");
+        Delegate inner = endpoint.RequestDelegate!;
+        var wrappers = 0;
+        while (inner.Target?.GetType().GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is { } field)
+        {
+            inner = (Delegate)field.GetValue(inner.Target)!;
+            wrappers++;
+        }
+#if MOA_RDG && !MOA_SINGLE_PHASE
+        const bool ExpectedInterception = true;
+#else
+        const bool ExpectedInterception = false;
+#endif
+        Assert.That(wrappers, Is.EqualTo(expectedWrappers));
+        Assert.That(inner.Method.DeclaringType?.FullName?.StartsWith("Microsoft.AspNetCore.Http.Generated.", StringComparison.Ordinal),
+            Is.EqualTo(ExpectedInterception));
     }
 
     [Test]

@@ -8,6 +8,25 @@ using MinimalOpenAPI.FormBindingTests.Multipart.Endpoints;
 
 namespace MinimalOpenAPI.FormBindingTests;
 
+public sealed record PostalAddress(string Street, string City);
+
+public sealed class SubmitMappedEndpoint : SubmitMappedEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitMappedEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = $"to={request.To.Street}/{request.To.City};copies={SubmitAllEndpoint.List(request.Copies?.Select(static a => $"{a.Street}/{a.City}"))};state={request.State}",
+        }));
+    }
+}
+
+public sealed class SubmitMappedEndpointConfiguration : SubmitMappedEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
 // Ordinary handlers written against the public handler-facing request records: they must compile and behave
 // the same whatever the endpoint mapping binds.
 

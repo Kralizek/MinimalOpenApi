@@ -114,8 +114,7 @@ public sealed class MultipartEndpointTests
             .OfType<RouteEndpoint>()
             .Single(e => e.RoutePattern.RawText == path);
 
-        // The required-field check and the antiforgery rejection wrap the framework's request delegate in closures
-        // capturing it as "inner".
+        // Without AddValidation() only the antiforgery rejection wraps the framework's delegate.
         Delegate inner = endpoint.RequestDelegate!;
         var wrappers = 0;
         while (inner.Target?.GetType().GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is { } field)
@@ -124,8 +123,21 @@ public sealed class MultipartEndpointTests
             wrappers++;
         }
 
-        Assert.That(wrappers, Is.EqualTo(2));
+        Assert.That(wrappers, Is.EqualTo(1));
         Assert.That(IsGenerated(inner), Is.EqualTo(GeneratedMappingsIntercepted), inner.Method.DeclaringType?.FullName);
+    }
+
+    [Test]
+    public void MappedMultipartMapping_UsesTheRuntimeBinder()
+    {
+        var endpoint = _host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Single(e => e.RoutePattern.RawText == "/forms/mapped");
+        var inner = (Delegate)endpoint.RequestDelegate!.Target!.GetType()
+            .GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
+            .GetValue(endpoint.RequestDelegate.Target)!;
+
+        Assert.That(IsGenerated(inner), Is.False);
     }
 
     [Test]
