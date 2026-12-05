@@ -587,13 +587,22 @@ A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generat
 
 Class libraries that generate endpoints enable the Request Delegate Generator for themselves, because it only intercepts `Map*` calls compiled in the same project and the SDK enables it only in the project that sets `PublishAot`. The host still only needs `<PublishAot>true</PublishAot>`; this works for full API libraries, several libraries, and `Generate="Endpoints"` libraries over a Contracts library. Set `<EnableRequestDelegateGenerator>false</EnableRequestDelegateGenerator>` in a library to opt out. A `PublishAot` or `PublishTrimmed` host that references a library whose endpoints were not intercepted (opted out, or built with a compiler without pre-compilation source output) gets warning `MOA028`.
 
-Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
+Two-phase generation is a prerequisite for Native AOT and trimming. With it, `<PublishAot>true</PublishAot>` (or `PublishTrimmed`) is the only configuration needed, and the packed package is verified natively, over HTTP, in these configurations ([#128](https://github.com/Kralizek/MinimalOpenApi/issues/128), [details](docs/native-aot-phase5.md)):
+
+- **Compiler host:** .NET SDK 10.0.400 or later (Roslyn 5.9, for example 10.0.404) or the .NET 11 SDK. Native schema unions need the .NET 11 SDK (C# 15). Earlier SDKs (for example 10.0.100) generate in a single phase: JIT only, with `MOA027` in the application or `MOA028` in a host referencing such a library.
+- **Targets:** `net10.0` and `net11.0`, published with `PublishAot` (Native AOT) or `PublishTrimmed` (self-contained, trimmed CoreCLR), with ILLink and ILC warnings treated as errors.
+- **Layouts:** a single application; full API class libraries with a thin host; several libraries; `Generate="Endpoints"` over a Contracts library.
+- **Not supported:** multipart forms that fall back to the framework's complex form mapper (`MOA029`), libraries whose endpoints were not intercepted (`MOA028`), and single-phase generation (`MOA027`). Their warnings are the contract: do not suppress them.
+
+A framework trimming defect, unrelated to MinimalOpenAPI, can stop a `PublishTrimmed` (not Native AOT) application from starting with `TypeLoadException: Method 'GetEnumerator' in type 'X509Certificate2Collection' ... does not have an implementation`. A handwritten `WebApplication.CreateSlimBuilder` application reproduces it with .NET 10.0.15 and 11.0.0 runtime packs. See [the phase 5 notes](docs/native-aot-phase5.md#framework-reproduction-trimmed-startup) for the workaround.
+
+Two differences from single-phase generation:
 
 - With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
 - In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400) before the handler runs. This covers JSON bodies, parameters and multipart form fields, the same way on .NET 10 and .NET 11. Single-phase generation does not, as before. See [Validation](#validation) for what is and is not validated.
 - A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
 
-The [phase 5 baseline and design checkpoint](docs/native-aot-phase5.md) records actual packed-package native execution, remaining blockers and the proposed mapped-form construction design. The focused native smoke gate publishes an executable with `PublishAot=true`, verifies RDG interception and exercises its HTTP responses. It is not certification of every supported JIT contract shape or project layout. In particular, keep the mapped-complex multipart and class-library limitations above in mind; do not suppress their warnings to obtain a successful publish.
+The [phase 5 notes](docs/native-aot-phase5.md) record the certification matrix, the evidence and the remaining limitations. CI publishes the packed package natively and trimmed and checks every generated mapping's Request Delegate Generator interception, then runs the binaries over HTTP. The checks cover parameters, enums, JSON with application converters, contexts and modifiers, unions, typed problems, mapped types (including factories), nested multipart forms with files, antiforgery, filters, validation on and off, and schema publishing.
 
 ## Samples
 
