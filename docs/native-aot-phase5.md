@@ -204,8 +204,13 @@ the endpoints are built with reflection. A dedicated MOA warning is a possible f
 
 `scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call site in
 `*.EndpointMapping.g.cs` (`MapGet` through `MapOptions` and `MapMethods`) is the target of exactly one RDG
-`InterceptsLocation`, matched by decoded file name and UTF-16 position. All interceptors of a file must carry one
-content checksum, and locations matching no call site (stale or foreign) fail. Every supplied root must
+`InterceptsLocation`, matched by decoded file name and UTF-16 position. Each interceptor's checksum must equal
+Roslyn's content checksum of the generated file as written (XXH3-128 of its UTF-16 text, line endings preserved,
+so CRLF output is checked correctly), and locations matching no call site or carrying another checksum (stale or
+foreign) fail. Only code is searched: `Map*(` text in comments and string literals, such as an operation
+description, is not a call site. `scripts/test-verify-rdg-interceptions.py` checks these rules on synthetic
+fixtures (CRLF, strings and comments, a consistent but incorrect checksum, missing, duplicate and unknown
+interceptors); CI runs it. The verifier needs the Python `xxhash` package. Every supplied root must
 contain an endpoint-generating compilation, so the class-library smoke test passes one root per project. Negative check: on
 `FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reports 4/5 and fails.
 
