@@ -17,5 +17,10 @@
     <MinimalOpenApiHandler Include="ping" OpenApiFile="..\..\sample\SmokeTest\openapi.yaml"
                           IncludeStatusCodes="401;403" ExcludeStatusCodes="401" />
     <OpenApi Include="problems.yaml" />
+    <!-- Mapped multipart components constructed field by field (#128, phase 5): no complex form mapper. -->
+    <OpenApi Include="forms.yaml" />
+    <MinimalOpenApiType Include="Contact" ClrType="MinimalOpenAPI.Samples.SmokeTest.ContactCard" OpenApiFile="forms.yaml" />
+    <MinimalOpenApiType Include="Pass" ClrType="MinimalOpenAPI.Samples.SmokeTest.PassCard" OpenApiFile="forms.yaml" />
+    <MinimalOpenApiType Include="ScoreList" ClrType="MinimalOpenAPI.Samples.SmokeTest.ScoreList" OpenApiFile="forms.yaml" />
   </ItemGroup>
 </Project>

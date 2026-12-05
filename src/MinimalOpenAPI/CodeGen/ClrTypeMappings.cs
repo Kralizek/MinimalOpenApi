@@ -50,7 +50,14 @@ internal sealed record MappedClrType(string TypeName, bool IsValueType, bool IsS
 /// <param name="Item">The configured item.</param>
 /// <param name="Type">The resolved type, or <see langword="null"/> when <paramref name="Error"/> is set.</param>
 /// <param name="Error">Why <c>ClrType</c> could not be resolved, phrased to follow "which ...".</param>
-internal sealed record ResolvedTypeMapping(TypeMappingItem Item, MappedClrType? Type, string? Error);
+internal sealed record ResolvedTypeMapping(TypeMappingItem Item, MappedClrType? Type, string? Error)
+{
+    /// <summary>
+    /// The type's construction-relevant members, inspected in the regular phase only (the pre-compilation phase cannot
+    /// see the consumer's types), to construct mapped multipart components; <see langword="null"/> when not inspected.
+    /// </summary>
+    public ClrConstructionShape? Construction { get; init; }
+}
 
 /// <summary>Equatable, ordered list of resolved type mappings.</summary>
 internal sealed class ResolvedTypeMappings(IReadOnlyList<ResolvedTypeMapping> items) : IEquatable<ResolvedTypeMappings>
@@ -120,7 +127,10 @@ internal static class ClrTypeMappingResolver
         if (type.IsGenericType)
             return Failed("is a generic type, which MinimalOpenApiType does not support");
 
-        return new ResolvedTypeMapping(item, MappedClrType.FromSymbol(type), null);
+        return new ResolvedTypeMapping(item, MappedClrType.FromSymbol(type), null)
+        {
+            Construction = ClrConstructionShape.FromSymbol(type, compilation),
+        };
 
         ResolvedTypeMapping Failed(string error) => new(item, null, error);
     }

@@ -150,7 +150,7 @@ bash scripts/smoke-test-class-library.sh
 - Also run `MinimalOpenAPI.IntegrationTests` to catch end-to-end regressions.
 - Run the smoke test (pack + build `sample/SmokeTest`) to confirm the packed NuGet artifact still works as a real downstream consumer would experience it.
 - If the handler-facing API of generated code changes (handler bases, their records and result wrappers, contracts, enums, unions), `MinimalOpenAPI.ConsumerTests` fails against `ApiBaseline/handler-facing-api.txt`. Treat that as a public API change: review it, then regenerate the baseline with `MINIMALOPENAPI_UPDATE_API_BASELINE=1 dotnet test tests/MinimalOpenAPI.ConsumerTests`. The baseline must be identical on every target framework and for every generator pipeline.
-- Diagnostics live in `MinimalOpenAPI.Generator`; the codes are `MOA001`–`MOA028` (see `docs/architecture.md` §8).
+- Diagnostics live in `MinimalOpenAPI.Generator`; the codes are `MOA001`–`MOA029` (see `docs/architecture.md` §8).
 
 ### Runtime changes
 - Cover the change with a new or updated test in `MinimalOpenAPI.Runtime.Tests`.

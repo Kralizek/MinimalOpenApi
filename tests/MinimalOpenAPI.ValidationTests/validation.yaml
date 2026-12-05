@@ -116,6 +116,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /profiles:
+    post:
+      operationId: submitProfile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [profile]
+              properties:
+                profile: { $ref: '#/components/schemas/Profile' }
+                pass: { $ref: '#/components/schemas/Pass' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /constrained:
     post:
       operationId: createConstrained
@@ -142,6 +161,18 @@ components:
         id: { type: string, format: uuid, maxLength: 36 }
         numbers: { $ref: '#/components/schemas/Numbers' }
     Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
+    # Mapped to PassCard, created by its IMinimalOpenApiFactory implementation and validated with its own annotations.
+    Pass:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+    # Mapped to ProfileCard, whose own data annotations validate the constructed value.
+    Profile:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        age: { type: integer, format: int32 }
     Item:
       type: object
       required: [name]

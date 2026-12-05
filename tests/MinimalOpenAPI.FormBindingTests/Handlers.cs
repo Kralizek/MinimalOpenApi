@@ -12,6 +12,66 @@ public sealed record PostalAddress(string Street, string City);
 
 public sealed class NumberList : List<int>;
 
+/// <summary>A mapped type with initializers, which the constructed binding preserves for absent fields (#128).</summary>
+public sealed class ContactCard
+{
+    public string? Name { get; set; }
+
+    public string Country { get; set; } = "SE";
+
+    public int Age { get; set; } = -1;
+
+    public ShipmentState? State { get; set; }
+
+    public IReadOnlyList<string>? Tags { get; set; }
+
+    public PostalAddress? Home { get; set; }
+
+    public static int Constructed;
+
+    public ContactCard() => Interlocked.Increment(ref Constructed);
+
+    public override string ToString()
+        => $"{Name ?? "null"}/{Country}/{Age}/{State?.ToString() ?? "null"}/{SubmitAllEndpoint.List(Tags)}/{(Home is null ? "null" : $"{Home.Street}|{Home.City}")}";
+}
+
+/// <summary>A mapped type that cannot be constructed from its schema (an optional field is init-only): bound at run time.</summary>
+public sealed class Badge
+{
+    public string? Label { get; init; } = "none";
+}
+
+public sealed class SubmitConstructedEndpoint : SubmitConstructedEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitConstructedEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = $"to={request.To.Street}/{request.To.City};contact={request.Contact?.ToString() ?? "null"};numbers={SubmitAllEndpoint.List(request.Numbers?.Select(static n => n.ToString(CultureInfo.InvariantCulture)))};details.contact={request.Details?.Contact?.ToString() ?? "null"}",
+        }));
+    }
+}
+
+public sealed class SubmitConstructedEndpointConfiguration : SubmitConstructedEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
+public sealed class SubmitFallbackEndpoint : SubmitFallbackEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitFallbackEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo { Summary = $"badge={request.Badge.Label ?? "null"}" }));
+    }
+}
+
+public sealed class SubmitFallbackEndpointConfiguration : SubmitFallbackEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
+
 public sealed class SubmitMappedEndpoint : SubmitMappedEndpointBase
 {
     public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
@@ -151,4 +211,60 @@ internal static class FormEndpoints
         if (!RequireAntiforgery)
             endpoint.DisableAntiforgery();
     }
+}
+
+/// <summary>
+/// An immutable mapped type created by its factory (#128): a private constructor and an explicit static
+/// implementation, which MinimalOpenAPI calls with the generated <see cref="PlaceFactoryInput"/>.
+/// </summary>
+public sealed class Place : IMinimalOpenApiFactory<Place, PlaceFactoryInput>
+{
+    public static int Created;
+
+    private Place(string name, string city, int visits, ShipmentState? state)
+        => (Name, City, Visits, State) = (name, city, visits, state);
+
+    public string Name { get; }
+
+    public string City { get; }
+
+    public int Visits { get; }
+
+    public ShipmentState? State { get; }
+
+    // The factory owns the defaults of absent values.
+    static Place IMinimalOpenApiFactory<Place, PlaceFactoryInput>.Create(PlaceFactoryInput input)
+    {
+        Interlocked.Increment(ref Created);
+        return new Place(input.Name, input.City ?? "Stockholm", input.Visits ?? 0, input.State);
+    }
+
+    public override string ToString() => $"{Name}/{City}/{Visits}/{State?.ToString() ?? "null"}";
+}
+
+/// <summary>A mapped primitive collection created by its factory from the posted items.</summary>
+public sealed class Tally : IMinimalOpenApiFactory<Tally, int[]>
+{
+    private Tally(int total) => Total = total;
+
+    public int Total { get; }
+
+    public static Tally Create(int[] input) => new(input.Sum());
+}
+
+public sealed class SubmitFactoryEndpoint : SubmitFactoryEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitFactoryEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo
+        {
+            Summary = $"place={request.Place};tally={request.Tally?.Total.ToString(CultureInfo.InvariantCulture) ?? "null"}",
+        }));
+    }
+}
+
+public sealed class SubmitFactoryEndpointConfiguration : SubmitFactoryEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
 }

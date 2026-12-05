@@ -262,6 +262,18 @@ internal static class DiagnosticDescriptors
     /// An application published with Native AOT or trimming references a library whose generated endpoints were
     /// compiled without the Request Delegate Generator.
     /// </summary>
+    /// <summary>
+    /// MOA029: a multipart operation is bound by the framework's reflection-based complex form mapper, which Native AOT
+    /// and trimming do not support, in a project published with either. JIT applications keep that binding unchanged.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MultipartRuntimeBinding = new(
+        id: "MOA029",
+        title: "Multipart form bound with reflection at run time",
+        messageFormat: "The multipart form of operation '{0}' is bound by the framework's complex form mapper, which Native AOT and trimming do not support, because {1}. Bind the form field by field: map the component to a type MinimalOpenAPI can construct (an accessible constructor, and an assignable member of the same name and type for each property of the schema), or avoid arrays of objects, dictionaries and allOf in the form.",
+        category: "MinimalOpenAPI",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor ReferencedEndpointsNotNativeAotCompatible = new(
         id: "MOA028",
         title: "Referenced generated endpoints do not support Native AOT",

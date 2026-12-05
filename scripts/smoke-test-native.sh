@@ -49,7 +49,7 @@ fi
 rdg="$(find "$out/generated" -path '*RequestDelegateGenerator*' -name '*.cs' | head -1)"
 [[ -n "$rdg" ]] || { echo "RDG emitted no interceptors" >&2; exit 1; }
 count="$(grep -c 'InterceptsLocationAttribute(1,' "$rdg")"
-[[ "$count" == 6 ]] || { echo "Expected 6 RDG interceptions, got $count" >&2; exit 1; }
+[[ "$count" == 7 ]] || { echo "Expected 7 RDG interceptions, got $count" >&2; exit 1; }
 echo "RDG interceptions: $count"
 
 binary="$out/publish/MinimalOpenAPI.NativeAotSmoke"
@@ -113,6 +113,21 @@ for validation in false true; do
   expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid","small":2,"negative":-2}'
   expect POST /validated 204 '' -H 'content-type: application/json' \
     --data '{"name":"valid","shortName":"ok","code":"abc","items":[1,2],"tags":["x"]}'
+  # Mapped multipart components constructed field by field: the consumer's initializer, Add method and validation.
+  expect POST /forms/contacts 200 '.text == "Ann/7/1,2"' -F contact.name=Ann -F contact.age=7 -F scores=1 -F scores=2
+  expect POST /forms/contacts 200 '.text == "Ann/-1/"' -F contact.name=Ann
+  expect POST /forms/contacts 400 '' -F contact.name=Ann -F contact.age=x
+  expect POST /forms/contacts 400 '.errors.contact | length > 0' -F scores=1
+  # A mapped type created by its IMinimalOpenApiFactory implementation from the generated input.
+  expect POST /forms/contacts 200 '.text == "Ann/-1//abc:anonymous"' -F contact.name=Ann -F pass.code=abc
+  expect POST /forms/contacts 400 '.errors["pass.code"] | length > 0' -F contact.name=Ann -F pass.holder=Bo
+  if [[ "$validation" == true ]]; then
+    expect POST /forms/contacts 400 '.errors["Contact.Name"] | length > 0' -F contact.name=Annabel
+    expect POST /forms/contacts 400 '.errors["Pass.Code"] | length > 0' -F contact.name=Ann -F pass.code=toolong
+  else
+    expect POST /forms/contacts 200 '.text == "Annabel/-1/"' -F contact.name=Annabel
+    expect POST /forms/contacts 200 '.text == "Ann/-1//toolong:anonymous"' -F contact.name=Ann -F pass.code=toolong
+  fi
   if [[ "$validation" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \

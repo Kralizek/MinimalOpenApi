@@ -745,13 +745,44 @@ internal static class DocumentGenerationEngine
         output.AddSource(InfrastructureHintName(input.SpecName, "JsonContext"), JsonContextGenerator.Generate(input.RootNamespace, input.SpecName, context.PayloadTypes));
     }
 
-    /// <summary>Emits the endpoint mapping of a document.</summary>
-    internal static void EmitEndpointMapping(GenerationOutput output, DocumentPlan plan)
+    /// <summary>
+    /// Emits the endpoint mapping of a document; with <paramref name="shapes"/> (the regular phase), also the
+    /// implementation of its partial methods. Returns the operations bound by the framework's complex form mapper.
+    /// </summary>
+    /// <summary>
+    /// Emits, in the regular phase of the project that declares the mappings, the input records of the mapped object
+    /// schemas whose CLR types implement <c>IMinimalOpenApiFactory&lt;TSelf, TInput&gt;</c> with that input.
+    /// </summary>
+    internal static void EmitFactoryInputs(GenerationOutput output, DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape> shapes)
     {
         var input = plan.Input;
-        var mappingSource = EndpointMappingGenerator.Generate(plan.Operations, input.RootNamespace, input.SpecName, plan.Directionality,
-            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis);
-        output.AddSource(InfrastructureHintName(input.SpecName, "EndpointMapping"), mappingSource);
+        var collisions = new List<string>();
+        var source = MappedFormConstruction.GenerateFactoryInputs(plan.ContractsNamespace, input.Document.Schemas, plan.Directionality,
+            plan.MappedTypes, shapes, collisions);
+        foreach (var collision in collisions)
+        {
+            output.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.GeneratedSymbolCollision, CreateOpenApiLocation(input.Path), collision));
+        }
+
+        if (source is not null)
+            output.AddSource(InfrastructureHintName(input.SpecName, "FactoryInputs"), source, GeneratedSourceKind.Registration);
+    }
+
+    internal static EndpointMappingGenerator.Result PlanEndpointMapping(
+        DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes = null)
+    {
+        var input = plan.Input;
+        return EndpointMappingGenerator.Generate(plan.Operations, input.RootNamespace, input.SpecName, plan.Directionality,
+            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis, shapes);
+    }
+
+    internal static void EmitEndpointMapping(GenerationOutput output, DocumentPlan plan, EndpointMappingGenerator.Result mapping)
+    {
+        var specName = plan.Input.SpecName;
+        output.AddSource(InfrastructureHintName(specName, "EndpointMapping"), mapping.Mapping);
+        if (mapping.Construction is not null)
+            output.AddSource(InfrastructureHintName(specName, "MappedForms"), mapping.Construction, GeneratedSourceKind.Registration);
     }
 
     internal static bool TryParseGenerationLayers(string? value, out GenerationLayers layers)
