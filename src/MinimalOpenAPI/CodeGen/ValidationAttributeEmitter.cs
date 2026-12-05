@@ -68,46 +68,47 @@ internal static class ValidationAttributeEmitter
         }
 
         // ── Numeric constraints ───────────────────────────────────────────
-        if (type is "integer" or "number")
+        if (type == "integer")
         {
-            var exact = type == "integer" && IsInt64(schema);
-            var hasMin = HasNumericBound(schema.Minimum, schema.MinimumLiteral, exact);
-            var hasMax = HasNumericBound(schema.Maximum, schema.MaximumLiteral, exact);
+            var hasMin = HasNumericBound(schema.Minimum, schema.MinimumLiteral);
+            var hasMax = HasNumericBound(schema.Maximum, schema.MaximumLiteral);
 
             if (hasMin || hasMax)
             {
-                if (exact)
+                // One lossless calculation for every integral CLR representation: authored bounds are rounded
+                // inward exactly, then intersected with the range of the generated CLR type.
+                var int64 = IsInt64(schema);
+                BigInteger clrMin = int64 ? long.MinValue : int.MinValue;
+                BigInteger clrMax = int64 ? long.MaxValue : int.MaxValue;
+                var min = hasMin ? BigInteger.Max(RoundIntegralBound(schema.MinimumLiteral, schema.Minimum, roundUp: true), clrMin) : clrMin;
+                var max = hasMax ? BigInteger.Min(RoundIntegralBound(schema.MaximumLiteral, schema.Maximum, roundUp: false), clrMax) : clrMax;
+
+                if (min > max)
                 {
-                    var min = hasMin ? RoundIntegralBound(schema.MinimumLiteral, schema.Minimum, roundUp: true) : long.MinValue;
-                    var max = hasMax ? RoundIntegralBound(schema.MaximumLiteral, schema.Maximum, roundUp: false) : long.MaxValue;
-                    if (min > long.MaxValue || max < long.MinValue || min > max)
-                    {
-                        min = long.MaxValue;
-                        max = long.MinValue;
-                    }
-                    else
-                    {
-                        min = BigInteger.Max(min, long.MinValue);
-                        max = BigInteger.Min(max, long.MaxValue);
-                    }
-                    yield return $"{indent}[global::MinimalOpenAPI.Int64Range({FormatInt64(min)}, {FormatInt64(max)})]";
+                    // No value of the CLR type satisfies the authored bounds; supplied values are always rejected.
+                    yield return $"{indent}[global::MinimalOpenAPI.Int64Range(long.MaxValue, long.MinValue)]";
                 }
-                else if (type == "integer" && FitsInt32(schema.Minimum, hasMin) && FitsInt32(schema.Maximum, hasMax))
+                else if (int64)
                 {
-                    var min = hasMin
-                        ? FormatInteger(schema.Minimum!.Value)
-                        : "int.MinValue";
-                    var max = hasMax
-                        ? FormatInteger(schema.Maximum!.Value)
-                        : "int.MaxValue";
-                    yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({min}, {max})]";
+                    yield return $"{indent}[global::MinimalOpenAPI.Int64Range({FormatInt64(min)}, {FormatInt64(max)})]";
                 }
                 else
                 {
-                    var min = hasMin ? FormatDouble(schema.Minimum!.Value) : "double.MinValue";
-                    var max = hasMax ? FormatDouble(schema.Maximum!.Value) : "double.MaxValue";
-                    yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({min}, {max})]";
+                    // The built-in Range(int, int) compares integers directly and is trimming-safe.
+                    yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({FormatInt32(min)}, {FormatInt32(max)})]";
                 }
+            }
+        }
+        else if (type == "number")
+        {
+            var hasMin = schema.Minimum is { } minimum && !double.IsNaN(minimum) && !double.IsInfinity(minimum);
+            var hasMax = schema.Maximum is { } maximum && !double.IsNaN(maximum) && !double.IsInfinity(maximum);
+
+            if (hasMin || hasMax)
+            {
+                var min = hasMin ? FormatDouble(schema.Minimum!.Value) : "double.MinValue";
+                var max = hasMax ? FormatDouble(schema.Maximum!.Value) : "double.MaxValue";
+                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({min}, {max})]";
             }
         }
 
@@ -125,17 +126,20 @@ internal static class ValidationAttributeEmitter
     private static bool IsInt64(OpenApiSchema schema) =>
         string.Equals(schema.Format, "int64", StringComparison.OrdinalIgnoreCase);
 
-    private static bool FitsInt32(double? bound, bool present) =>
-        !present || (bound!.Value >= int.MinValue && bound.Value <= int.MaxValue);
-
+    /// <summary>
+    /// Whether two integer schemas permit the same integral bounds. The comparison is exact and independent of
+    /// the CLR representation, so equivalent spellings (<c>1</c>, <c>1.0</c>, <c>1e0</c>) are equal while
+    /// distinct values that collapse to the same <see cref="double"/> are not.
+    /// </summary>
     internal static bool HaveEquivalentIntegralBounds(OpenApiSchema left, OpenApiSchema right) =>
-        !string.Equals(left.Type, "integer", StringComparison.OrdinalIgnoreCase) || !IsInt64(left) || !IsInt64(right)
+        !string.Equals(left.Type, "integer", StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(right.Type, "integer", StringComparison.OrdinalIgnoreCase)
         || (EquivalentBound(left.Minimum, left.MinimumLiteral, right.Minimum, right.MinimumLiteral, roundUp: true)
             && EquivalentBound(left.Maximum, left.MaximumLiteral, right.Maximum, right.MaximumLiteral, roundUp: false));
 
-    private static bool HasNumericBound(double? value, string? literal, bool exact) =>
+    private static bool HasNumericBound(double? value, string? literal) =>
         (value.HasValue && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value))
-        || (exact && IsNumericLiteral(literal));
+        || IsNumericLiteral(literal);
 
     private static bool IsNumericLiteral(string? literal) =>
         literal is not null && Regex.IsMatch(literal.Trim(),
@@ -143,8 +147,8 @@ internal static class ValidationAttributeEmitter
 
     private static bool EquivalentBound(double? left, string? leftLiteral, double? right, string? rightLiteral, bool roundUp)
     {
-        var hasLeft = HasNumericBound(left, leftLiteral, exact: true);
-        var hasRight = HasNumericBound(right, rightLiteral, exact: true);
+        var hasLeft = HasNumericBound(left, leftLiteral);
+        var hasRight = HasNumericBound(right, rightLiteral);
         return hasLeft == hasRight && (!hasLeft || RoundIntegralBound(leftLiteral, left, roundUp) == RoundIntegralBound(rightLiteral, right, roundUp));
     }
 
@@ -187,15 +191,10 @@ internal static class ValidationAttributeEmitter
 
     private static string UnanchoredPattern(string pattern) => "(?s:.*?)(?:" + pattern + ")(?s:.*)";
 
-    private static string FormatInteger(double value)
-    {
-        // Clamp to long range to avoid OverflowException for extreme values.
-        if (value <= (double)long.MinValue)
-            return "int.MinValue";
-        if (value >= (double)long.MaxValue)
-            return "int.MaxValue";
-        return ((long)value).ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
+    private static string FormatInt32(BigInteger value) =>
+        value == int.MinValue ? "int.MinValue"
+        : value == int.MaxValue ? "int.MaxValue"
+        : value.ToString(CultureInfo.InvariantCulture);
 
     private static string FormatDouble(double value)
     {

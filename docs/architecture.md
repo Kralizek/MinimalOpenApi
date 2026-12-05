@@ -896,13 +896,17 @@ Endpoints mapped in another
 project, such as a class library, are not seen by the host's validation generator, and neither is
 single-phase generation.
 
-For `integer`/`int64`, both parsers retain `MinimumLiteral` and `MaximumLiteral` alongside the existing
+For every `integer` schema, both parsers retain `MinimumLiteral` and `MaximumLiteral` alongside the existing
 `double?` model properties. Schema cloning preserves these literals, and `allOf` conflict checks compare
-their exact integral bounds rather than rounded doubles alone. Generation rounds lower bounds up and
-upper bounds down using decimal digits/exponents and bounded `BigInteger` arithmetic, intersects with
-the `long` range, then emits the runtime `Int64RangeAttribute`. Its validation compares boxed `long`
-values directly, so ASP.NET Core's generated validation remains trim/AOT-safe at 2^53 and the signed
-64-bit limits. An empty intersection rejects supplied values but accepts null, preserving optionality.
+their exact integral bounds rather than rounded doubles alone. One calculation serves both integral CLR
+representations: generation rounds lower bounds up and upper bounds down using decimal digits/exponents and
+bounded `BigInteger` arithmetic, then intersects the result with the range of the generated CLR type (`int`
+for `int32` or no format, `long` for `int64`). An `int64` range emits the runtime `Int64RangeAttribute`, whose
+validation compares boxed `long` values directly, so ASP.NET Core's generated validation remains trim/AOT-safe
+at 2^53 and the signed 64-bit limits. A non-empty `int` range emits the built-in, trimming-safe
+`Range(int, int)`; fractional bounds are no longer truncated toward zero (`minimum: 1.5` rejects `1`). An empty
+intersection, for either type, emits `Int64RangeAttribute(long.MaxValue, long.MinValue)`, which rejects every
+supplied `int` or `long` but accepts null, preserving optionality.
 Existing `Minimum`/`Maximum` accessors remain unchanged for parser consumers; custom parsers should also
 populate the literal properties to preserve authored precision.
 

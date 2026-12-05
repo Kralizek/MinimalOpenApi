@@ -339,6 +339,75 @@ public class ValidationAttributeTests
         }
     }
 
+    // int32 shares the exact calculation: fractional bounds round inward (never truncate toward zero), the result
+    // is intersected with the int range, and an empty intersection rejects every supplied value.
+    [TestCase("1.5", "10", "global::System.ComponentModel.DataAnnotations.Range(2, 10)")]
+    [TestCase("-1.5", "-0.5", "global::System.ComponentModel.DataAnnotations.Range(-1, -1)")]
+    [TestCase("-10.5", "-1.5", "global::System.ComponentModel.DataAnnotations.Range(-10, -2)")]
+    [TestCase("0.1", "0.9", "global::MinimalOpenAPI.Int64Range(long.MaxValue, long.MinValue)")]
+    [TestCase("1.5e1", "2.05E+1", "global::System.ComponentModel.DataAnnotations.Range(15, 20)")]
+    [TestCase("2147483646.5", "1e100", "global::System.ComponentModel.DataAnnotations.Range(int.MaxValue, int.MaxValue)")]
+    [TestCase("-1e100", "-2147483647.5", "global::System.ComponentModel.DataAnnotations.Range(int.MinValue, int.MinValue)")]
+    [TestCase("-2147483648", "2147483647", "global::System.ComponentModel.DataAnnotations.Range(int.MinValue, int.MaxValue)")]
+    [TestCase("2147483648", "9e9", "global::MinimalOpenAPI.Int64Range(long.MaxValue, long.MinValue)")]
+    [TestCase("-9e9", "-2147483649", "global::MinimalOpenAPI.Int64Range(long.MaxValue, long.MinValue)")]
+    [TestCase("2147483647.00000000000000001", "1e10", "global::MinimalOpenAPI.Int64Range(long.MaxValue, long.MinValue)")]
+    [TestCase("1e-1000", "1e1000", "global::System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)")]
+    public void Int32_bounds_use_the_same_exact_inward_rounding(string minimum, string maximum, string expected)
+    {
+        foreach (var format in new[] { "int32", null })
+        {
+            var formatText = format is null ? "" : $", format: {format}";
+            var yaml = $$"""
+                openapi: "3.0.0"
+                info: { title: Exact integers, version: "1" }
+                paths: {}
+                components:
+                  schemas:
+                    Request:
+                      type: object
+                      properties:
+                        value: { type: integer{{formatText}}, minimum: {{minimum}}, maximum: {{maximum}} }
+                """;
+            var jsonFormat = format is null ? "" : $",\"format\":\"{format}\"";
+            var json = """
+                {"openapi":"3.0.0","info":{"title":"Exact integers","version":"1"},"paths":{},
+                 "components":{"schemas":{"Request":{"type":"object","properties":{
+                   "value":{"type":"integer"$format,"minimum":$min,"maximum":$max}
+                 }}}}}
+                """.Replace("$format", jsonFormat).Replace("$min", minimum).Replace("$max", maximum);
+
+            foreach (var file in new[] { ("openapi.yaml", yaml), ("openapi.json", json) })
+            {
+                var (result, _) = GeneratorTestHelper.RunGenerator(NoOpHandlerImpl, [file]);
+                var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+                Assert.That(source, Does.Contain($"[{expected}]"), $"{file.Item1} format={format ?? "(none)"}");
+                Assert.That(source, Does.Contain("public int? Value").Or.Contain("public int Value"), file.Item1);
+            }
+        }
+    }
+
+    [Test]
+    public void One_sided_fractional_int32_bounds_round_inward()
+    {
+        var yaml = """
+            openapi: "3.0.0"
+            info: { title: Exact integers, version: "1" }
+            paths: {}
+            components:
+              schemas:
+                Request:
+                  type: object
+                  properties:
+                    low: { type: integer, format: int32, minimum: 1.5 }
+                    high: { type: integer, format: int32, maximum: -1.5 }
+            """;
+        var (result, _) = GeneratorTestHelper.RunGenerator(NoOpHandlerImpl, [("openapi.yaml", yaml)]);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.Range(2, int.MaxValue)]"));
+        Assert.That(source, Does.Contain("[global::System.ComponentModel.DataAnnotations.Range(int.MinValue, -2)]"));
+    }
+
     [TestCase("9007199254740992", "9007199254740993", true)]
     [TestCase("9007199254740993", "9007199254740993.0", false)]
     public void AllOf_compares_integral_bounds_without_losing_precision_or_rejecting_equivalent_spellings(string first, string second, bool conflict)

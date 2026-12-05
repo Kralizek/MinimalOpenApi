@@ -206,6 +206,17 @@ cloning, rounds fractional bounds inward without decimal/double rounding, and em
 precision conflicts. Empty intersections with the `long` range reject supplied values without making
 optional values required. The existing public `double?` properties remain unchanged.
 
+The phase 5 continuation consolidated `int32` onto the same calculation. Previously the `int` path converted
+`double` bounds with `(long)value`, truncating toward zero: `minimum: 1.5` emitted `Range(1, …)` and accepted
+`1`, and `maximum: -1.5` accepted `-1`. Now one lossless calculation rounds inward and intersects with the
+CLR type's range; non-empty `int` ranges keep the built-in `Range(int, int)` (trimming-safe, still read by
+OpenAPI metadata providers), while empty `int` intersections (for example `0.1..0.9`, or bounds entirely
+outside `int`) use `Int64RangeAttribute`'s empty range instead of `Range(double, double)` or a throwing
+`Range(int, int)` with minimum above maximum. Generator tests cover positive/negative fractional bounds,
+scientific notation, values one beyond each `int` limit, precision beyond `double`, extreme exponents, both
+parsers and absent formats; the native gate posts `small` (`int32`, `1.5..10`), `negative` (no format,
+`maximum: -1.5`) and `impossible` (`int32`, `0.1..0.9`).
+
 Packed production package `0.0.0-phase5.int64` published warning-free to actual net10/net11 win-x64
 native binaries using SDK 11.0.100/MSVC. Both binaries passed HTTP checks for valid exact bounds and
 400 error dictionaries naming all four invalid fields (2^53, upper/lower long limits, and fractional

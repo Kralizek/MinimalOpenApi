@@ -110,18 +110,22 @@ for validation in false true; do
   expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid"}'
   expect POST /validated 204 '' -H 'content-type: application/json' \
     --data '{"name":"valid","exact":9007199254740993,"upper":9223372036854775806,"lower":-9223372036854775807,"fractional":9007199254740993}'
+  expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid","small":2,"negative":-2}'
   expect POST /validated 204 '' -H 'content-type: application/json' \
     --data '{"name":"valid","shortName":"ok","code":"abc","items":[1,2],"tags":["x"]}'
   if [[ "$validation" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \
       -H 'content-type: application/json' --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
+    expect POST /validated 400 '(.errors.Small | length > 0) and (.errors.Negative | length > 0) and (.errors.Impossible | length > 0)' \
+      -H 'content-type: application/json' --data '{"name":"valid","small":1,"negative":-1,"impossible":0}'
     expect POST /validated 400 '(.errors.ShortName | length > 0) and (.errors.Code | length > 0) and (.errors.Items | length > 0) and (.errors.Tags | length > 0)' \
       -H 'content-type: application/json' --data '{"name":"valid","shortName":"x","code":"long","items":[1,2,3],"tags":[]}'
   else
     expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 204 '' -H 'content-type: application/json' \
       --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
+    expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid","small":1,"negative":-1,"impossible":0}'
     expect POST /validated 204 '' -H 'content-type: application/json' \
       --data '{"name":"valid","shortName":"x","code":"long","items":[1,2,3],"tags":[]}'
   fi

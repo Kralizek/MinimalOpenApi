@@ -5,14 +5,18 @@ using System.Globalization;
 
 namespace MinimalOpenAPI;
 
-/// <summary>Validates an inclusive 64-bit integer range without floating-point conversion or reflection.</summary>
+/// <summary>
+/// Validates an inclusive integer range with 64-bit bounds, without floating-point conversion or reflection.
+/// Generated code uses it for <c>int64</c> properties, and for any integer property whose authored bounds
+/// leave no value of its CLR type.
+/// </summary>
 /// <param name="minimum">The inclusive lower bound.</param>
 /// <param name="maximum">The inclusive upper bound. A value below the lower bound represents an empty range.</param>
 [EditorBrowsable(EditorBrowsableState.Never)]
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
 public sealed class Int64RangeAttribute(long minimum, long maximum) : ValidationAttribute(
     minimum > maximum
-        ? "The field {0} has no permitted 64-bit integer value."
+        ? "The field {0} has no permitted integer value."
         : "The field {0} must be between {1} and {2}.")
 {
     /// <summary>The inclusive lower bound.</summary>
@@ -23,7 +27,13 @@ public sealed class Int64RangeAttribute(long minimum, long maximum) : Validation
 
     /// <inheritdoc />
     public override bool IsValid(object? value)
-        => value is null || value is long number && number >= Minimum && number <= Maximum;
+        => value switch
+        {
+            null => true,
+            long number => number >= Minimum && number <= Maximum,
+            int number => number >= Minimum && number <= Maximum,
+            _ => false,
+        };
 
     /// <inheritdoc />
     public override string FormatErrorMessage(string name)
