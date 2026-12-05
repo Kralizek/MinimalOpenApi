@@ -951,6 +951,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
+| **MOA028** | Warning | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or set `EnableRequestDelegateGenerator=false`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`. Not reported in design-time builds. |
 
 ---
 

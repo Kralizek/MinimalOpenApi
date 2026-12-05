@@ -548,6 +548,8 @@ Pre-compilation source output is an **experimental Roslyn API** ([dotnet/roslyn#
 
 A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generates in a single phase gets warning `MOA027`. Not reported in IDE design-time builds.
 
+Class libraries that generate endpoints enable the Request Delegate Generator for themselves, because it only intercepts `Map*` calls compiled in the same project and the SDK enables it only in the project that sets `PublishAot`. The host still only needs `<PublishAot>true</PublishAot>`; this works for full API libraries, several libraries, and `Generate="Endpoints"` libraries over a Contracts library. Set `<EnableRequestDelegateGenerator>false</EnableRequestDelegateGenerator>` in a library to opt out. A `PublishAot` or `PublishTrimmed` host that references a library whose endpoints were not intercepted (opted out, or built with a compiler without pre-compilation source output) gets warning `MOA028`.
+
 Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
 
 - With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
@@ -587,7 +589,7 @@ See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the d
 
 ## Diagnostics
 
-The generator reports stable `MOA001`–`MOA027` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, and Native AOT builds whose generated code other source generators cannot see.
+The generator reports stable `MOA001`–`MOA028` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, Native AOT builds whose generated code other source generators cannot see, and Native AOT or trimmed hosts referencing library endpoints that were not intercepted.
 
 See [`docs/architecture.md`](docs/architecture.md) for the complete diagnostic table and internal design.
 

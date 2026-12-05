@@ -134,7 +134,7 @@ and the freshly packed version `1.2.0-preview.38`; both targets passed every ass
 validation modes. The local package acquisition failure is therefore not a confirmed net11 Linux
 compilation/runtime limitation. The baseline head's build/test, package/native smoke and consumer
 skill CI checks all passed.
-Native library-hosted layouts remain uncertified.
+Native library-hosted layouts are covered by the library RDG increment below.
 
 ### Repository validation for this increment
 
@@ -158,6 +158,57 @@ The first native matrix run exposed a smoke-harness restore issue when overridin
 `TargetFramework`; the consumer now declares both targets and the runner selects the restore target
 explicitly. This was a harness defect, not an MOA native compilation failure. Remote CI must still
 validate the latest PR head before merge.
+
+## Library-hosted endpoints (work package B)
+
+The SDK enables the Request Delegate Generator (RDG) only in the project that sets `PublishAot` or
+`PublishTrimmed`. RDG intercepts `Map*` calls in the compilation that contains them, so mappings
+generated in a referenced class library were never intercepted, and the host's setting cannot
+change that. Interception has to be decided where the mappings are compiled.
+
+`MinimalOpenAPI.targets` therefore enables RDG in every class library (`OutputType=Library`) with an
+`<OpenApi>` item that generates endpoints (no `Generate` metadata, or one containing `Endpoints`),
+unless the project sets `EnableRequestDelegateGenerator` itself. The target runs before the SDK's
+`ResolveOffByDefaultAnalyzers`, so the SDK keeps the ref-pack analyzer, and adds
+`Microsoft.AspNetCore.Http.Generated` to `InterceptorsPreviewNamespaces`. Contracts-only libraries
+and applications are unchanged; the consumer still only sets `<PublishAot>true</PublishAot>` in
+the host. There is no manual mapping, module initializer, assembly scanning or JSON type list.
+
+A library that cannot provide intercepted endpoints records the reason in its
+`[assembly: MinimalOpenApiDocument(..., NativeAotLimitation = "...")]`:
+
+- single-phase generation (compiler without pre-compilation source output, or
+  `MinimalOpenApiPreCompilation=false`);
+- `EnableRequestDelegateGenerator=false` set by the library.
+
+A host that sets `PublishAot` or `PublishTrimmed` reports warning **MOA028** for each referenced
+document with a limitation, naming the library and reason (not in design-time builds). JIT hosts
+are unaffected. RDG enabled automatically in a library does not report MOA027; an explicit
+`EnableRequestDelegateGenerator=true` still does.
+
+`scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call in
+`*.EndpointMapping.g.cs` has an RDG `InterceptsLocation` that decodes to it. Negative check: on
+`FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reports 4/5 and fails.
+
+### Native class-library evidence
+
+`bash scripts/smoke-test-class-library.sh <dir> <port> native <net10.0|net11.0>` publishes
+`sample/ClassLibrarySmokeTest` (two full API libraries, a Contracts/Endpoints split with host
+handlers, and a host document) against the single freshly packed package, from an isolated package
+cache, with `PublishAot`, `--warnaserror` and IL/ILC warnings as errors. It byte-compares the
+resolved package, verifies interceptions in all four compilations, rejects a managed entry
+assembly and runs the HTTP checks against the native binary.
+
+| Configuration, SDK 11.0.100, linux-x64 | Result |
+| --- | --- |
+| net10.0, Native AOT | Pass: no publish warnings; Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1 intercepted; all HTTP checks incl. multipart |
+| net11.0, Native AOT | Pass: the same |
+| net10.0, JIT | Pass (unchanged) |
+
+The split Contracts/Endpoints layout is natively supported here as well, because the Endpoints
+library is an endpoint-generating library. The smoke workflow runs the native mode for both
+targets and uploads the evidence. Generator tests (`LibraryNativeAotTests`) cover the recorded
+limitations and MOA028 in PublishAot, PublishTrimmed, design-time and JIT hosts.
 
 ## Warning inventory and remaining correctness work
 

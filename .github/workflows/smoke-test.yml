@@ -90,6 +90,12 @@ jobs:
           bash scripts/smoke-test-native.sh net10.0 "$RUNNER_TEMP/native-net10"
           bash scripts/smoke-test-native.sh net11.0 "$RUNNER_TEMP/native-net11"
 
+      - name: Native AOT class-library smoke tests
+        # Library-hosted endpoints, intercepted in each library compilation (verified per compilation).
+        run: |
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-native-net10" 5191 native net10.0
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-native-net11" 5192 native net11.0
+
       - name: Upload native smoke evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -100,3 +106,6 @@ jobs:
             ${{ runner.temp }}/native-net*/target.txt
             ${{ runner.temp }}/native-net*/publish.log
             ${{ runner.temp }}/native-net*/run-*.log
+            ${{ runner.temp }}/clib-native-net*.sdk.txt
+            ${{ runner.temp }}/clib-native-net*.publish.log
+            ${{ runner.temp }}/clib-native-net*/host.log
