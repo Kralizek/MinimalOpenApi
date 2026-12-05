@@ -555,6 +555,18 @@ assemblies, with no shims or type forwarding, in one package. The split (branch 
   project-reference development) and generated-file paths are unchanged. `lib/*/MinimalOpenAPI.dll` drops from
   about 480 KB to 43 KB and contains no generator, Roslyn or parser types; the nuspec still declares no
   package dependencies.
+- The boundary is a durable packed-package assertion: `scripts/validate-package.sh` (CI and release) runs
+  `scripts/check-package-assemblies.cs`, a metadata-only check (System.Reflection.Metadata, nothing loaded) that
+  both `lib/` assemblies reference no Roslyn, parser or YamlDotNet assembly, contain no `MinimalOpenAPI.Generator*`
+  type or `[Generator]`, keep the public runtime API (`ServiceCollectionExtensions` with `AddMinimalOpenApi`,
+  `MapMinimalOpenApiEndpoints` and `MapOpenApiSchemas`, `IMinimalOpenApiFactory<,>`, `IHandlerArgument<>`,
+  `MinimalOpenApiDocumentAttribute`, the schema endpoint records) and are marked trimmable; that the analyzer is
+  the netstandard2.0 `MinimalOpenAPI` assembly declaring exactly `MinimalOpenAPI.Generator.MinimalOpenApiGenerator`;
+  and that the nuspec has no package dependency and only the `Microsoft.AspNetCore.App` framework reference per
+  runtime target. A package with the analyzer copied into `lib/net10.0` fails it.
+- **Release decision (maintainer):** this ships in 1.2, not as a forced 2.0. The changelog says explicitly that
+  references to the generator implementation type through `lib/` no longer compile, a technical packaging removal
+  distinct from the supported runtime and handler API, which is unchanged.
 - The generator test suites load the generator next to the runtime services that generated code calls, which
   two assemblies named `MinimalOpenAPI` cannot do in one process. They reference
   `tests/MinimalOpenAPI.Generator.TestAssembly`: the same compiler sources and Roslyn floor (4.11), built for
@@ -575,7 +587,7 @@ All results below were reproduced in this environment (linux-x64, clang). They u
 | Trimmed CoreCLR net10.0 / net11.0, SDK 11.0.100 | `... trimmed` | passed: framework trimmed (CoreLib smaller than the runtime pack's), same HTTP checks |
 | Native AOT net10.0, SDK 10.0.404 (Roslyn 5.9) | `MINIMALOPENAPI_SMOKE_SDK=10.0.404 ... native` | passed: 10/10 (no unions: C# 15 needs the .NET 11 SDK) |
 | SDK 10.0.100 (Roslyn 5.0), PublishAot | manual | MOA027 plus framework IL2026/IL3050 on the unintercepted mappings; `--warnaserror` fails. The SDK's ILCompiler 10.0.0 also fails NuGet audit (NU1903) |
-| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | `scripts/smoke-test-legacy-library.sh` | passed: JIT host serves it; `PublishAot` host reports MOA028 naming the library |
+| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | `scripts/smoke-test-legacy-library.sh` | passed: JIT host serves it; `PublishAot` host reports MOA028 naming the library and giving its single-phase (no pre-compilation) reason, asserted by the script |
 | Class-library layouts native (two full API libraries, Contracts/Endpoints split, host document) | `scripts/smoke-test-class-library.sh <dir> <port> native <tfm>` | passed (d2, net10.0; CI both TFMs) |
 | Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100, default / opt-out / reflection-free | `scripts/generator-orchestration-probe.sh` | passed: interception and reflection-free JSON on 5.9+ only, MOA027 elsewhere |
 | JIT, RDG on/off, two-phase and single phase, reflection-free | `dotnet test` (FormBindingTests(.Rdg), ValidationTests(.Rdg), ReflectionFreeJsonTests, ...) | passed |
