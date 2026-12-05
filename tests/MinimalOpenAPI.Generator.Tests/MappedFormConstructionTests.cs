@@ -298,4 +298,93 @@ public class MappedFormConstructionTests
 
         Assert.That(forms, Does.Contain("if (model.Form.ContainsKey(\"contact.name\"))").And.Contain("value.Name = "));
     }
+
+    private const string AddressField = """
+                name: { type: string }
+                address: { $ref: "#/components/schemas/Address" }
+        """;
+
+    private const string AddressSchema = """
+            Address:
+              type: object
+              properties:
+                street: { type: string }
+        """;
+
+    // An optional nested mapped struct assigned to a non-nullable member or constructor parameter: the absent branch
+    // of the conditional is typed, so the generated code compiles (an untyped null and a struct have no common type).
+    [TestCase("public sealed class ContactCard { public string? Name { get; set; } public AddressValue Address { get; set; } }",
+        TestName = "An optional nested struct assigned to a non-nullable property compiles")]
+    [TestCase("public sealed class ContactCard { public ContactCard(string? name, AddressValue address) => (Name, Address) = (name, address); public string? Name { get; } public AddressValue Address { get; } }",
+        TestName = "An optional nested struct passed to a non-nullable constructor parameter compiles")]
+    public void An_optional_nested_struct_of_a_non_nullable_member_compiles(string contact)
+    {
+        var forms = AssertConstructed(Contract(ContactField, AddressField, extraSchemas: AddressSchema), $$"""
+            namespace Domain
+            {
+                {{contact}}
+                public struct AddressValue { public string? Street { get; set; } }
+            }
+            """, ("Contact", "Domain.ContactCard"), ("Address", "Domain.AddressValue"));
+
+        Assert.That(forms, Does.Contain("(global::Domain.AddressValue?)null"));
+    }
+
+    // Discovery records the members value.Name and value.Add(item) bind to: a base member hidden by a derived member
+    // of another kind is not used, and the form falls back instead of emitting code that does not compile.
+    [Test]
+    public void A_base_property_hidden_by_a_derived_method_falls_back()
+        => AssertFallsBack(Contract(ContactField, NameAndAge), """
+            namespace Domain
+            {
+                public class ContactBase { public string? Name { get; set; } }
+                public sealed class ContactCard : ContactBase
+                {
+                    public new void Name() { }
+                    public int Age { get; set; }
+                }
+            }
+            """, "the schema's field 'name' matches no property, field or constructor parameter");
+
+    [Test]
+    public void A_base_property_hidden_by_a_derived_static_property_falls_back()
+        => AssertFallsBack(Contract(ContactField, NameAndAge), """
+            namespace Domain
+            {
+                public class ContactBase { public string? Name { get; set; } }
+                public sealed class ContactCard : ContactBase
+                {
+                    public static new string? Name { get; set; }
+                    public int Age { get; set; }
+                }
+            }
+            """, "the schema's field 'name' matches no property, field or constructor parameter");
+
+    [Test]
+    public void An_inherited_Add_method_hidden_by_a_derived_property_falls_back()
+        => AssertFallsBack(
+            Contract("                tally: { $ref: \"#/components/schemas/Tally\" }", NameAndAge, extraSchemas: "    Tally: { type: array, items: { type: integer, format: int32 } }"),
+            """
+            namespace Domain
+            {
+                public sealed class ContactCard { public string? Name { get; set; } public int Age { get; set; } }
+                public sealed class Tally : System.Collections.Generic.List<int> { public new int Add { get; set; } }
+            }
+            """,
+            "it is not an enumerable type with an accessible Add(int) method",
+            ("Contact", "Domain.ContactCard"), ("Tally", "Domain.Tally"));
+
+    [Test]
+    public void An_inherited_property_not_hidden_is_still_assigned()
+    {
+        var forms = AssertConstructed(Contract(ContactField, NameAndAge), """
+            namespace Domain
+            {
+                public class ContactBase { public string? Name { get; set; } }
+                public sealed class ContactCard : ContactBase { public int Age { get; set; } }
+            }
+            """);
+
+        Assert.That(forms, Does.Contain("value.Name = "));
+    }
 }

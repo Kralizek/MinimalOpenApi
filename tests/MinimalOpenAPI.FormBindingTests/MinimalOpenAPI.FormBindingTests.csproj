@@ -40,6 +40,8 @@
     <MinimalOpenApiType Include="Tally" ClrType="MinimalOpenAPI.FormBindingTests.Tally" />
     <MinimalOpenApiType Include="NumberList" ClrType="MinimalOpenAPI.FormBindingTests.NumberList" />
     <MinimalOpenApiType Include="Member" ClrType="MinimalOpenAPI.FormBindingTests.MemberCard" />
+    <MinimalOpenApiType Include="Visit" ClrType="MinimalOpenAPI.FormBindingTests.VisitCard" />
+    <MinimalOpenApiType Include="Venue" ClrType="MinimalOpenAPI.FormBindingTests.VenueCard" />
   </ItemGroup>
 
 </Project>

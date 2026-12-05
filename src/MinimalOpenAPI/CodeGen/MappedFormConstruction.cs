@@ -182,12 +182,21 @@ internal sealed record ClrConstructionShape(
             constructors.Add(new ClrConstructor(new EquatableArray<ClrParameter>(parameters), setsRequired, byReference));
         }
 
+        // A member of a more derived type hides the base members of its name, whatever its kind: value.Name must bind
+        // to the member selected here, so a base property hidden by a method, a static member or a nested type of a
+        // derived type is not used (the schema's field then matches no member and the form falls back).
         var members = new Dictionary<string, ClrMember>(StringComparer.Ordinal);
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
         for (var current = named; current is not null; current = current.BaseType)
         {
+            var declared = new HashSet<string>(StringComparer.Ordinal);
             foreach (var member in current.GetMembers())
             {
-                if (member.IsStatic || members.ContainsKey(member.Name) || member.IsImplicitlyDeclared && member is not IPropertySymbol)
+                if (member is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor })
+                    continue;
+                if (!member.IsImplicitlyDeclared || member is IPropertySymbol)
+                    declared.Add(member.Name);
+                if (member.IsStatic || members.ContainsKey(member.Name) || hidden.Contains(member.Name) || member.IsImplicitlyDeclared && member is not IPropertySymbol)
                     continue;
 
                 switch (member)
@@ -204,6 +213,8 @@ internal sealed record ClrConstructionShape(
                         break;
                 }
             }
+
+            hidden.UnionWith(declared);
         }
 
         var adds = ImmutableArray.CreateBuilder<string>();
@@ -212,7 +223,12 @@ internal sealed record ClrConstructionShape(
         {
             for (var current = named; current is not null; current = current.BaseType)
             {
-                foreach (var add in current.GetMembers("Add").OfType<IMethodSymbol>())
+                // A member named Add that is not a method (a property, field, event or nested type) hides the Add
+                // methods of the base types, and value.Add(item) would not call them.
+                var declaredAdd = current.GetMembers("Add");
+                if (declaredAdd.Any(static m => m is not IMethodSymbol))
+                    break;
+                foreach (var add in declaredAdd.OfType<IMethodSymbol>())
                 {
                     // value.Add(item) must bind to it as written: no type argument to infer, no by-reference argument.
                     if (!add.IsStatic && !add.IsGenericMethod && add.Parameters.Length == 1
@@ -359,7 +375,7 @@ internal static class MappedFormConstruction
             if (body is null)
                 return new Plan($"'{Strip(node.ClrType)}' (form field '{node.Path}') cannot be constructed from its schema: {reason}", bodies);
             bodies[node] = body;
-            guards[node] = RequiredPresence(form, node);
+            guards[node] = Guard(form, node);
             usesFactory |= shape.HasFactory;
         }
 
@@ -392,10 +408,18 @@ internal static class MappedFormConstruction
             var (schemaName, mapped) = (entry.Key, entry.Value);
             var name = FactoryInputName(schemaName);
             // A schema generating a type of that name makes the input resolve to it (with pre-compilation output).
+            // The implemented input must name this project's input, namespace included, as PlanFactory matches it:
+            // an input of another document (or project) of the same simple name is not this one.
+            var qualified = contractsNamespace is { Length: > 0 } ns ? $"global::{ns}.{name}" : $"global::{name}";
             if (!shapes.TryGetValue(mapped.TypeName, out var shape)
-                || !shape.FactoryInputs.Any(input => input.Unresolved || SimpleNames(input.Core) == name)
+                || !shape.FactoryInputs.Any(input => NamesInput(input, qualified))
                 || !schemas.TryGetValue(schemaName, out var schema)
                 || !TypeMapper.IsInlineObject(schema))
+                continue;
+
+            // An inline union has no type of its own an input property could be declared as: no input is generated,
+            // and a form using the mapping falls back (PlanFactory).
+            if (schema.Properties.Values.Any(static p => ContainsInlineUnion(p)))
                 continue;
 
             if (!generatedNames.Add(name))
@@ -434,6 +458,14 @@ internal static class MappedFormConstruction
         return header.Append(sb).ToString();
     }
 
+    // Whether a property schema is, or holds as items or values, an inline oneOf/anyOf: those types are generated
+    // only for the DTOs and handler records that use them, not for a factory input.
+    private static bool ContainsInlineUnion(OpenApiSchema schema)
+        => schema.Reference is null
+           && (TypeMapper.IsUnionSchema(schema)
+               || (schema.Items is { } items && ContainsInlineUnion(items))
+               || (schema.AdditionalProperties is { } values && ContainsInlineUnion(values)));
+
     private static string SecurityElementEscape(string text)
         => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
@@ -463,20 +495,28 @@ internal static class MappedFormConstruction
             return $"        return {FactoryHelper}<{node.ClrType}, {candidates[0].Core}>({items} ?? global::System.Array.Empty<{element}>());";
         }
 
-        var expected = FactoryInputName(node.Schema);
-        if (form.GeneratesSchemaType(expected))
+        if (node.Members.FirstOrDefault(static f => ContainsInlineUnion(f.Schema)) is { } union)
         {
-            reason = $"a schema generates the type '{expected}', which is the name of its generated input (MOA014)";
+            reason = $"the schema's field '{union.Name}' is an inline union, which its generated input cannot declare";
             return null;
         }
 
+        var expected = FactoryInputName(node.Schema);
         var qualified = form.ContractsNamespace is { Length: > 0 } ns ? $"global::{ns}.{expected}" : $"global::{expected}";
-        var matches = inputs.Where(i => i.Unresolved ? UnresolvedNames(i.Core, qualified) : i.Core == qualified).ToList();
+        var matches = inputs.Where(i => NamesInput(i, qualified)).ToList();
         if (matches.Count != 1)
         {
             reason = matches.Count == 0
                 ? $"it implements IMinimalOpenApiFactory with the input(s) '{implemented}', but the generated input of schema '{node.Schema}' is '{Strip(qualified)}'"
                 : $"it implements IMinimalOpenApiFactory with several inputs that may name the generated input of schema '{node.Schema}' ('{implemented}')";
+            return null;
+        }
+
+        // Checked once the implemented input names this project's input: an input of another namespace falls back
+        // as a mismatch, without a collision.
+        if (form.GeneratesSchemaType(expected))
+        {
+            reason = $"a schema generates the type '{expected}', which is the name of its generated input (MOA014)";
             return null;
         }
 
@@ -490,6 +530,10 @@ internal static class MappedFormConstruction
         return sb.ToString();
     }
 
+    // Whether an implemented factory input is the generated input of the qualified name.
+    private static bool NamesInput(ClrTypeRef input, string qualified)
+        => input.Unresolved ? UnresolvedNames(input.Core, qualified) : input.Core == qualified;
+
     // Whether a type name written in source, which the compilation could not resolve yet (the input this generator
     // emits in the same pass), names the qualified generated input: as written, with as many qualifiers as it has.
     private static bool UnresolvedNames(string written, string qualified)
@@ -499,13 +543,58 @@ internal static class MappedFormConstruction
         return target == name || target.EndsWith("." + name, StringComparison.Ordinal);
     }
 
-    // Whether the form contains every property the schema of a node requires.
-    private static string RequiredPresence(MultipartFormBinding form, MappedNode node)
+    // Whether the form holds a constructible value of a node: every property its schema requires, no value the wire
+    // checks of the required-field filter reject (an empty value of a field that does not accept one, a repeated
+    // value of a single-valued field), and no present nested component that cannot be constructed itself, even an
+    // optional one. A route-group filter or ASP.NET Core validation can read the argument before the required-field
+    // filter rejects the request, so the construction (or a factory) never sees a value the filter would reject.
+    private static string Guard(MultipartFormBinding form, MappedNode node)
     {
+        const string formAccess = "model." + MultipartFormBinding.FormProperty;
+        var tests = new List<string>();
         if (node.Kind == MappedNodeKind.Collection)
-            return "true";
-        var tests = node.Members.Where(static f => f.IsRequired).Select(f => Presence(form, node, f)).ToList();
+        {
+            if (LeafValidity(node.Items!, formAccess) is { } itemsValid)
+                tests.Add(itemsValid);
+        }
+        else
+        {
+            foreach (var field in node.Members)
+            {
+                var path = node.Path + "." + field.Name;
+                if (form.NodeAt(path) is { } nested)
+                {
+                    var constructible = $"{form.CanConstructMethod(nested)}(model)";
+                    tests.Add(field.IsRequired
+                        ? $"({form.Presence(nested, formAccess)} && {constructible})"
+                        : $"(!({form.Presence(nested, formAccess)}) || {constructible})");
+                    continue;
+                }
+
+                var leaf = form.LeafAt(path);
+                if (field.IsRequired)
+                    tests.Add(MultipartFormBinding.LeafPresence(leaf, formAccess));
+                if (LeafValidity(leaf, formAccess) is { } valid)
+                    tests.Add(valid);
+            }
+        }
+
         return tests.Count == 0 ? "true" : string.Join(" && ", tests);
+    }
+
+    // The wire checks of the required-field filter for a leaf (MultipartRequiredFieldsFilterEmitter), true when the
+    // leaf is absent: no empty value unless the field accepts one, and a single value of a single-valued field.
+    private static string? LeafValidity(MultipartFormBinding.Leaf leaf, string form)
+    {
+        var path = "\"" + leaf.Path.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        var tests = new List<string>();
+        if (leaf.Kind is MultipartFormBinding.LeafKind.Scalar or MultipartFormBinding.LeafKind.Enum
+                or MultipartFormBinding.LeafKind.ScalarArray or MultipartFormBinding.LeafKind.EnumArray
+            && !leaf.AcceptsEmpty)
+            tests.Add($"!{MultipartRequiredFieldsFilterEmitter.HasEmptyValueHelperName}({form}, {path})");
+        if (leaf.Kind is MultipartFormBinding.LeafKind.Scalar or MultipartFormBinding.LeafKind.Enum)
+            tests.Add($"{form}[{path}].Count <= 1");
+        return tests.Count == 0 ? null : string.Join(" && ", tests);
     }
 
     private const string FactoryHelper = "CreateWithFactory";
@@ -715,7 +804,8 @@ internal static class MappedFormConstruction
         if (form.NodeAt(path) is { } nested)
         {
             source = nested.ClrType;
-            return $"{Presence(form, node, field)} ? model.Construct{nested.Property}() : {(field.Nullable ? "null" : "default!")}";
+            // The null branch is typed: an untyped null and a struct have no common type.
+            return $"{Presence(form, node, field)} ? model.Construct{nested.Property}() : {(field.Nullable ? $"({nested.ClrType}?)null" : "default!")}";
         }
 
         source = field.CSharpType.TrimEnd('?');

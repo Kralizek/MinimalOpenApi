@@ -86,6 +86,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  # A mapped type created by its factory, with a required scalar and an optional nested mapped object that has a
+  # required property of its own: the factory is never called with a value the required-field filter rejects.
+  /forms/visits:
+    post:
+      operationId: submitVisit
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [visit]
+              properties:
+                visit: { $ref: '#/components/schemas/Visit' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /forms/fallback:
     post:
       operationId: submitFallback
@@ -219,6 +239,18 @@ components:
         visits: { type: integer, format: int32 }
         state: { $ref: '#/components/schemas/ShipmentState' }
     Tally: { type: array, items: { type: integer, format: int32 } }
+    Visit:
+      type: object
+      required: [id]
+      properties:
+        id: { type: integer, format: int32 }
+        venue: { $ref: '#/components/schemas/Venue' }
+    Venue:
+      type: object
+      required: [street]
+      properties:
+        street: { type: string }
+        zip: { type: integer, format: int32 }
     Member:
       type: object
       required: [id, home]

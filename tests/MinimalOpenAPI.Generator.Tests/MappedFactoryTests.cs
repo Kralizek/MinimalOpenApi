@@ -110,10 +110,36 @@ public class MappedFactoryTests
             Assert.That(forms, Does.Contain("// uploadPlace: bound field by field."));
             Assert.That(forms, Does.Contain("CreateWithFactory<global::Domain.Place, global::App.Places.Contracts.PlaceFactoryInput>"));
             Assert.That(forms, Does.Contain("CreateWithFactory<global::Domain.Tally, int[]>"), "a collection's factory takes the items");
-            Assert.That(forms, Does.Contain("CanConstructUploadPlaceEndpointBinding_Place(MinimalOpenApiEndpointBindings.UploadPlaceEndpointBinding.Request model)\n        => model.Form.ContainsKey(\"place.name\");"),
+            Assert.That(forms, Does.Contain("CanConstructUploadPlaceEndpointBinding_Place(MinimalOpenApiEndpointBindings.UploadPlaceEndpointBinding.Request model)\n        => model.Form.ContainsKey(\"place.name\") && !HasEmptyFormValue(model.Form, \"place.visits\") && model.Form[\"place.visits\"].Count <= 1;"),
                 "the factory is not called without the required properties");
             Assert.That(Source(result, "Places.EndpointMapping.g.cs"), Does.Contain("\"The place.name field is required.\""), "missing required input properties are reported");
         });
+    }
+
+    // An inline union has no type of its own in the input: the input is not generated, and the form falls back
+    // rather than the generator failing (also when only JSON operations use the mapping).
+    [TestCase("multipart/form-data", TestName = "A factory input with an inline union is not generated (multipart)")]
+    [TestCase("application/json", TestName = "A factory input with an inline union is not generated (JSON only)")]
+    public void A_factory_input_with_an_inline_union_is_not_generated(string mediaType)
+    {
+        var contract = Contract.Replace("multipart/form-data", mediaType).Replace(
+            "        visits: { type: integer, format: int32 }",
+            "        visits: { type: integer, format: int32 }\n        kind: { oneOf: [{ type: string }, { type: integer, format: int32 }] }");
+        Assert.That(contract, Does.Contain("kind:"));
+        var (result, output) = Run(Domain("App.Places.Contracts"), contract);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS", StringComparison.Ordinal)), Is.Empty,
+                "the generator does not fail");
+            Assert.That(result.Results.Select(static r => r.Exception), Has.All.Null);
+            Assert.That(Source(result, "Places.FactoryInputs.g.cs"), Is.Null);
+        });
+        if (mediaType == "multipart/form-data")
+            Assert.That(Source(result, "Places.MappedForms.g.cs") ?? string.Empty, Does.Not.Contain("CreateWithFactory"), "the form does not call the factory");
+        else
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output).Select(static e => e.GetMessage()),
+                Has.All.Contains("'PlaceFactoryInput'"), "only the consumer's reference to the input that is not generated fails");
     }
 
     [Test]
@@ -166,6 +192,34 @@ public class MappedFactoryTests
             Assert.That(result.Diagnostics.Where(d => d.Id == "MOA014").Select(d => d.GetMessage()),
                 Has.Some.Contains("'PlaceFactoryInput'"));
             Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain("a schema generates the type 'PlaceFactoryInput'"));
+        });
+    }
+
+    // The type implements the factory with the input of another document (another namespace): this document does not
+    // generate an input for it, so its own schema of that name does not collide, and the form falls back as a mismatch.
+    [Test]
+    public void An_input_of_another_namespace_does_not_reserve_the_input_name()
+    {
+        var contract = Contract + """
+
+                PlaceFactoryInput: { type: object, properties: { x: { type: string } } }
+            """;
+        var domain = Domain("Other.Contracts") + """
+
+            namespace Other.Contracts
+            {
+                public sealed record PlaceFactoryInput { public required string Name { get; init; } public string? City { get; init; } }
+            }
+            """;
+        var (result, output) = Run(domain, contract);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(result.Diagnostics.Where(static d => d.Id == "MOA014"), Is.Empty);
+            Assert.That(Source(result, "Places.FactoryInputs.g.cs"), Is.Null);
+            Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain(
+                "it implements IMinimalOpenApiFactory with the input(s) 'Other.Contracts.PlaceFactoryInput', but the generated input of schema 'Place' is 'App.Places.Contracts.PlaceFactoryInput'"));
         });
     }
 

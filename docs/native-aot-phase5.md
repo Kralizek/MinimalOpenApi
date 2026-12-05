@@ -348,11 +348,14 @@ the regular phase (no `RDG003`) and `AddValidation()` does not validate fallback
 test. Rejected alternative: marking the `Runtime` binding models `[ValidatableType]` restores validation
 everywhere (verified net10.0/net11.0 without RDG), but the attribute is experimental in .NET 10
 (`ASP0029`) and the .NET 11 analyzer reports `ASP0037` ("no effect in generated code", untrue for
-pre-compilation output), so it needs two local suppressions in generated code. **Maintainer decision:**
-accept unvalidated fallback forms when the Request Delegate Generator runs (they are not AOT-capable;
-MOA029/MOA028 report them for native publishing, but a JIT host of an endpoint-generating library gets
-no warning), or approve the attribute with its suppressions, or widen MOA029 to every build in which the
-Request Delegate Generator runs.
+pre-compilation output), so it needs two local suppressions in generated code. **Maintainer decision
+(review of #169):** keep the framework fallback, do not add the experimental `[ValidatableType]`
+suppressions, and widen MOA029 to two-phase JIT builds in which the Request Delegate Generator runs
+(`EnableRequestDelegateGenerator`, endpoint-generating libraries) with a message distinct from the
+native one: the operation runs, but `AddValidation()` does not validate it. JIT builds without the
+Request Delegate Generator validate the fallback and report nothing (`MultipartRuntimeBindingTests`
+covers RDG on, off, library and design-time cases). The `.Rdg` test fixtures, which test that gap on
+purpose, expect MOA029 in their project files.
 
 **Validation.** Top-level constructed values are public get-only properties of the binding model, so
 with two-phase generation `AddValidation()` validates the consumer type's own attributes (keys such as
@@ -363,7 +366,7 @@ constraints of a mapped component are not generated, as before (the CLR type own
 
 | Check | Result |
 |---|---|
-| `Generator.Tests` (Roslyn 4.11, single phase) / `Generator.PreCompilationTests` (two-phase), net10 + net11 | passed, including `MultipartRuntimeBindingTests`: construction, fallback reasons, MOA029 under PublishAot/PublishTrimmed (not design-time, not JIT), library limitation, Endpoints layer constructing types mapped in its Contracts layer, generated-enum members without pre-compilation |
+| `Generator.Tests` (Roslyn 4.11, single phase) / `Generator.PreCompilationTests` (two-phase), net10 + net11 | passed, including `MultipartRuntimeBindingTests`: construction, fallback reasons, MOA029 under PublishAot/PublishTrimmed (not design-time) and, with a validation-loss message, under two-phase JIT builds with the Request Delegate Generator (not without it), library limitation, Endpoints layer constructing types mapped in its Contracts layer, generated-enum members without pre-compilation |
 | `FormBindingTests` / `.Rdg`, net10 + net11, two-phase and `-p:MinimalOpenApiPreCompilation=false` | passed: constructed objects, nested nodes, collections, initializer preservation, construct-once, malformed/empty/repeated values, required nodes, fallback forms; `/forms/constructed` intercepted |
 | `ValidationTests` / `.Rdg`, net10 + net11, both orchestrations | passed: `[StringLength]`/`[Range]` of `ProfileCard` reported as `Profile.Name`/`Profile.Age`; factory-created `PassCard` validated by `[StringLength]` and `IValidatableObject` (`Pass.Code`) |
 | `MappedFactoryTests` (both generator suites), net10 + net11 | passed: input generated and factory called, no input without the interface, input mismatch fallback, MOA014 collision fallback, Endpoints layer using the Contracts input, incremental run picking up a newly added interface |

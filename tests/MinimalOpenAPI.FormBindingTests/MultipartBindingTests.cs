@@ -139,6 +139,41 @@ public sealed class MultipartBindingTests
         });
     }
 
+    // A route-group filter reading the argument runs before MinimalOpenAPI's required-field filter: the construction
+    // guard rejects every value that filter rejects (an empty or repeated scalar, a present but incomplete nested
+    // component, even an optional one), so the factory is never called with it. A wholly absent optional component
+    // is valid.
+    [TestCase("visit.id=7", "200 visit=7/null/null", 1)]
+    [TestCase("visit.id=7&visit.venue.street=Main&visit.venue.zip=123", "200 visit=7/Main/123", 1)]
+    [TestCase("visit.id=", "400 errors:visit.id", 0)]
+    [TestCase("visit.id=7&visit.id=8", "400 errors:visit.id", 0)]
+    [TestCase("visit.id=7&visit.venue.zip=123", "400 errors:visit.venue.street", 0)]
+    [TestCase("visit.id=7&visit.venue.street=Main&visit.venue.zip=", "400 errors:visit.venue.zip", 0)]
+    public async Task A_factory_is_not_called_with_a_value_the_required_field_filter_rejects(string form, string expected, int calls)
+    {
+        string? seen = null;
+        await using var host = await TestHost.StartAsync(configureEndpoints: group => group.AddEndpointFilter(async (context, next) =>
+            {
+                for (var i = 0; i < context.Arguments.Count; i++)
+                {
+                    if (context.Arguments[i] is IHandlerArgument<Multipart.Endpoints.SubmitVisitEndpointBase.Request>)
+                        seen = context.GetHandlerArgument<Multipart.Endpoints.SubmitVisitEndpointBase.Request>(i).Visit?.ToString() ?? "null";
+                }
+                return await next(context);
+            }));
+        var before = Volatile.Read(ref VisitCard.Created);
+
+        using var content = Form.Parse(form);
+        var described = await Form.DescribeAsync(await host.Client.PostAsync("/forms/visits", content));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(described, Is.EqualTo(expected));
+            Assert.That(seen, calls == 0 ? Is.EqualTo("null") : Is.Not.EqualTo("null"), "the route-group filter read the argument first");
+            Assert.That(Volatile.Read(ref VisitCard.Created) - before, Is.EqualTo(calls), "factory calls");
+        });
+    }
+
     // The required properties of a mapped type's schema are enforced as wire fields when the form contains the
     // component, independently of the type's own validation, and the type is not constructed without them.
     [TestCase("note=x", "200 member=null")]
