@@ -43,9 +43,13 @@ MSBuild generation or consumer project restructuring is needed.
 
 ## Independent production changes
 
-1. Schema publishing maps a prebuilt `RequestDelegate`. The public descriptor still exposes a
-   `RouteHandlerBuilder`; naming conventions and endpoint filters are tested on the actual endpoint.
-   See [schema endpoint metadata](#schema-endpoint-metadata) for the comparison with the previous mapping.
+1. Schema publishing maps a `Delegate` handler returning its file result, intercepted by the Request Delegate
+   Generator when the runtime assembly compiles (`EnableRequestDelegateGenerator=true` on its net10.0/net11.0
+   targets), so neither the runtime assembly nor applications use RequestDelegateFactory. Endpoint filters added
+   through the public `RouteHandlerBuilder` can await `next` and inspect or replace the result; naming conventions
+   and filters are tested on the actual endpoint, and the packed native fixture exercises a replacing filter.
+   An intermediate version of this PR mapped a prebuilt `RequestDelegate`; see
+   [schema endpoint metadata](#schema-endpoint-metadata) for that historical comparison.
 2. Typed and untyped problem wrappers resolve `JsonTypeInfo<T>` from the configured HTTP JSON
    options and use the metadata-taking JSON-writing overload. Resolver modifiers still work before
    or after `AddMinimalOpenApi()`. There are no global warning suppressions.
@@ -57,6 +61,11 @@ MSBuild generation or consumer project restructuring is needed.
 No handler signatures, generated records, or handler-facing API baseline were changed.
 
 ### Schema endpoint metadata
+
+> **Historical.** This comparison records the intermediate `RequestDelegate` mapping, which was replaced in #165
+> by the RDG-intercepted `Delegate` mapping described above (its filters could not inspect or replace the result).
+> The current mapping is again a `Delegate` with the handler's `MethodInfo`, described by ApiExplorer as in the
+> first column, without RequestDelegateFactory.
 
 The previous production mapping was `MapGet(path, () => Results.File(...))`, a `Delegate` handler compiled by
 `RequestDelegateFactory` (reflection-based, IL2026/IL3050 in the runtime library). Its endpoint metadata was compared
@@ -195,8 +204,13 @@ the endpoints are built with reflection. A dedicated MOA warning is a possible f
 
 `scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call site in
 `*.EndpointMapping.g.cs` (`MapGet` through `MapOptions` and `MapMethods`) is the target of exactly one RDG
-`InterceptsLocation`, matched by decoded file name and UTF-16 position. All interceptors of a file must carry one
-content checksum, and locations matching no call site (stale or foreign) fail. Every supplied root must
+`InterceptsLocation`, matched by decoded file name and UTF-16 position. Each interceptor's checksum must equal
+Roslyn's content checksum of the generated file as written (XXH3-128 of its UTF-16 text, line endings preserved,
+so CRLF output is checked correctly), and locations matching no call site or carrying another checksum (stale or
+foreign) fail. Only code is searched: `Map*(` text in comments and string literals, such as an operation
+description, is not a call site. `scripts/test-verify-rdg-interceptions.py` checks these rules on synthetic
+fixtures (CRLF, strings and comments, a consistent but incorrect checksum, missing, duplicate and unknown
+interceptors); CI runs it. The verifier needs the Python `xxhash` package. Every supplied root must
 contain an endpoint-generating compilation, so the class-library smoke test passes one root per project. Negative check: on
 `FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reported 4/5 and failed; since work
 package D it reports 8/10 and fails (the two forms that fall back to the complex form mapper, MOA029).
