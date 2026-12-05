@@ -563,6 +563,19 @@ All results below were reproduced in this environment (linux-x64, clang). They u
 | Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100, default / opt-out / reflection-free | `scripts/generator-orchestration-probe.sh` | passed: interception and reflection-free JSON on 5.9+ only, MOA027 elsewhere |
 | JIT, RDG on/off, two-phase and single phase, reflection-free | `dotnet test` (FormBindingTests(.Rdg), ValidationTests(.Rdg), ReflectionFreeJsonTests, ...) | passed |
 
+**Re-run on the final stack head** (runtime/generator split, `f5e7924`, package `0.0.0-split.1`, linux-x64,
+SDKs 10.0.100 / 10.0.404 / 11.0.100 installed, all runs serial):
+
+| Configuration | Result |
+|---|---|
+| Native AOT net10.0 / net11.0, SDK 11.0.100 | passed: 11/11 generated mappings intercepted, 0 IL warnings, HTTP with validation on and off |
+| Trimmed CoreCLR net10.0 / net11.0, SDK 11.0.100 | passed: 0 IL warnings, same HTTP checks |
+| Native AOT net10.0, SDK 10.0.404 | passed: 10/10 (no unions) |
+| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | passed: JIT host serves it; `PublishAot` host reports MOA028 |
+| Class-library layouts native net10.0 / net11.0, and JIT | passed: every endpoint-generating compilation verified separately (Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1) |
+| Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100 | passed: unchanged from the table above (interceptors and reflection-free JSON on Roslyn 5.9+ only, MOA027 elsewhere) |
+| `sample/SmokeTest` build (`--warnaserror`) and publish against the package | passed; the OpenAPI document is published |
+
 **Functional coverage of the native/trimmed fixture** (`tests/MinimalOpenAPI.NativeAotSmoke`):
 - **Parameters:** route, query (repeated array values) and required header binding.
 - **Enums:** authored enum wire values in query, JSON and form.
