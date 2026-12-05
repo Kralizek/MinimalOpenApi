@@ -17,7 +17,7 @@ internal static class EndpointMappingGenerator
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
         string? contractsNamespace = null,
         SchemaUnionAnalysis? unions = null)
-        => Generate(operations, rootNamespace, specName, directionality, schemas, contractsNamespace, unions, shapes: null).Mapping;
+        => Generate(operations, rootNamespace, specName, directionality, schemas, contractsNamespace, unions, shapes: null, mapRuntimeFormsEarly: true).Mapping;
 
     /// <summary>The generated endpoint mapping of a document.</summary>
     /// <param name="Mapping">The endpoint mapping, which depends on the contract only.</param>
@@ -31,7 +31,9 @@ internal static class EndpointMappingGenerator
 
     /// <summary>
     /// Generates the endpoint mapping of a document; with <paramref name="shapes"/> (the regular phase, which inspected
-    /// the CLR types of mapped components), also the implementation of its partial methods.
+    /// the CLR types of mapped components), also the implementation of its partial methods. With
+    /// <paramref name="mapRuntimeFormsEarly"/> (the Request Delegate Generator does not run), forms bound by the
+    /// framework's complex form mapper are mapped with the other endpoints; otherwise by a regular-phase method.
     /// </summary>
     public static Result Generate(
         List<OpenApiOperation> operations,
@@ -41,7 +43,8 @@ internal static class EndpointMappingGenerator
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
         string? contractsNamespace,
         SchemaUnionAnalysis? unions,
-        IReadOnlyDictionary<string, ClrConstructionShape>? shapes)
+        IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
+        bool mapRuntimeFormsEarly)
     {
         var contractsNs = contractsNamespace ?? $"{rootNamespace}.{specName}.Contracts";
         var sb = new StringBuilder();
@@ -75,7 +78,7 @@ internal static class EndpointMappingGenerator
             var binding = enumBindings.Plan(op, $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(op.OperationId)}", directionality, schemas);
             if (binding is not null)
                 bindings.Add(binding);
-            var runtime = GenerateEndpointMapping(sb, op, rootNamespace, specName, contractsNs, directionality, schemas, unions, binding);
+            var runtime = GenerateEndpointMapping(sb, op, rootNamespace, specName, contractsNs, directionality, schemas, unions, binding, mapRuntimeFormsEarly);
             if (runtime is not null)
             {
                 var plan = shapes is null
@@ -90,11 +93,11 @@ internal static class EndpointMappingGenerator
         if (operations.Any(op => TypeMapper.ShouldGenerateMultipartFormBody(op.RequestBody)))
             MultipartRequiredFieldsFilterEmitter.EmitHelpers(sb);
         foreach (var (binding, _, _) in runtimeForms)
-            MappedFormConstruction.EmitDeclarations(sb, binding);
+            MappedFormConstruction.EmitDeclarations(sb, binding, mapRuntimeFormsEarly);
         sb.AppendLine("}");
         OperationBinding.EmitContainer(sb, bindings);
 
-        var construction = shapes is null ? null : MappedFormConstruction.Generate(rootNamespace, specName, runtimeForms);
+        var construction = shapes is null ? null : MappedFormConstruction.Generate(rootNamespace, specName, runtimeForms, mapRuntimeFormsEarly);
         var runtimeBindings = runtimeForms
             .Where(static form => form.Plan.RuntimeReason is not null)
             .Select(static form => (form.Binding.OperationId, form.Plan.RuntimeReason!))
@@ -112,7 +115,8 @@ internal static class EndpointMappingGenerator
         SchemaDirectionalityAnalysis directionality,
         IReadOnlyDictionary<string, OpenApiSchema> schemas,
         SchemaUnionAnalysis? unions,
-        OperationBinding? enumBinding)
+        OperationBinding? enumBinding,
+        bool mapRuntimeFormsEarly)
     {
         // Fully-qualified name of the handler base class (e.g. "global::NS.Spec.Endpoints.CreateOrderEndpointBase").
         var handlerFqn = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(operation.OperationId)}";
@@ -128,10 +132,11 @@ internal static class EndpointMappingGenerator
         var httpMethod = TypeMapper.ToPascalCase(operation.HttpMethod.ToLowerInvariant());
         var varName = TypeMapper.ToCamelCase(TypeMapper.HandlerClassName(operation.OperationId));
 
-        // Forms bound by the framework's complex form mapper are mapped by a method implemented in the regular phase,
-        // where the Request Delegate Generator does not see it: it cannot build them (RDG003), and Native AOT cannot
-        // run them. Forms constructing mapped components select that mapping when the regular phase finds that their
-        // CLR types cannot be constructed.
+        // Forms bound by the framework's complex form mapper: when the Request Delegate Generator runs, they are mapped
+        // by a method implemented in the regular phase, where it does not see them: it cannot build them (RDG003), and
+        // Native AOT cannot run them. Otherwise they are mapped here, where the validation generator sees them. Forms
+        // constructing mapped components select that mapping when the regular phase finds that their CLR types cannot
+        // be constructed.
         RuntimeMapping? runtime = null;
         var formMode = enumBinding?.Form?.Mode ?? MultipartBindingMode.Fields;
         string? runtimeCondition = null;
@@ -145,7 +150,9 @@ internal static class EndpointMappingGenerator
             var runtimeParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, enumBinding, ResolverFor(SchemaGenerationScope.Request), runtimeForm: true);
             var runtimeInvocation = BuildHandlerInvocation(operation, enumBinding, runtimeForm: true);
             runtime = new RuntimeMapping(httpMethod, constrainedRoute, runtimeParams, runtimeInvocation);
-            var mapWithRuntimeBinding = $"{MappedFormConstruction.MapWithRuntimeBindingMethod(enumBinding!)}(group)";
+            var mapWithRuntimeBinding = mapRuntimeFormsEarly
+                ? $"group.Map{httpMethod}(\n                \"{constrainedRoute}\",\n                static ({runtimeParams.Replace("\n", "\n    ")})\n                    => handler.HandleAsync({runtimeInvocation}))"
+                : $"{MappedFormConstruction.MapWithRuntimeBindingMethod(enumBinding!)}(group)";
             if (formMode == MultipartBindingMode.Runtime)
             {
                 sb.AppendLine($"        var {varName} = {mapWithRuntimeBinding};");

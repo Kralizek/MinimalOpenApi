@@ -770,11 +770,11 @@ internal static class DocumentGenerationEngine
     }
 
     internal static EndpointMappingGenerator.Result PlanEndpointMapping(
-        DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes = null)
+        DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes = null, bool mapRuntimeFormsEarly = true)
     {
         var input = plan.Input;
         return EndpointMappingGenerator.Generate(plan.Operations, input.RootNamespace, input.SpecName, plan.Directionality,
-            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis, shapes);
+            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis, shapes, mapRuntimeFormsEarly);
     }
 
     internal static void EmitEndpointMapping(GenerationOutput output, DocumentPlan plan, EndpointMappingGenerator.Result mapping)

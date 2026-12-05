@@ -81,11 +81,6 @@ internal static class MultipartRequiredFieldsFilterEmitter
         }
         sb.AppendLine("            var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
         sb.Append(checks);
-        if (form.Mode == MultipartBindingMode.Constructed)
-        {
-            // Required properties of the inputs of mapped types created by a factory, implemented in the regular phase.
-            sb.AppendLine($"            {form.CheckMappedMethod}(form, errors);");
-        }
         sb.AppendLine();
         sb.AppendLine("            if (errors.Count > 0)");
         sb.AppendLine("                return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);");
@@ -191,11 +186,12 @@ internal static class MultipartRequiredFieldsFilterEmitter
 
             if (form.NodeAt(fieldName) is { } node)
             {
-                // A mapped component bound field by field is present when one of its fields is: its schema's own
-                // required list is the consumer type's concern, as with the framework's complex form mapper.
+                // A mapped component bound field by field is present when one of its fields is. Its schema's required
+                // properties are then enforced as wire fields, like those of a generated record; the consumer type's
+                // own validation (AddValidation()) is separate.
                 if (field.IsRequired)
                     AppendCheck(sb, indent, "!" + form.Presence(node, "form"), required);
-                AppendLeafChecks(sb, form, node, indent);
+                AppendNodeChecks(sb, form, node, indent);
                 continue;
             }
 
@@ -204,8 +200,9 @@ internal static class MultipartRequiredFieldsFilterEmitter
         }
     }
 
-    // Values the binder would misread (empty and repeated values) in the fields of a mapped component.
-    private static void AppendLeafChecks(StringBuilder sb, MultipartFormBinding form, MappedNode node, string indent)
+    // The fields of a mapped component, checked when the form contains it: required properties (recursing into
+    // nested mapped components that are present), and values the binder would misread (empty and repeated values).
+    private static void AppendNodeChecks(StringBuilder sb, MultipartFormBinding form, MappedNode node, string indent)
     {
         if (node.Items is { } items)
         {
@@ -213,14 +210,31 @@ internal static class MultipartRequiredFieldsFilterEmitter
             return;
         }
 
+        var inner = indent + "    ";
+        var checks = new StringBuilder();
         foreach (var member in node.Members)
         {
             var path = node.Path + "." + member.Name;
+            var literal = Literal(path);
+            var required = $"errors[{literal}] = new[] {{ {Literal($"The {path} field is required.")} }};";
             if (form.NodeAt(path) is { } nested)
-                AppendLeafChecks(sb, form, nested, indent);
+            {
+                if (member.IsRequired)
+                    AppendCheck(checks, inner, "!" + form.Presence(nested, "form"), required);
+                AppendNodeChecks(checks, form, nested, inner);
+            }
             else
-                AppendLeafChecks(sb, form.LeafAt(path), member with { IsRequired = false }, path, Literal(path), string.Empty, string.Empty, indent);
+            {
+                AppendLeafChecks(checks, form.LeafAt(path), member, path, literal, required, string.Empty, inner);
+            }
         }
+
+        if (checks.Length == 0)
+            return;
+        sb.AppendLine($"{indent}if ({form.Presence(node, "form")})");
+        sb.AppendLine($"{indent}{{");
+        sb.Append(checks);
+        sb.AppendLine($"{indent}}}");
     }
 
     private static void AppendLeafChecks(StringBuilder sb, MultipartFormBinding.Leaf leaf, MultipartFormField field, string fieldName, string literal, string required, string access, string indent)

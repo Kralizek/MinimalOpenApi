@@ -67,6 +67,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  # A conventionally constructed mapped type whose schema requires properties, one of them a nested mapped object.
+  /forms/members:
+    post:
+      operationId: submitMember
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                member: { $ref: '#/components/schemas/Member' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /forms/fallback:
     post:
       operationId: submitFallback
@@ -200,6 +219,13 @@ components:
         visits: { type: integer, format: int32 }
         state: { $ref: '#/components/schemas/ShipmentState' }
     Tally: { type: array, items: { type: integer, format: int32 } }
+    Member:
+      type: object
+      required: [id, home]
+      properties:
+        id: { type: integer, format: int32 }
+        nickname: { type: string }
+        home: { $ref: '#/components/schemas/Address' }
     Contact:
       type: object
       properties:

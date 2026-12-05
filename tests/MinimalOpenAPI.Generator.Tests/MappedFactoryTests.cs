@@ -110,7 +110,9 @@ public class MappedFactoryTests
             Assert.That(forms, Does.Contain("// uploadPlace: bound field by field."));
             Assert.That(forms, Does.Contain("CreateWithFactory<global::Domain.Place, global::App.Places.Contracts.PlaceFactoryInput>"));
             Assert.That(forms, Does.Contain("CreateWithFactory<global::Domain.Tally, int[]>"), "a collection's factory takes the items");
-            Assert.That(forms, Does.Contain("static partial void CheckMappedUploadPlaceEndpointBinding"), "missing required input properties are reported");
+            Assert.That(forms, Does.Contain("CanConstructUploadPlaceEndpointBinding_Place(MinimalOpenApiEndpointBindings.UploadPlaceEndpointBinding.Request model)\n        => model.Form.ContainsKey(\"place.name\");"),
+                "the factory is not called without the required properties");
+            Assert.That(Source(result, "Places.EndpointMapping.g.cs"), Does.Contain("\"The place.name field is required.\""), "missing required input properties are reported");
         });
     }
 
@@ -123,7 +125,7 @@ public class MappedFactoryTests
         {
             Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
             Assert.That(Source(result, "Places.FactoryInputs.g.cs"), Is.Null);
-            Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Not.Contain("CreateWithFactory").And.Not.Contain("static partial void CheckMapped"));
+            Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Not.Contain("CreateWithFactory"));
         });
     }
 
@@ -146,7 +148,7 @@ public class MappedFactoryTests
         {
             Assert.That(Source(result, "Places.FactoryInputs.g.cs"), Is.Null, "the type does not use the generated input");
             Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain(
-                "it implements IMinimalOpenApiFactory with the input 'Domain.PlaceDto', but the generated input of schema 'Place' is 'App.Places.Contracts.PlaceFactoryInput'"));
+                "it implements IMinimalOpenApiFactory with the input(s) 'Domain.PlaceDto', but the generated input of schema 'Place' is 'App.Places.Contracts.PlaceFactoryInput'"));
         });
     }
 
@@ -164,6 +166,102 @@ public class MappedFactoryTests
             Assert.That(result.Diagnostics.Where(d => d.Id == "MOA014").Select(d => d.GetMessage()),
                 Has.Some.Contains("'PlaceFactoryInput'"));
             Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain("a schema generates the type 'PlaceFactoryInput'"));
+        });
+    }
+
+    [Test]
+    public void A_schema_of_the_input_name_that_generates_no_type_does_not_collide()
+    {
+        // A named scalar schema generates no CLR type (it maps to string), so it does not take the input's name.
+        var contract = Contract + """
+
+                PlaceFactoryInput: { type: string }
+            """;
+        var (result, output) = Run(Domain("App.Places.Contracts"), contract);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Diagnostics.Select(d => d.Id), Has.None.EqualTo("MOA014"));
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain("CreateWithFactory<global::Domain.Place, global::App.Places.Contracts.PlaceFactoryInput>"));
+        });
+    }
+
+    [Test]
+    public void Of_several_implementations_the_one_with_the_generated_input_or_the_item_array_is_used()
+    {
+        const string domain = """
+            namespace Domain
+            {
+                public sealed record PlaceDto(string Name);
+                public sealed class Place : MinimalOpenAPI.IMinimalOpenApiFactory<Place, PlaceDto>,
+                    MinimalOpenAPI.IMinimalOpenApiFactory<Place, App.Places.Contracts.PlaceFactoryInput>
+                {
+                    static Place MinimalOpenAPI.IMinimalOpenApiFactory<Place, PlaceDto>.Create(PlaceDto input) => new();
+                    static Place MinimalOpenAPI.IMinimalOpenApiFactory<Place, App.Places.Contracts.PlaceFactoryInput>.Create(App.Places.Contracts.PlaceFactoryInput input) => new();
+                }
+
+                public sealed class Tally : MinimalOpenAPI.IMinimalOpenApiFactory<Tally, System.Collections.Generic.IEnumerable<int>>,
+                    MinimalOpenAPI.IMinimalOpenApiFactory<Tally, int[]>
+                {
+                    static Tally MinimalOpenAPI.IMinimalOpenApiFactory<Tally, System.Collections.Generic.IEnumerable<int>>.Create(System.Collections.Generic.IEnumerable<int> input) => new();
+                    static Tally MinimalOpenAPI.IMinimalOpenApiFactory<Tally, int[]>.Create(int[] input) => new();
+                }
+            }
+            """;
+        var (result, output) = Run(domain);
+        var forms = Source(result, "Places.MappedForms.g.cs");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(forms, Does.Contain("CreateWithFactory<global::Domain.Place, global::App.Places.Contracts.PlaceFactoryInput>"));
+            Assert.That(forms, Does.Contain("CreateWithFactory<global::Domain.Tally, int[]>"));
+        });
+    }
+
+    [Test]
+    public void Several_implementations_equally_assignable_from_the_items_fall_back()
+    {
+        const string domain = """
+            namespace Domain
+            {
+                public sealed class Place : MinimalOpenAPI.IMinimalOpenApiFactory<Place, App.Places.Contracts.PlaceFactoryInput>
+                {
+                    public static Place Create(App.Places.Contracts.PlaceFactoryInput input) => new();
+                }
+
+                public sealed class Tally : MinimalOpenAPI.IMinimalOpenApiFactory<Tally, System.Collections.Generic.IEnumerable<int>>,
+                    MinimalOpenAPI.IMinimalOpenApiFactory<Tally, System.Collections.Generic.IReadOnlyList<int>>
+                {
+                    static Tally MinimalOpenAPI.IMinimalOpenApiFactory<Tally, System.Collections.Generic.IEnumerable<int>>.Create(System.Collections.Generic.IEnumerable<int> input) => new();
+                    static Tally MinimalOpenAPI.IMinimalOpenApiFactory<Tally, System.Collections.Generic.IReadOnlyList<int>>.Create(System.Collections.Generic.IReadOnlyList<int> input) => new();
+                }
+            }
+            """;
+        var (result, output) = Run(domain);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain("it implements IMinimalOpenApiFactory with several inputs assignable from the schema's items 'int[]'"));
+        });
+    }
+
+    [Test]
+    public void An_absent_optional_file_list_is_passed_to_the_factory_as_null()
+    {
+        var contract = Contract.Replace(
+            "        visits: { type: integer, format: int32 }",
+            "        visits: { type: integer, format: int32 }\n        photos: { type: array, items: { type: string, format: binary } }");
+        var domain = Domain("App.Places.Contracts").Replace("=> new(input.Name, input.City ?? \"Stockholm\");", "=> new(input.Name, input.Photos is null ? \"none\" : \"some\");");
+        var (result, output) = Run(domain, contract);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(Source(result, "Places.MappedForms.g.cs"), Does.Contain(
+                "Photos = (model.Form.Files.GetFiles(\"place.photos\").Count > 0 ? model.Form.Files.GetFiles(\"place.photos\") : null),"));
         });
     }
 
