@@ -37,6 +37,30 @@ public class ResolverCompositionTests
         Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("""{"label":"red"}"""));
     }
 
+    [TestCase(Order.Before, "missing", HttpStatusCode.NotFound, "title", "Missing")]
+    [TestCase(Order.After, "missing", HttpStatusCode.NotFound, "title", "Missing")]
+    [TestCase(Order.Before, "taken", HttpStatusCode.Conflict, "conflictingId", "taken")]
+    [TestCase(Order.After, "taken", HttpStatusCode.Conflict, "conflictingId", "taken")]
+    public async Task ProblemResponsesUseConfiguredMetadata(Order order, string id, HttpStatusCode status, string propertyName, string expected)
+    {
+        await using var host = await StartAsync(order, options =>
+            options.SerializerOptions.TypeInfoResolver = options.SerializerOptions.TypeInfoResolver!.WithAddedModifier(info =>
+            {
+                if (info.Type == typeof(Microsoft.AspNetCore.Mvc.ProblemDetails)
+                    || info.Type == typeof(Payloads.Endpoints.CreateOrderEndpointBase.ConflictResponse))
+                    foreach (var property in info.Properties.Where(property => property.Name == propertyName))
+                        property.Name = "custom";
+            }));
+
+        var response = await host.PostJsonAsync("/orders", $$"""{"id":"{{id}}"}""");
+
+        Assert.That(response.StatusCode, Is.EqualTo(status));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(json.RootElement.GetProperty("custom").GetString(), Is.EqualTo(expected));
+        Assert.That(json.RootElement.TryGetProperty(propertyName, out _), Is.False);
+    }
+
     /// <summary>A context the application inserts first keeps precedence for the types it lists, in either order.</summary>
     [TestCase(Order.Before)]
     [TestCase(Order.After)]

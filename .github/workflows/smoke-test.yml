@@ -79,3 +79,24 @@ jobs:
 
       - name: Class-library smoke test (build, publish and run the host)
         run: bash scripts/smoke-test-class-library.sh
+
+      - name: Install Native AOT prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      - name: Native AOT packed-package smoke tests
+        run: |
+          bash scripts/smoke-test-native.sh net10.0 "$RUNNER_TEMP/native-net10"
+          bash scripts/smoke-test-native.sh net11.0 "$RUNNER_TEMP/native-net11"
+
+      - name: Upload native smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-smoke-evidence
+          path: |
+            ${{ runner.temp }}/native-net*/sdk.txt
+            ${{ runner.temp }}/native-net*/target.txt
+            ${{ runner.temp }}/native-net*/publish.log
+            ${{ runner.temp }}/native-net*/run-*.log

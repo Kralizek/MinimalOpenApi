@@ -1,0 +1,397 @@
+# Native AOT phase 5: baseline and construction checkpoint
+
+Status: **in progress; not unrestricted Native AOT support**. This report continues
+[#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) after phase 4, from master
+`da62c5f72c8d86105031ee8e9c181e1dc4fc8ac3`. No experimental PR was merged.
+
+## Post-merge baseline
+
+The post-merge [CI](https://github.com/Kralizek/MinimalOpenApi/actions/runs/47383448083),
+[package smoke](https://github.com/Kralizek/MinimalOpenApi/actions/runs/47383448060) and
+[consumer skill](https://github.com/Kralizek/MinimalOpenApi/actions/runs/47383447988) runs passed.
+The baseline package was packed from that commit and consumed outside the repository.
+
+Fresh orchestration results:
+
+| SDK / compiler host | Target | Default generation | RDG interceptions | Ordinary JIT | Reflection-free JIT |
+| --- | --- | --- | --- | --- | --- |
+| 10.0.100 / Roslyn 5.0 | net10.0 | Legacy | 0, MOA027 | Pass | Unsupported: requests fail without contexts |
+| 10.0.404 / Roslyn 5.9 | net10.0 | Two-phase | 4 | Pass | Pass |
+| 11.0.100 / Roslyn 5.12 | net10.0, net11.0 | Two-phase | 4 per target | Pass | Pass |
+
+These are packed `sample/SmokeTest` results, not an assertion that all endpoints are interceptable.
+Explicit `MinimalOpenApiPreCompilation=false` retained JIT behavior on all tested hosts, with zero
+interceptions and MOA027. The probe now asserts these counts and HTTP statuses, selects installed
+SDK versions explicitly, and handles Git Bash feed paths without embedding `/c/...` in NuGet XML.
+
+The master package published and ran as actual `win-x64` native binaries for both target frameworks,
+using SDK 11.0.100 and MSVC. Ping, Guid route binding, schema publishing and malformed JSON passed.
+Publishing still warned about the schema-publishing `MapGet(Delegate)` path.
+
+### NETSDK1207 is a project-graph issue, not a native compiler failure
+
+This command reproduces the reported failure:
+
+```powershell
+dotnet publish sample\BasicTodo\BasicTodo.csproj -c Release -p:PublishAot=true
+```
+
+The command-line global property propagates to the in-repository `netstandard2.0` generator/parser
+projects. Those projects cannot be published with Native AOT. A normal consumer references the
+packed package instead of this source-project graph and does not have that failure. No custom
+MSBuild generation or consumer project restructuring is needed.
+
+## Independent production changes
+
+1. Schema publishing maps a prebuilt `RequestDelegate`. The public descriptor still exposes a
+   `RouteHandlerBuilder`; naming conventions and endpoint filters are tested on the actual endpoint.
+   See [schema endpoint metadata](#schema-endpoint-metadata) for the comparison with the previous mapping.
+2. Typed and untyped problem wrappers resolve `JsonTypeInfo<T>` from the configured HTTP JSON
+   options and use the metadata-taking JSON-writing overload. Resolver modifiers still work before
+   or after `AddMinimalOpenApi()`. There are no global warning suppressions.
+3. Every endpoint document's JSON context includes `HttpValidationProblemDetails`. An isolated
+   JSON-only packed consumer previously returned 400 with just a base problem title, losing its
+   validation errors. The new native gate requires a nonempty `errors.Name` array. The earlier
+   multi-document reflection-free tests masked this because another document supplied that metadata.
+
+No handler signatures, generated records, or handler-facing API baseline were changed.
+
+### Schema endpoint metadata
+
+The previous production mapping was `MapGet(path, () => Results.File(...))`, a `Delegate` handler compiled by
+`RequestDelegateFactory` (reflection-based, IL2026/IL3050 in the runtime library). Its endpoint metadata was compared
+with the `RequestDelegate` mapping on net10.0 and net11.0 (endpoint metadata dump, `IApiDescriptionGroupCollectionProvider`
+and the `Microsoft.AspNetCore.OpenApi` document of the same application):
+
+| Metadata | `Delegate` (previous) | `RequestDelegate` (initial #165) | `RequestDelegate` + handler `MethodInfo` (current) |
+| --- | --- | --- | --- |
+| `HttpMethodMetadata` GET | yes | yes | yes |
+| Handler `MethodInfo` | yes (`IResult` lambda) | **no** | yes (`Task` lambda) |
+| Inferred response metadata | none (`IResult` adds none) | none | none |
+| Conventions through the descriptor (`WithName`, `WithTags`, `WithSummary`, filters) | applied | applied | applied |
+| ApiExplorer / generated OpenAPI document | `GET` with a body-less `200` | **endpoint omitted** | `GET` with a body-less `200` |
+| Served bytes and `Content-Type` | file, `text/yaml` / `application/json` | same | same |
+
+ApiExplorer only describes endpoints carrying a `MethodInfo`. The initial `RequestDelegate` mapping therefore silently
+removed published schema files from ApiExplorer-based documents (Microsoft.AspNetCore.OpenApi, Swashbuckle), and with
+them any summary or tags a consumer applied through the descriptor. The mapping now adds the handler's `MethodInfo`,
+as the Request Delegate Generator does for the endpoints it generates; the endpoint is described exactly as before.
+No metadata inference is reimplemented. Accepted incidental differences (P4): the `MethodInfo` names a `Task`-returning
+lambda instead of an `IResult`-returning one (both describe a body-less `200`), and the framework adds the lambda's
+compiler-emitted `NullableContextAttribute` as endpoint metadata. Neither affects routing, the response or the
+descriptions above. `MapOpenApiSchemas_EndpointRemainsDescribedByApiExplorer` covers the restored description.
+
+### Focused native regression gate
+
+`tests/MinimalOpenAPI.NativeAotSmoke` consumes the production package, reuses the ordinary package
+smoke handlers, and adds a JSON-only document for typed/untyped problems and string validation.
+It is not a copy of the disposable investigation projects. It is intentionally outside the solution,
+like the existing package-consumption samples.
+
+With native toolchain prerequisites installed (`clang` and `zlib1g-dev` on Ubuntu, or MSVC x64 on
+Windows), `curl` and `jq` available, and exactly one freshly packed package in `artifacts`:
+
+```bash
+dotnet pack src/MinimalOpenAPI/MinimalOpenAPI.csproj -c Release -o artifacts
+bash scripts/smoke-test-native.sh net10.0 /tmp/moa-native-net10
+bash scripts/smoke-test-native.sh net11.0 /tmp/moa-native-net11
+```
+
+Use new output directories. Optional third and fourth arguments select the port and package feed.
+The script records SDK, TFM and RID, enables `PublishAot`, treats build/linker/native warnings as
+errors, compares the resolved NuGet package byte-for-byte with the freshly packed artifact,
+checks six actual RDG interceptions, and rejects a managed entry assembly in the publish
+output. It starts the native binary twice, with validation disabled and enabled, and checks:
+
+- Ping and constrained Guid routes, including an invalid Guid.
+- JSON request/response directionality and nested inline dictionary inputs.
+- Malformed JSON rejection.
+- Typed and untyped problem status, content type and payload.
+- Exact authored schema bytes.
+- Valid JSON acceptance and validation error details (or acceptance when validation is disabled).
+
+The package smoke workflow runs both targets and uploads SDK/target/publish/application logs.
+Ordinary consumers should only need `<PublishAot>true</PublishAot>` in the executable project;
+the smoke script's additional switches enforce regression-test assertions, not a new consumer API.
+
+### Execution evidence for the changed package
+
+| Configuration, SDK 11.0.100 | Result |
+| --- | --- |
+| net10.0, linux-x64, Native AOT | Pass: all native HTTP assertions, validation off/on, six interceptions, no publish warnings |
+| net11.0, win-x64, Native AOT | Pass: the same HTTP assertions and interceptions, no publish warnings |
+| net11.0, Windows JIT, reflection-based JSON disabled | Pass: the same HTTP assertions and interceptions |
+| net10.0, win-x64, trimmed | Publish passed without warnings; execution failed before listening (see framework reproduction below) |
+| net11.0, linux-x64, Native AOT | Pass in GitHub CI: all native HTTP assertions, validation off/on, six interceptions, no publish warnings; local acquisition failure described below |
+| Packed class-library JIT host | Pass: library-owned, split Contracts/Endpoints, host-owned handlers, multiple documents, multipart and schema HTTP checks |
+
+The local native Linux check ran in the .NET 11 AOT SDK container on Ubuntu 26.04. A fresh isolated
+restore encountered NU3008 on `runtime.linux-x64.Microsoft.DotNet.ILCompiler` 11.0.0; verification
+was not bypassed. The subsequent [packed-package CI run](https://github.com/Kralizek/MinimalOpenApi/actions/runs/47395344717)
+on baseline head `eeb1e99` successfully acquired the package, published and executed **both** net10
+and net11 Linux native applications. Its downloaded evidence records SDK 11.0.100, `linux-x64`
+and the freshly packed version `1.2.0-preview.38`; both targets passed every assertion in both
+validation modes. The local package acquisition failure is therefore not a confirmed net11 Linux
+compilation/runtime limitation. The baseline head's build/test, package/native smoke and consumer
+skill CI checks all passed.
+Native library-hosted layouts remain uncertified.
+
+### Repository validation for this increment
+
+- `dotnet format --verify-no-changes`: passed.
+- `dotnet build --warnaserror`: passed, exit 0; the existing mapped-complex multipart test fixture
+  still emits two expected RDG003 warnings (one per target). This is not a zero-warning AOT build.
+- `dotnet test`: 4,613 tests passed across the complete solution, including both generator
+  orchestrations, consumer API/visibility checks and the RDG enabled/disabled JIT suites.
+- `dotnet test -p:MinimalOpenApiPreCompilation=false --filter 'FullyQualifiedName!~MinimalOpenAPI.Generator.Tests&FullyQualifiedName!~MinimalOpenAPI.Generator.PreCompilationTests'`:
+  the applicable JIT suites passed (1,219 passed, 102 capability-dependent skips); both consumer API
+  baselines still passed. The default generation build was restored and rechecked afterwards.
+- `dotnet pack src\MinimalOpenAPI\MinimalOpenAPI.csproj -c Release -o <feed> -p:MinVerVersionOverride=0.0.0-phase5.fixes1`:
+  passed; `bash scripts/validate-package.sh <feed>` passed.
+- `bash scripts/smoke-test-class-library.sh <new-publish-directory> <port>` with
+  `MinimalOpenAPIVersion=0.0.0-phase5.fixes1` and `RestoreAdditionalProjectSources=<feed>`: passed.
+- `bash scripts/generator-orchestration-probe.sh <new-output-directory> 10.0.100 10.0.404 11.0.100`:
+  passed, including expected unsupported legacy reflection-free responses.
+- BasicTodo was executed and its create/read/delete HTTP sequence passed (200/201/200/204/404).
+
+The first native matrix run exposed a smoke-harness restore issue when overriding a single
+`TargetFramework`; the consumer now declares both targets and the runner selects the restore target
+explicitly. This was a harness defect, not an MOA native compilation failure. Remote CI must still
+validate the latest PR head before merge.
+
+## Warning inventory and remaining correctness work
+
+The refreshed command was:
+
+```powershell
+dotnet build tests\MinimalOpenAPI.ValidationTests.Rdg\MinimalOpenAPI.ValidationTests.Rdg.csproj -c Release -p:EnableTrimAnalyzer=true -p:EnableAotAnalyzer=true -p:EmitCompilerGeneratedFiles=true -t:Rebuild
+```
+
+Counts below are unique complete IL warning lines in this deliberately broad project-reference
+build, including different source locations/frameworks, not distinct root causes:
+
+| Origin | Master baseline | After this increment | Interpretation |
+| --- | ---: | ---: | --- |
+| MOA runtime schema mapping | 2 | 0 | IL2026/IL3050 eliminated |
+| MOA generated sources | 50 | 50 | Primarily length attributes and unintercepted library mappings; this fixture does not exercise problem wrappers |
+| Handwritten/framework binding | 20 | 20 | Includes the same attribute constructors and handwritten library `MapPost` |
+| Compiler-engine compatibility shim | 3 | 3 | IL2060/IL2065/IL3050 when global analyzers also analyze the runtime TFM; compiler implementation is not rooted in the tested native consumer |
+
+This build succeeded with warnings; it is not a clean AOT certification result. The focused packed
+native publishes are separately warning-free. Do not conflate an analyzer's compile-time dependency
+with a rooted runtime dependency.
+
+### Length and exact int64 constraints
+
+`MinLengthAttribute` and `MaxLengthAttribute` constructors are still annotated for reflection-based
+`Count` lookup. The built-in `LengthAttribute` has the same limitation; it is not a drop-in warning
+fix. String-only `StringLength` and narrowly typed array validation need separate implementation
+and generated-validation verification without weakening authored constraints.
+
+Exact int64 validation is **not fixed**. Bounds are already stored as `double?` in the parser model,
+so changing only the emitted attribute cannot restore lost precision. Confirmed examples with the
+current double range:
+
+| Authored range | Incorrectly accepted value |
+| --- | --- |
+| 9007199254740993..9007199254740993 | 9007199254740992 |
+| 9223372036854775805..9223372036854775806 | 9223372036854775807 |
+| -9223372036854775807..-9223372036854775806 | -9223372036854775808 |
+
+A candidate repair must preserve lossless authored numeric bounds through parsing, then compare
+int64 values without double conversion, using a trim-safe validation attribute compatible with
+ASP.NET Core's generated validation. This is still work to do, not a certified capability.
+Substring regular-expression semantics and the exclusions for Guid/date/enum CLR types remain intact.
+
+### Framework reproduction: trimmed Windows startup
+
+A handwritten host with **no MinimalOpenAPI dependency** reproduces the packed consumer's startup
+failure on the tested SDK/runtime packages:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+</Project>
+```
+
+```csharp
+var builder = WebApplication.CreateSlimBuilder(args);
+var app = builder.Build();
+app.MapGet("/ping", () => TypedResults.Text("pong"));
+app.Run();
+```
+
+```powershell
+dotnet publish -c Release -p:PublishTrimmed=true -r win-x64 --warnaserror
+.\bin\Release\net10.0\win-x64\publish\Host.exe --urls http://127.0.0.1:5187
+```
+
+SDK 11.0.100 selected the .NET/ASP.NET Core runtime packs and ILLink tasks 10.0.15 for this target.
+The publish output contains its trimmed `System.Private.CoreLib.dll`; this was not a trimmed library
+loaded into an intentionally untrimmed host.
+Publishing succeeds without warnings, but startup throws `TypeLoadException`: method
+`GetEnumerator` in `System.Security.Cryptography.X509Certificates.X509Certificate2Collection`
+does not have an implementation, from `KestrelConfigurationLoader.Reload`.
+This is independently reproducible outside MOA; its precise framework/package cause and mitigation
+are not yet established. An upstream runtime/linker report should include this reproduction and
+the exact SDK/runtime/linker package versions. Do not treat superficially similar interface-trimming
+issues as confirmation of the same root cause, or suppress warnings to claim it is resolved.
+
+## Work package A: maintainer decision checkpoint
+
+**No public factory interface has been added.** The following is a proposal, not consumer API.
+
+### Confirmed two-phase feasibility
+
+A disposable generator compiled against Roslyn 4.11, using the production adaptive registration
+shim, emitted a form-input model, endpoint map and partial construction declaration early. Its
+regular phase inspected the consumer type and emitted the object initializer implementation.
+
+Actual native net10/net11 execution constructed a source-declared class with required mutable
+and init-only properties. A second native net11 probe used the same class from a referenced
+assembly and selected the construction strategy during regular compilation. Authored dotted form
+names bound, and short input was rejected by framework validation before the endpoint delegate.
+
+A separate probe made a setter inaccessible. A partial strategy selector then chose a regular-phase
+legacy complex-form mapping instead. Ordinary JIT returned the existing initialized member and the
+successfully bound CLR-named property. That fallback produced IL2026/IL3050 as expected; it is not
+an AOT fallback. Supported construction had an empty legacy implementation and published natively
+with warnings treated as errors.
+
+These probes establish the orchestration seam, not a complete construction implementation. They
+do not establish factory failure caching, all nullability/default combinations, indexed binding or
+all library layouts.
+
+### Recommended strategy selection
+
+1. Contract-derived, early field-level binding, independent of domain type symbols.
+2. Regular compilation first checks an optional explicit factory implementation.
+3. Otherwise construct conventionally only when an accessible parameterless constructor and
+   unambiguously matched writable/init-only members satisfy every authored assignment, nullable
+   conversion and C# required-member obligation. Include inherited required members and accessibility
+   from the generated assembly; do not assume public getters imply writable properties.
+4. Preserve complex-form JIT behavior when this cannot be proven safe; report why. With Native AOT
+   requested, report an actionable compile-time error rather than emitting a live reflective fallback.
+
+The early mapping can call partial construction/strategy declarations. A regular-phase partial
+legacy-map method keeps reflective calls out of supported native builds. Older compiler hosts need
+the equivalent single-phase implementation, retaining JIT behavior and MOA027; they must not be
+advertised as Native AOT capable.
+
+### Input representation and factory proposal
+
+Putting a generated endpoint input type in a domain type's static factory signature creates
+unnecessary endpoint coupling. Moving it to generated Contracts is better for same-project types,
+but can create a dependency cycle: Contracts references the mapped domain assembly, while the domain
+assembly would have to reference Contracts to implement the factory.
+
+Recommended escape hatch: a consumer-owned, strongly typed input DTO, discovered through a generic
+interface on the mapped type. MOA generates its transport input early and a **contract-checked adapter**
+to the consumer input during regular compilation. No factory type or extra MSBuild metadata is needed.
+Provisional shape, with names and class-only scope still subject to approval:
+
+```csharp
+public interface IMinimalOpenApiFormFactory<TSelf, TInput>
+    where TSelf : class, IMinimalOpenApiFormFactory<TSelf, TInput>
+{
+    static abstract bool TryCreate(
+        TInput input,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TSelf? value,
+        out string? error);
+}
+```
+
+The input DTO must itself be constructible by checked convention; it is not an untyped property bag.
+The authored contract determines supplied fields and their types. Ordinary compatible POCOs implement
+nothing. An immutable type controls construction through `TryCreate`; third-party types that cannot
+implement the interface need a compatible conventional surface or remain JIT-only.
+
+Alternative requiring approval: use a generated Contracts input directly in the interface signature,
+accepting the referenced-domain dependency-cycle limitation. A project-configured external factory
+type and reflection-based member construction are rejected alternatives.
+
+### Compatibility and missing values
+
+The existing mapped-complex path binds CLR names and may leave constructor/property defaults intact.
+The proposed contract path binds authored names and supplies contract-derived absence/default values.
+It must not silently assign a different member or guess around incompatible nullability. Members
+outside the authored contract are not assigned; required CLR members absent from the contract must
+be satisfied by a valid constructor or the type is unsupported.
+
+For init-only properties, preserving arbitrary initializer values only when a field is omitted is
+not generally expressible as a simple object initializer without branching over field subsets or
+constructing extra instances. Do not add exponential generation or double-constructor side effects.
+Approve an explicit contract-authoritative missing-value rule, with factories for custom defaults,
+or retain the compatibility fallback for those shapes. This is an intentional compatibility decision.
+
+Each occurrence must bind/cache by its **full form path**, not just its schema component. Optional
+objects absent from successfully bound known leaves remain absent; unknown nested keys must not
+manufacture a required mapped object. Preserve optional-collection presence checks, repeated scalar
+rejection, string joining and collision-safe generated names.
+
+### Arrays and mapped collections are separate problems
+
+A handwritten, MOA-free endpoint binding an envelope with `Address[]` reproduces RDG003 and
+IL2026/IL3050 on both frameworks. Indexed `Addresses[0].Street` / `[1].Street` works under its complex
+JIT mapper, but no RDG interception is generated for it.
+
+A separate handwritten endpoint binds `int[]` field values through the framework, then fills a
+`List<int>` subclass. This binds repeated primitive values successfully on net10/net11 and is
+intercepted by RDG. Thus primitive mapped collections can use an underlying framework-bound array
+plus separately checked collection construction; they do not require indexed object binding.
+
+Recommended first supported shapes: ordinary mapped objects with supported scalar/nested leaves,
+and compatible primitive collection mappings (including checked `List<T>` subclasses). Exact
+collection-construction rules, constructor defaults and invariant-bearing subclasses still need tests.
+Nested supported objects reuse the same construction seam; optional nested objects retain presence
+semantics. Multiple documents must keep their transport models and path-specific caches independent.
+
+For indexed arrays/collections of mapped objects, retain JIT compatibility and issue an explicit
+Native AOT diagnostic until a suitable framework compile-time binding solution is demonstrated.
+Generating object initializers alone cannot solve indexed binding. A new MOA indexed-form binder
+would be a separate architectural decision, not a hidden extension of the construction factory.
+
+### Validation and failure semantics to implement
+
+- Antiforgery precedes binding; ASP.NET Core binds and optionally validates the authored semantic input.
+- Keep the phase 4 order: framework validation, route-group filters, MOA's required-field filter,
+  operation `Configure` filters, then handler. Do not add conditional validation wrappers or reorder filters.
+- A factory's `false` result becomes a 400 validation problem keyed by the full authored object path.
+  Exceptions are implementation failures, not a reason to blanket-catch arbitrary exceptions as client errors.
+- Construct each mapped value once per request/path, caching success or the failure to be returned by
+  MOA's filter. A route-group filter calling `GetHandlerArgument<T>` can request projection before that
+  filter, so caching/error projection must be designed and tested explicitly. The feasibility probe
+  does **not** solve that ordering edge case.
+- Contract constraints belong on the early transport input. Do not promise that arbitrary annotations
+  on a late-created domain object/factory input are executed by ASP.NET Core's validation generator.
+
+**Approval requested before finalizing:** the consumer-owned factory input/interface shape, explicit
+contract-authoritative missing-value behavior, and keeping indexed object collections JIT-only with
+an AOT error rather than introducing a custom binder.
+
+## Remaining production sequence
+
+The small warning fixes ship together with their focused native regression gate so their correctness
+is measured against an actual packed native consumer from the start. This is a prerequisite increment,
+not the complete work packages B or C.
+
+After the mapped-construction design is approved, keep its implementation in a dedicated PR, followed
+by the remaining validation/warning fixes and the full certification/layout matrix. Still required:
+
+- Factory and convention implementation, failure caching, diagnostics and all requested construction cases.
+- Trim-safe length attributes and exact int64 bounds, verified with generated validation.
+- Native Contracts/Endpoints, `Generate="Both"` library and multiple-library host certification;
+  RDG must run in the projects compiling mappings, independently of the host's property values.
+- Native enums/unions, mapped multipart/file/array behavior, antiforgery, filters, custom JSON options,
+  all supported compiler hosts and trimmed execution.
+- Resolve/report package/framework blockers above, then green CI on the latest production PR heads.
+
+The existing library-validation limitation is separate: host `AddValidation()` does not validate
+endpoints already mapped in another assembly, including handwritten equivalents. Existing path,
+referenced-component and unimplemented JSON Schema validation limitations remain out of scope unless
+they invalidate a certified capability. No global suppression, release, merge, or experimental PR
+closure is authorized by this checkpoint.
