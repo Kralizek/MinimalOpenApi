@@ -45,6 +45,7 @@ MSBuild generation or consumer project restructuring is needed.
 
 1. Schema publishing maps a prebuilt `RequestDelegate`. The public descriptor still exposes a
    `RouteHandlerBuilder`; naming conventions and endpoint filters are tested on the actual endpoint.
+   See [schema endpoint metadata](#schema-endpoint-metadata) for the comparison with the previous mapping.
 2. Typed and untyped problem wrappers resolve `JsonTypeInfo<T>` from the configured HTTP JSON
    options and use the metadata-taking JSON-writing overload. Resolver modifiers still work before
    or after `AddMinimalOpenApi()`. There are no global warning suppressions.
@@ -54,6 +55,31 @@ MSBuild generation or consumer project restructuring is needed.
    multi-document reflection-free tests masked this because another document supplied that metadata.
 
 No handler signatures, generated records, or handler-facing API baseline were changed.
+
+### Schema endpoint metadata
+
+The previous production mapping was `MapGet(path, () => Results.File(...))`, a `Delegate` handler compiled by
+`RequestDelegateFactory` (reflection-based, IL2026/IL3050 in the runtime library). Its endpoint metadata was compared
+with the `RequestDelegate` mapping on net10.0 and net11.0 (endpoint metadata dump, `IApiDescriptionGroupCollectionProvider`
+and the `Microsoft.AspNetCore.OpenApi` document of the same application):
+
+| Metadata | `Delegate` (previous) | `RequestDelegate` (initial #165) | `RequestDelegate` + handler `MethodInfo` (current) |
+| --- | --- | --- | --- |
+| `HttpMethodMetadata` GET | yes | yes | yes |
+| Handler `MethodInfo` | yes (`IResult` lambda) | **no** | yes (`Task` lambda) |
+| Inferred response metadata | none (`IResult` adds none) | none | none |
+| Conventions through the descriptor (`WithName`, `WithTags`, `WithSummary`, filters) | applied | applied | applied |
+| ApiExplorer / generated OpenAPI document | `GET` with a body-less `200` | **endpoint omitted** | `GET` with a body-less `200` |
+| Served bytes and `Content-Type` | file, `text/yaml` / `application/json` | same | same |
+
+ApiExplorer only describes endpoints carrying a `MethodInfo`. The initial `RequestDelegate` mapping therefore silently
+removed published schema files from ApiExplorer-based documents (Microsoft.AspNetCore.OpenApi, Swashbuckle), and with
+them any summary or tags a consumer applied through the descriptor. The mapping now adds the handler's `MethodInfo`,
+as the Request Delegate Generator does for the endpoints it generates; the endpoint is described exactly as before.
+No metadata inference is reimplemented. Accepted incidental differences (P4): the `MethodInfo` names a `Task`-returning
+lambda instead of an `IResult`-returning one (both describe a body-less `200`), and the framework adds the lambda's
+compiler-emitted `NullableContextAttribute` as endpoint metadata. Neither affects routing, the response or the
+descriptions above. `MapOpenApiSchemas_EndpointRemainsDescribedByApiExplorer` covers the restored description.
 
 ### Focused native regression gate
 
