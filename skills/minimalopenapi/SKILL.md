@@ -40,3 +40,4 @@ Use this skill when a project references `MinimalOpenAPI`, asks to implement a c
 - Do not filter a status merely to shorten a result union: only filter statuses truly produced outside the handler.
 - Do not claim compilation or runtime behavior was verified until the relevant build and tests have completed.
 - Native AOT certification is still in progress. Do not equate generated JSON contexts or an intercepted endpoint with complete Native AOT support; consult the feature-support reference and exercise the published native binary.
+- Preserve exact authored `integer`/`int64` bounds; generated validation does not require approximate double ranges or an application-written validator.

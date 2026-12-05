@@ -35,5 +35,16 @@ paths:
               required: [name]
               properties:
                 name: { type: string, minLength: 2, maxLength: 20 }
+                exact: { type: integer, format: int64, minimum: 9007199254740993, maximum: 9007199254740993 }
+                upper: { type: integer, format: int64, minimum: 9223372036854775805, maximum: 9223372036854775806 }
+                lower: { type: integer, format: int64, minimum: -9223372036854775807, maximum: -9223372036854775806 }
+                fractional: { type: integer, format: int64, minimum: 9007199254740992.00000000000000001, maximum: 9007199254740993.00000000000000001 }
+                small: { type: integer, format: int32, minimum: 1.5, maximum: 10 }
+                negative: { type: integer, maximum: -1.5 }
+                impossible: { type: integer, format: int32, minimum: 0.1, maximum: 0.9 }
+                shortName: { type: string, minLength: 2 }
+                code: { type: string, maxLength: 3 }
+                items: { type: array, minItems: 1, maxItems: 2, items: { type: integer } }
+                tags: { type: array, minItems: 1, items: { type: string } }
       responses:
         "204": { description: Accepted. }
