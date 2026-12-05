@@ -149,7 +149,57 @@ internal static class ValidationAttributeEmitter
     {
         var hasLeft = HasNumericBound(left, leftLiteral);
         var hasRight = HasNumericBound(right, rightLiteral);
-        return hasLeft == hasRight && (!hasLeft || RoundIntegralBound(leftLiteral, left, roundUp) == RoundIntegralBound(rightLiteral, right, roundUp));
+        return hasLeft == hasRight && (!hasLeft || ExactIntegralBound(leftLiteral, left, roundUp) == ExactIntegralBound(rightLiteral, right, roundUp));
+    }
+
+    /// <summary>
+    /// The exact integral bound a numeric literal permits (rounded inward for an integer schema), as a canonical
+    /// string: sign, significant digits without trailing zeros, and the count of those zeros. Unlike
+    /// <see cref="RoundIntegralBound"/>, which saturates outside the Int64 range for the emitted CLR attribute, it
+    /// distinguishes every value (<c>100000000000000000000</c> and <c>100000000000000000001</c>), without
+    /// materializing large powers of ten for huge exponents.
+    /// </summary>
+    private static string ExactIntegralBound(string? literal, double? fallback, bool roundUp)
+    {
+        var text = literal is not null && IsNumericLiteral(literal)
+            ? literal.Trim() : fallback!.Value.ToString("R", CultureInfo.InvariantCulture);
+        var exponentOffset = text.IndexOfAny(['e', 'E']);
+        var exponent = exponentOffset < 0 ? BigInteger.Zero
+            : BigInteger.Parse(text.Substring(exponentOffset + 1), CultureInfo.InvariantCulture);
+        var significand = exponentOffset < 0 ? text : text.Substring(0, exponentOffset);
+        var negative = significand.StartsWith("-", StringComparison.Ordinal);
+        significand = significand.TrimStart('+', '-');
+        var decimalOffset = significand.IndexOf('.');
+        var scale = (decimalOffset < 0 ? 0 : significand.Length - decimalOffset - 1) - exponent;
+        var digits = significand.Replace(".", "").TrimStart('0');
+        if (digits.Length == 0)
+            return "0";
+
+        string integerDigits;
+        BigInteger zeros;
+        if (scale <= 0)
+        {
+            // An integer: the digits followed by -scale zeros.
+            integerDigits = digits;
+            zeros = -scale;
+        }
+        else
+        {
+            // Drop the fractional digits (at most the literal's length), rounding inward when any is non-zero.
+            var integerCount = (BigInteger)digits.Length - scale;
+            var kept = integerCount <= 0 ? "" : digits.Substring(0, (int)integerCount);
+            var integer = kept.Length == 0 ? BigInteger.Zero : BigInteger.Parse(kept, CultureInfo.InvariantCulture);
+            if (digits.Substring(kept.Length).Any(static digit => digit != '0') && roundUp != negative)
+                integer++;
+            if (integer.IsZero)
+                return "0";
+            integerDigits = integer.ToString(CultureInfo.InvariantCulture);
+            zeros = BigInteger.Zero;
+        }
+
+        var significant = integerDigits.TrimEnd('0');
+        zeros += integerDigits.Length - significant.Length;
+        return (negative ? "-" : "+") + significant + "e" + zeros.ToString(CultureInfo.InvariantCulture);
     }
 
     private static BigInteger RoundIntegralBound(string? literal, double? fallback, bool roundUp)

@@ -183,13 +183,23 @@ A library that cannot provide intercepted endpoints records the reason in its
 
 A host that sets `PublishAot` or `PublishTrimmed` reports warning **MOA028** for each referenced
 document with a limitation, naming the library and reason (not in design-time builds). JIT hosts
-are unaffected. RDG enabled automatically in a library does not report MOA027; an explicit
+are unaffected. A library without a limitation records `NativeAotCompatible = true`; a referenced document
+with neither record was compiled by an earlier release, so its compatibility is unknown and MOA028 reports it
+too, asking for a rebuild (review follow-up: previously such libraries were silently trusted).
+
+An application that explicitly sets `EnableRequestDelegateGenerator=false` while publishing natively gets no
+MOA diagnostic. Verified with the packed package (net11.0, `PublishAot=true`): the publish reports `IL2026` and
+`IL3050` for each generated `MapEndpoints` method and the framework `MapGet`/`MapPost`/`MapPut` calls in it, and
+the endpoints are built with reflection. A dedicated MOA warning is a possible follow-up (maintainer decision). RDG enabled automatically in a library does not report MOA027; an explicit
 `EnableRequestDelegateGenerator=true` still does.
 
-`scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call in
-`*.EndpointMapping.g.cs` has an RDG `InterceptsLocation` that decodes to it. Negative check: on
+`scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call site in
+`*.EndpointMapping.g.cs` (`MapGet` through `MapOptions` and `MapMethods`) is the target of exactly one RDG
+`InterceptsLocation`, matched by decoded file name and UTF-16 position. All interceptors of a file must carry one
+content checksum, and locations matching no call site (stale or foreign) fail. Every supplied root must
+contain an endpoint-generating compilation, so the class-library smoke test passes one root per project. Negative check: on
 `FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reported 4/5 and failed; since work
-package D it reports 7/9 (the two forms that fall back to the complex form mapper, MOA029).
+package D it reports 7/9 and fails (the two forms that fall back to the complex form mapper, MOA029).
 
 ### Native class-library evidence
 

@@ -277,7 +277,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ReferencedEndpointsNotNativeAotCompatible = new(
         id: "MOA028",
         title: "Referenced generated endpoints do not support Native AOT",
-        messageFormat: "The endpoints of OpenAPI document '{0}' in referenced assembly '{1}' do not support Native AOT or trimming: {2}. Build that library with a compiler that supports pre-compilation source output, and without disabling MinimalOpenApiPreCompilation or EnableRequestDelegateGenerator.",
+        messageFormat: "The endpoints of OpenAPI document '{0}' in referenced assembly '{1}' do not support Native AOT or trimming: {2}. {3}.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);

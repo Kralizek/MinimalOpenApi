@@ -137,7 +137,8 @@ internal static class DependencyInjectionRegistrationGenerator
         string? displayVersion,
         IReadOnlyList<string>? unimplementedHandlers = null,
         IReadOnlyList<string>? implementedConfigurations = null,
-        string? nativeAotLimitation = null)
+        string? nativeAotLimitation = null,
+        bool recordNativeAotCompatibility = false)
     {
         var className = EntryPointClassName(specName);
         var sb = new StringBuilder();
@@ -149,6 +150,8 @@ internal static class DependencyInjectionRegistrationGenerator
         AppendTypes(sb, "ImplementedConfigurations", implementedConfigurations, rootNamespace, specName);
         if (nativeAotLimitation is not null)
             sb.Append($", NativeAotLimitation = {CSharpStringLiteral.Quote(nativeAotLimitation)}");
+        else if (recordNativeAotCompatibility)
+            sb.Append(", NativeAotCompatible = true");
         sb.AppendLine(")]");
         sb.AppendLine();
         sb.AppendLine($"namespace {rootNamespace}.{specName};");

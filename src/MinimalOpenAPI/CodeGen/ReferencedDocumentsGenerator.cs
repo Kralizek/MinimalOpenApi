@@ -131,11 +131,24 @@ internal static class ReferencedDocumentsGenerator
                     || !TryGetEntryPoint(attribute, out var entryPoint))
                     continue;
 
+                string? reason = null;
+                var compatible = false;
                 foreach (var named in attribute.NamedArguments)
                 {
-                    if (named.Key == "NativeAotLimitation" && named.Value.Value is string reason && reason.Length > 0)
-                        limitations.Add(new ReferencedNativeAotLimitation(assembly.Name, entryPoint, reason));
+                    if (named.Key == "NativeAotLimitation" && named.Value.Value is string limitation && limitation.Length > 0)
+                        reason = limitation;
+                    else if (named.Key == "NativeAotCompatible" && named.Value.Value is true)
+                        compatible = true;
                 }
+
+                // Without either record, the library was compiled by a release that did not record compatibility:
+                // its endpoints may not have been intercepted, so the application cannot rely on them.
+                if (reason is not null)
+                    limitations.Add(new ReferencedNativeAotLimitation(assembly.Name, entryPoint, reason, UnknownCompatibility: false));
+                else if (!compatible)
+                    limitations.Add(new ReferencedNativeAotLimitation(assembly.Name, entryPoint,
+                        "its Native AOT compatibility is unknown, because it was compiled by an earlier MinimalOpenAPI release that does not record it",
+                        UnknownCompatibility: true));
             }
         }
 
@@ -367,7 +380,7 @@ internal sealed record ReferencedContracts(string SpecName, string ContractsName
     }
 }
 /// <summary>A referenced document whose compiled endpoints cannot run under Native AOT or trimming.</summary>
-internal sealed record ReferencedNativeAotLimitation(string AssemblyName, string EntryPoint, string Reason)
+internal sealed record ReferencedNativeAotLimitation(string AssemblyName, string EntryPoint, string Reason, bool UnknownCompatibility)
     : IComparable<ReferencedNativeAotLimitation>
 {
     public int CompareTo(ReferencedNativeAotLimitation? other)

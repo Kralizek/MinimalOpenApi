@@ -171,7 +171,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     Location.None,
                     limitation.EntryPoint.Replace("global::", string.Empty),
                     limitation.AssemblyName,
-                    limitation.Reason));
+                    limitation.Reason,
+                    limitation.UnknownCompatibility
+                        ? "Rebuild that library with this MinimalOpenAPI release"
+                        : "Build that library with a compiler that supports pre-compilation source output, and without disabling MinimalOpenApiPreCompilation or EnableRequestDelegateGenerator"));
             }
         });
 
