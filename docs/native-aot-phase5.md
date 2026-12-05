@@ -210,6 +210,43 @@ library is an endpoint-generating library. The smoke workflow runs the native mo
 targets and uploads the evidence. Generator tests (`LibraryNativeAotTests`) cover the recorded
 limitations and MOA028 in PublishAot, PublishTrimmed, design-time and JIT hosts.
 
+## Library-hosted validation (work package C)
+
+Sources: dotnet/aspnetcore#65829 (closed; superseded by the documentation issue
+dotnet/AspNetCore.Docs#36899, completed by AspNetCore.Docs#37419), dotnet/aspnetcore#63626 (open,
+Backlog: the validation generator only analyzes the current compilation, by design) and the
+official [Validation in ASP.NET Core](https://learn.microsoft.com/aspnet/core/fundamentals/validation)
+article, section "Register validation across assemblies".
+
+Experiments on JIT (net10.0, net11.0, handwritten endpoints, no MinimalOpenAPI):
+
+| Registration | Host endpoints | Library endpoints |
+| --- | --- | --- |
+| None | not validated | not validated |
+| Host `AddValidation()` | validated | **not validated** |
+| Library extension calling `AddValidation()` only | not validated | validated |
+| Both, either order, duplicates included | validated | validated |
+
+The validation generator intercepts each project's own `AddValidation()` call and registers that
+project's file-local resolver, so registrations compose. On .NET 10.0 a project with **two**
+`AddValidation()` call sites fails the generator (CS8785, duplicate `ValidatableInfoResolver.g.cs`
+hint name). The build only warns, and the project's endpoints silently stop being validated.
+.NET 11.0 handles this.
+
+Decision: no new MinimalOpenAPI API. The generator must not inject `AddValidation()` into consumer
+compilations: that would turn validation on without the consumer opting in, and it would create the
+net10 duplicate call site whenever the consumer also calls it. Library validation stays opt-in through
+the documented pattern: the library exposes an extension method calling `AddValidation()`, and the
+host calls it next to its own. Generated endpoints work with it unchanged, with and without RDG and
+natively. No custom validation framework and no reflection.
+
+Evidence: `sample/ClassLibrary` uses the pattern (`AddCatalogValidation()`, host `AddValidation()`).
+`MinimalOpenAPI.ClassLibrary.IntegrationTests` and the class-library smoke check the host's query
+parameter (`probe`, `maxLength: 8`) and the library's multipart field (`caption`, `maxLength: 20`).
+In the native mode of the smoke, both are rejected with a 400 naming the field and accepted at the
+limit, on net10.0 and net11.0 (SDK 11.0.100, linux-x64, package `0.0.0-phase5.c1`), with no publish
+warnings and every mapping intercepted.
+
 ## Warning inventory and remaining correctness work
 
 The refreshed command was:
@@ -468,8 +505,8 @@ validation/warning fixes can proceed without finalizing that API. Still required
   all supported compiler hosts and trimmed execution.
 - Resolve/report package/framework blockers above, then green CI on the latest production PR heads.
 
-The existing library-validation limitation is separate: host `AddValidation()` does not validate
-endpoints already mapped in another assembly, including handwritten equivalents. Existing path,
+Library-hosted validation is covered by work package C below: host `AddValidation()` alone does
+not validate endpoints mapped in another assembly, including handwritten equivalents. Existing path,
 referenced-component and unimplemented JSON Schema validation limitations remain out of scope unless
 they invalidate a certified capability. No global suppression, release, merge, or experimental PR
 closure is authorized by this checkpoint.

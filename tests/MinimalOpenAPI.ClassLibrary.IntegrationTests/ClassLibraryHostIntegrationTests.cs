@@ -239,4 +239,32 @@ public class ClassLibraryHostIntegrationTests
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.GetProperty("status").GetString(), Is.EqualTo("ok"));
     }
+
+    /// <summary>
+    /// ASP.NET Core validation is per project (#128): the host's <c>AddValidation()</c> describes the endpoints
+    /// mapped in the host, and the library's own registration (<c>AddCatalogValidation()</c>) those mapped in the library.
+    /// </summary>
+    [TestCase("12345678", HttpStatusCode.OK)]
+    [TestCase("123456789", HttpStatusCode.BadRequest)]
+    public async Task HostEndpoint_IsValidatedByTheHostRegistration(string probe, HttpStatusCode expected)
+    {
+        var response = await _client.GetAsync($"/health?probe={probe}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (expected == HttpStatusCode.BadRequest)
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("\"Probe\""));
+    }
+
+    [TestCase("twenty characters ok", HttpStatusCode.OK)]
+    [TestCase("twenty-one characters!", HttpStatusCode.BadRequest)]
+    public async Task LibraryEndpoint_IsValidatedByTheLibraryRegistration(string caption, HttpStatusCode expected)
+    {
+        using var form = ImageForm(("kind", "thumbnail"), ("caption", caption));
+
+        var response = await _client.PostAsync("/catalog/items/7/images", form);
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (expected == HttpStatusCode.BadRequest)
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("\"Caption\""));
+    }
 }
