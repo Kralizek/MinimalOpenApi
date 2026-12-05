@@ -5,7 +5,9 @@
   -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- SmokeTargetFramework selects the target (net10.0 or net11.0); restore ignores a global TargetFramework. -->
+    <SmokeTargetFramework Condition="'$(SmokeTargetFramework)' == ''">net10.0</SmokeTargetFramework>
+    <TargetFramework>$(SmokeTargetFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <!-- Injectable like sample/SmokeTest; defaults to the newest package in artifacts/. -->
