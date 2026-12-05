@@ -39,8 +39,8 @@ public class ProblemResponseGenerationTests
         Assert.That(source, Does.Contain("httpContext.Response.StatusCode = global::Microsoft.AspNetCore.Http.StatusCodes.Status409Conflict;"));
         Assert.That(source, Does.Contain("global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync("));
         Assert.That(source, Does.Not.Contain("httpContext.Response.WriteAsJsonAsync("));
-        Assert.That(source, Does.Contain("options.GetTypeInfo(typeof(global::Microsoft.AspNetCore.Mvc.ProblemDetails))"));
-        Assert.That(source, Does.Contain("options.GetTypeInfo(typeof(NotFoundResponse))"));
+        Assert.That(source, Does.Contain("GetJsonTypeInfo<global::Microsoft.AspNetCore.Mvc.ProblemDetails>(options)"));
+        Assert.That(source, Does.Contain("GetJsonTypeInfo<NotFoundResponse>(options)"));
         Assert.That(source, Does.Not.Contain("options: null"));
         Assert.That(source, Does.Contain("contentType: \"application/problem+json\""));
     }
@@ -58,6 +58,46 @@ public class ProblemResponseGenerationTests
         Assert.That(source, Does.Contain(".Produces<global::Microsoft.AspNetCore.Mvc.ProblemDetails>(global::Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest, \"application/problem+json\")"));
         Assert.That(source, Does.Contain(".Produces<global::TestProject.Openapi.Endpoints.GetBookEndpointBase.NotFoundResponse>(global::Microsoft.AspNetCore.Http.StatusCodes.Status404NotFound, \"application/problem+json\")"));
         Assert.That(source, Does.Contain(".Produces<global::TestProject.Openapi.Contracts.BookLockedProblem>(global::Microsoft.AspNetCore.Http.StatusCodes.Status409Conflict, \"application/problem+json\")"));
+    }
+
+    [Test]
+    public void NullableProblemPayloads_CompileAndKeepNullableValueTypeMetadata()
+    {
+        // A nullable reference payload cannot appear in typeof (CS8639); the wrapper resolves metadata through typeof(T)
+        // in a generic helper, which keeps Nullable<int> for a nullable value-type payload.
+        const string yaml = """
+            openapi: "3.0.0"
+            info: { title: Problems, version: "1" }
+            paths:
+              /things:
+                get:
+                  operationId: getThing
+                  responses:
+                    "204": { description: Done. }
+                    "409":
+                      description: Conflict details.
+                      content:
+                        application/problem+json:
+                          schema:
+                            type: object
+                            nullable: true
+                            additionalProperties: { type: string }
+                    "422":
+                      description: A code.
+                      content:
+                        application/problem+json:
+                          schema: { type: integer, format: int32, nullable: true }
+            """;
+        var (result, output) = GeneratorTestHelper.RunGenerator(userSource: "", additionalFiles: [("openapi.yaml", yaml)]);
+
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "GetThingEndpointBase.g.cs");
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(source, Does.Contain("GetJsonTypeInfo<global::System.Collections.Generic.Dictionary<string, string>?>(options)"));
+            Assert.That(source, Does.Contain("GetJsonTypeInfo<int?>(options)"));
+            Assert.That(source, Does.Not.Contain("typeof(global::System.Collections.Generic.Dictionary<string, string>?)"));
+        });
     }
 
     [Test]
