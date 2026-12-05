@@ -46,5 +46,13 @@ public sealed class MinimalOpenApiDocumentAttribute : Attribute
     /// Native AOT or trimming reports MOA028 for each document with a limitation.
     /// </summary>
     public string? NativeAotLimitation { get; set; }
+
+    /// <summary>
+    /// <see langword="true"/> when the library that compiled this document recorded that nothing prevents its
+    /// endpoints from running under Native AOT or trimming. A document with neither this marker nor a
+    /// <see cref="NativeAotLimitation"/> was compiled by an earlier MinimalOpenAPI release whose compatibility is
+    /// unknown; a referencing application that publishes with Native AOT or trimming reports MOA028 for it too.
+    /// </summary>
+    public bool NativeAotCompatible { get; set; }
 }
 #endif
