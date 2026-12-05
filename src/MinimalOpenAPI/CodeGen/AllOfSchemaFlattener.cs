@@ -262,6 +262,17 @@ internal static class AllOfSchemaFlattener
                 || current.AllOf.Any(Visit));
     }
 
+    /// <summary>
+    /// Integer schemas compare the exact integral bounds they permit (rounded inward), so <c>minimum: 1.5</c> and
+    /// <c>minimum: 2</c> are equivalent while distinct values that collapse to the same <see cref="double"/> are
+    /// not. Other schemas compare their bounds as authored numbers.
+    /// </summary>
+    private static bool HaveEquivalentNumericBounds(OpenApiSchema left, OpenApiSchema right) =>
+        string.Equals(left.Type, "integer", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(right.Type, "integer", StringComparison.OrdinalIgnoreCase)
+            ? ValidationAttributeEmitter.HaveEquivalentIntegralBounds(left, right)
+            : left.Minimum == right.Minimum && left.Maximum == right.Maximum;
+
     private static bool AreEquivalent(OpenApiSchema left, OpenApiSchema right)
     {
         if (!string.Equals(left.Type, right.Type, StringComparison.Ordinal)
@@ -274,9 +285,7 @@ internal static class AllOfSchemaFlattener
             || left.MinLength != right.MinLength
             || left.MaxLength != right.MaxLength
             || !string.Equals(left.Pattern, right.Pattern, StringComparison.Ordinal)
-            || left.Minimum != right.Minimum
-            || left.Maximum != right.Maximum
-            || !ValidationAttributeEmitter.HaveEquivalentIntegralBounds(left, right)
+            || !HaveEquivalentNumericBounds(left, right)
             || left.MinItems != right.MinItems
             || left.MaxItems != right.MaxItems
             || !string.Equals(left.Default, right.Default, StringComparison.Ordinal))

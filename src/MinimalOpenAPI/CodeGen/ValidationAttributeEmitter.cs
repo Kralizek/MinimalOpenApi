@@ -68,7 +68,9 @@ internal static class ValidationAttributeEmitter
         }
 
         // ── Numeric constraints ───────────────────────────────────────────
-        if (type == "integer")
+        // Not for enums: a numeric schema with `enum` generates a C# enum whose wire values are the authored
+        // values, not the CLR ordinals a range attribute would compare; the enum already restricts the value.
+        if (type == "integer" && schema.Enum is null)
         {
             var hasMin = HasNumericBound(schema.Minimum, schema.MinimumLiteral);
             var hasMax = HasNumericBound(schema.Maximum, schema.MaximumLiteral);
@@ -99,7 +101,7 @@ internal static class ValidationAttributeEmitter
                 }
             }
         }
-        else if (type == "number")
+        else if (type == "number" && schema.Enum is null)
         {
             var hasMin = schema.Minimum is { } minimum && !double.IsNaN(minimum) && !double.IsInfinity(minimum);
             var hasMax = schema.Maximum is { } maximum && !double.IsNaN(maximum) && !double.IsInfinity(maximum);
