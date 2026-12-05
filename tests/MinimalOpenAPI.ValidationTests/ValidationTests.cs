@@ -49,8 +49,8 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
-        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
-        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&level=10&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
+        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"level":"10","code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
     }
 
     public static IEnumerable<TestCaseData> InvalidRequests()

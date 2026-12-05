@@ -902,6 +902,27 @@ Endpoints mapped in another
 project, such as a class library, are not seen by the host's validation generator, and neither is
 single-phase generation.
 
+For every `integer` schema, both parsers retain `MinimumLiteral` and `MaximumLiteral` alongside the existing
+`double?` model properties. Schema cloning preserves these literals, and `allOf` conflict checks compare
+their exact integral bounds rather than rounded doubles alone. One calculation serves both integral CLR
+representations: generation rounds lower bounds up and upper bounds down using decimal digits/exponents and
+bounded `BigInteger` arithmetic, then intersects the result with the range of the generated CLR type (`int`
+for `int32` or no format, `long` for `int64`). An `int64` range emits the runtime `Int64RangeAttribute`, whose
+validation compares boxed `long` values directly, so ASP.NET Core's generated validation remains trim/AOT-safe
+at 2^53 and the signed 64-bit limits. A non-empty `int` range emits the built-in, trimming-safe
+`Range(int, int)`; fractional bounds are no longer truncated toward zero (`minimum: 1.5` rejects `1`). An empty
+intersection, for either type, emits `Int64RangeAttribute(long.MaxValue, long.MinValue)`, which rejects every
+supplied `int` or `long` but accepts null, preserving optionality.
+Existing `Minimum`/`Maximum` accessors remain unchanged for parser consumers; custom parsers should also
+populate the literal properties to preserve authored precision.
+
+String length annotations use `StringLength`, including one-sided constraints. Collection counts use
+the editor-hidden runtime `CollectionLengthAttribute`, which reads `ICollection.Count` for generated
+arrays and `IReadOnlyCollection<IFormFile>.Count` for multipart file lists. It is intentionally not a
+reflective validator of arbitrary consumer-owned Count properties. Mapped values remain opaque.
+The framework still owns validation, ordering and problem responses; only the emitted attributes change.
+No trimming/AOT diagnostic is suppressed, and presence-aware optional collection projections are unchanged.
+
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
 
