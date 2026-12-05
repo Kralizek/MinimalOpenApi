@@ -109,3 +109,76 @@ jobs:
             ${{ runner.temp }}/clib-native-net*.sdk.txt
             ${{ runner.temp }}/clib-native-net*.publish.log
             ${{ runner.temp }}/clib-native-net*/host.log
+
+  # Native certification matrix (#128, phase 5): trimmed CoreCLR execution, an SDK 10 compiler host with
+  # pre-compilation (Roslyn 5.9), a legacy compiler host (SDK 10.0.100, Roslyn 5.0) and the generator
+  # orchestration probe. Runs next to smoke-test so that the packed-package gate stays fast.
+  certification:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # MinVer needs the full tag history to calculate the package version.
+
+      - name: Setup .NET (compiler hosts 10.0.100, 10.0.404 and 11)
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.100
+            10.0.404
+            10.0.x
+            11.0.x
+
+      - name: Install Native AOT prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      - name: Pack package into artifacts
+        run: |
+          rm -rf artifacts
+          dotnet pack src/MinimalOpenAPI/MinimalOpenAPI.csproj --configuration Release --output artifacts
+
+      - name: Record SDKs
+        run: dotnet --list-sdks | tee "$RUNNER_TEMP/sdks.txt"
+
+      - name: Trimmed (CoreCLR) packed-package smoke tests
+        run: |
+          bash scripts/smoke-test-native.sh net10.0 "$RUNNER_TEMP/trimmed-net10" 5201 artifacts trimmed
+          bash scripts/smoke-test-native.sh net11.0 "$RUNNER_TEMP/trimmed-net11" 5202 artifacts trimmed
+
+      - name: Native AOT on the SDK 10 compiler host with pre-compilation (10.0.404)
+        env:
+          MINIMALOPENAPI_SMOKE_SDK: 10.0.404
+        run: bash scripts/smoke-test-native.sh net10.0 "$RUNNER_TEMP/native-sdk10" 5203 artifacts native
+
+      - name: Legacy-compiled library in a Native AOT host (MOA028)
+        run: bash scripts/smoke-test-legacy-library.sh "$RUNNER_TEMP/legacy-library" 5204 10.0.100 artifacts
+
+      - name: Generator orchestration probe (10.0.100, 10.0.404, 11)
+        run: |
+          sdk11="$(dotnet --list-sdks | sed -n 's/^\(11\.[0-9.]*\) .*/\1/p' | tail -1)"
+          bash scripts/generator-orchestration-probe.sh "$RUNNER_TEMP/orchestration" 10.0.100 10.0.404 "$sdk11"
+          cat "$RUNNER_TEMP/orchestration/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload certification evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: certification-evidence
+          path: |
+            ${{ runner.temp }}/sdks.txt
+            ${{ runner.temp }}/trimmed-net*/sdk.txt
+            ${{ runner.temp }}/trimmed-net*/target.txt
+            ${{ runner.temp }}/trimmed-net*/publish.log
+            ${{ runner.temp }}/trimmed-net*/run-*.log
+            ${{ runner.temp }}/native-sdk10/sdk.txt
+            ${{ runner.temp }}/native-sdk10/target.txt
+            ${{ runner.temp }}/native-sdk10/publish.log
+            ${{ runner.temp }}/native-sdk10/run-*.log
+            ${{ runner.temp }}/legacy-library/*.txt
+            ${{ runner.temp }}/legacy-library/*.log
+            ${{ runner.temp }}/orchestration/summary.md

@@ -8,10 +8,13 @@
     <IsPackable>false</IsPackable>
     <MinimalOpenAPIVersion Condition="'$(MinimalOpenAPIVersion)' == ''">*-*</MinimalOpenAPIVersion>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <!-- Set by scripts/smoke-test-native.sh in trimmed mode: see TrimmedStartupWorkaround.cs. -->
+    <DefineConstants Condition="'$(TrimmedStartupWorkaround)' == 'true'">$(DefineConstants);TRIMMED_STARTUP_WORKAROUND</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MinimalOpenAPI" Version="$(MinimalOpenAPIVersion)" />
     <Compile Include="..\..\sample\SmokeTest\*.cs" Exclude="..\..\sample\SmokeTest\Program.cs" />
+    <Compile Remove="Unions/**" />
     <OpenApi Include="..\..\sample\SmokeTest\openapi.yaml"
              ExcludeStatusCodesFromHandlers="401;403" PublishAs="/openapi/schema.yaml" />
     <MinimalOpenApiHandler Include="ping" OpenApiFile="..\..\sample\SmokeTest\openapi.yaml"
@@ -22,5 +25,18 @@
     <MinimalOpenApiType Include="Contact" ClrType="MinimalOpenAPI.Samples.SmokeTest.ContactCard" OpenApiFile="forms.yaml" />
     <MinimalOpenApiType Include="Pass" ClrType="MinimalOpenAPI.Samples.SmokeTest.PassCard" OpenApiFile="forms.yaml" />
     <MinimalOpenApiType Include="ScoreList" ClrType="MinimalOpenAPI.Samples.SmokeTest.ScoreList" OpenApiFile="forms.yaml" />
+    <!-- Certification coverage (#128, phase 5, work package F): parameters, enums, JSON, mapped CLR types with an
+         application converter, nested multipart with files, antiforgery and filters. -->
+    <OpenApi Include="certification.yaml" />
+    <MinimalOpenApiType Include="Temperature" ClrType="MinimalOpenAPI.Samples.SmokeTest.Celsius" OpenApiFile="certification.yaml" />
+  </ItemGroup>
+  <!-- Native C# unions need the C# 15 compiler of the .NET 11 SDK (on net10.0 too), not an SDK 10 compiler host. -->
+  <ItemGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '11.0'))">
+    <OpenApi Include="unions.yaml" />
+    <Compile Include="Unions/*.cs" />
+  </ItemGroup>
+  <!-- Schema unions need the System.Text.Json 11 union API; net11.0 has it in the framework. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' and $([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '11.0'))">
+    <PackageReference Include="System.Text.Json" Version="11.0.0" />
   </ItemGroup>
 </Project>

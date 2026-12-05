@@ -1,0 +1,95 @@
+openapi: "3.0.3"
+info: { title: Native certification, version: "1" }
+paths:
+  /cert/items/{itemId}:
+    get:
+      operationId: getCertItem
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: color, in: query, required: true, schema: { $ref: "#/components/schemas/Color" } }
+        - { name: tags, in: query, schema: { type: array, items: { type: string } } }
+        - { name: X-Trace, in: header, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The bound values, echoed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itemId, color, tags, trace]
+                properties:
+                  itemId: { type: integer, format: int64 }
+                  color: { $ref: "#/components/schemas/Color" }
+                  tags: { type: array, items: { type: string } }
+                  trace: { type: string }
+        "404":
+          description: Unknown item.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ItemProblem" }
+  /cert/readings:
+    post:
+      operationId: recordReading
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [temperature, label]
+              properties:
+                temperature: { $ref: "#/components/schemas/Temperature" }
+                label: { type: string, maxLength: 8 }
+      responses:
+        "201":
+          description: The recorded reading.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reading" }
+  /cert/uploads:
+    post:
+      operationId: uploadCertFiles
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [meta, files]
+              properties:
+                meta:
+                  type: object
+                  required: [title]
+                  properties:
+                    title: { type: string, maxLength: 10 }
+                    rating: { type: integer, format: int32 }
+                files: { type: array, items: { type: string, format: binary } }
+                scores: { type: array, items: { type: integer, format: int32 } }
+                labels: { type: string }
+                color: { $ref: "#/components/schemas/Color" }
+      responses:
+        "200":
+          description: The bound form, summarised.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string }
+components:
+  schemas:
+    Color: { type: string, enum: [dark-red, light-blue] }
+    Temperature: { type: number, format: double }
+    ItemProblem:
+      type: object
+      required: [itemId]
+      properties:
+        itemId: { type: integer, format: int64 }
+    Reading:
+      type: object
+      required: [temperature, label, internalNote]
+      properties:
+        temperature: { $ref: "#/components/schemas/Temperature" }
+        label: { type: string }
+        internalNote: { type: string }

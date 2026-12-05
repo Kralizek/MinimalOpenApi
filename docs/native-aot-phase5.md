@@ -401,7 +401,7 @@ The existing runtime/RDG multipart tests verify requiredness, repeated values an
 this is not yet a claim of complete native multipart certification.
 Substring regular-expression semantics and the exclusions for Guid/date/enum CLR types remain intact.
 
-### Framework reproduction: trimmed Windows startup
+### Framework reproduction: trimmed startup
 
 A handwritten host with **no MinimalOpenAPI dependency** reproduces the packed consumer's startup
 failure on the tested SDK/runtime packages:
@@ -439,9 +439,98 @@ are not yet established. An upstream runtime/linker report should include this r
 the exact SDK/runtime/linker package versions. Do not treat superficially similar interface-trimming
 issues as confirmation of the same root cause, or suppress warnings to claim it is resolved.
 
+**Work package E, independently reproduced on Linux (linux-x64).** The same handwritten host fails identically
+when published with `PublishTrimmed=true` (no MOA reference) in all tested combinations:
+
+| SDK | TFM | ILLink tasks | Result |
+|---|---|---|---|
+| 11.0.100 | net10.0 | 10.0.15 | `TypeLoadException` (`X509Certificate2Collection.GetEnumerator`) from `KestrelConfigurationLoader.Reload` |
+| 11.0.100 | net11.0 | 11.0.0 | same |
+| 10.0.404 | net10.0 | 10.0.15 | same |
+
+So it is not Windows-specific. Variations (net11.0, SDK 11.0.100):
+- **Still fails:** `EnableRequestDelegateGenerator=false` (so not caused by RDG); `AddValidation()`; a form endpoint.
+- **Starts:** `TrimMode=partial`; `WebApplication.CreateBuilder`; `AddAntiforgery()`, whose Data Protection
+  dependencies happen to keep the interfaces. The certification application calls `AddAntiforgery()` and starts
+  without a workaround.
+- **Mitigation, verified:** `[DynamicDependency(DynamicallyAccessedMemberTypes.Interfaces, typeof(System.Collections.CollectionBase))]`
+  on a method the application calls, with `--warnaserror` and no suppression.
+
+`X509CertificateCollection` derives from `CollectionBase`. The behaviour, and the fact that this mitigation
+works, are **consistent with** dotnet/runtime#135913 ("ILLink strips interfaces of an uninstantiated generic
+base class while the derived class keeps them, causing TypeLoadException"; closed as completed by #135961 on
+2026-10-29, milestone 10.0.x). That issue's reproduction uses a generic base and does not mention X509. A shared
+root cause is **not established**, and no servicing release containing the fix was available to test (ILLink
+10.0.15 and 11.0.0 still fail). No upstream issue was filed; the reproduction above is ready if the maintainer
+wants one. Native AOT is unaffected. `tests/MinimalOpenAPI.NativeAotSmoke/TrimmedStartupWorkaround.cs` applies
+the mitigation in the trimmed gate only (opt-in property), so the gate does not depend on the antiforgery coincidence.
+
+## Work package E: warnings and AOT compatibility declaration
+
+**Refreshed inventory** (same command as above, Linux, SDK 11.0.100, head of the certification branch: 19
+unique IL warning lines, against 75 in the original master baseline):
+
+| Origin | Lines | Notes |
+|---|---:|---|
+| MOA runtime | 0 | |
+| MOA generated sources | 0 | was 8 (unintercepted library mappings): fixed by WP-B/WP-C |
+| Compiler-engine shim (`src/MinimalOpenAPI/Engine/PreCompilationSupport.cs`) | 3 | IL2060/IL2065/IL3050, only when the analyzers inspect the runtime TFM; never rooted in an application (native publishes are warning-free) |
+| Handwritten test code | 16 | `ValidationTests/Handwritten.cs` and the library's handwritten handlers (IL2026: reflection-annotated attributes and binding), test reflection (IL2075) |
+
+No suppressions were added.
+
+**`IsAotCompatible`: not declared, decision needed.** The net10.0/net11.0 runtime assemblies compile every
+source file, including the generator engine (and the public `MinimalOpenApiGenerator` type), which is never
+used at run time. Building them with `IsAotCompatible=true` reports only the three shim warnings. A probe that
+excluded `Engine/`, `CodeGen/`, `Diagnostics/` and `MinimalOpenApiGenerator.cs` from those TFMs built with no
+IL warnings on either TFM: the runtime code itself (registration through the generated `[ModuleInitializer]`,
+binding helpers, attributes, `IMinimalOpenApiFactory`) is analyzer-clean. Declaring it requires either that
+packaging change, which removes generator types from the `lib/` assemblies (technically a public API
+removal), or annotating the shim. The declaration would describe only the runtime assembly, not the generated
+code of unsupported configurations (MOA027/028/029).
+
+## Work package F: certification matrix
+
+All results below were reproduced in this environment (linux-x64, clang). They use package
+`0.0.0-phase5.d2` packed from f985648 plus the certification fixture, and CI repeats them on every PR.
+
+| Configuration | Command | Result |
+|---|---|---|
+| Native AOT net10.0 / net11.0, SDK 11.0.100 | `scripts/smoke-test-native.sh <tfm> <dir> <port> <feed> native` | passed: 11/11 generated mappings intercepted (+1 handwritten), HTTP with validation on and off |
+| Trimmed CoreCLR net10.0 / net11.0, SDK 11.0.100 | `... trimmed` | passed: framework trimmed (CoreLib smaller than the runtime pack's), same HTTP checks |
+| Native AOT net10.0, SDK 10.0.404 (Roslyn 5.9) | `MINIMALOPENAPI_SMOKE_SDK=10.0.404 ... native` | passed: 10/10 (no unions: C# 15 needs the .NET 11 SDK) |
+| SDK 10.0.100 (Roslyn 5.0), PublishAot | manual | MOA027 plus framework IL2026/IL3050 on the unintercepted mappings; `--warnaserror` fails. The SDK's ILCompiler 10.0.0 also fails NuGet audit (NU1903) |
+| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | `scripts/smoke-test-legacy-library.sh` | passed: JIT host serves it; `PublishAot` host reports MOA028 naming the library |
+| Class-library layouts native (two full API libraries, Contracts/Endpoints split, host document) | `scripts/smoke-test-class-library.sh <dir> <port> native <tfm>` | passed (d2, net10.0; CI both TFMs) |
+| Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100, default / opt-out / reflection-free | `scripts/generator-orchestration-probe.sh` | passed: interception and reflection-free JSON on 5.9+ only, MOA027 elsewhere |
+| JIT, RDG on/off, two-phase and single phase, reflection-free | `dotnet test` (FormBindingTests(.Rdg), ValidationTests(.Rdg), ReflectionFreeJsonTests, ...) | passed |
+
+**Functional coverage of the native/trimmed fixture** (`tests/MinimalOpenAPI.NativeAotSmoke`):
+- **Parameters:** route, query (repeated array values) and required header binding.
+- **Enums:** authored enum wire values in query, JSON and form.
+- **JSON:** request and response bodies, inline and nested types, typed and untyped problems (`application/problem+json`).
+- **Unions:** native union with discriminator (SDK 11).
+- **Mapped CLR types:** with an application `JsonConverter`, with conventional construction, and with an explicit `IMinimalOpenApiFactory`.
+- **Multipart:** nested form object, file collection, primitive array, repeated strings joined, malformed values rejected, required fields.
+- **Antiforgery:** a token from a handwritten endpoint, and rejection without it.
+- **Filters:** a route-group filter and an operation `Configure` filter.
+- **Application JSON configuration:** a context inserted before `AddMinimalOpenApi()` and a resolver modifier after it.
+- **Validation:** enabled and disabled (exact int64/int32 ranges, string and collection lengths, domain validation of mapped types).
+- **Schema publishing.**
+
+**Known, documented limitation (phase 4 behaviour, unchanged):** framework validation keys of nested multipart
+fields use binding-model CLR names (`Meta_Title`).
+
+**CI:** `smoke-test.yml` keeps the fast packed gate (native net10/net11, class-library native) and adds a
+parallel `certification` job. It runs the trimmed runs, native on SDK 10.0.404, the legacy library and the
+orchestration probe, and uploads the SDK/RID/publish/run logs as evidence.
+
+**Not covered:** Windows (CI is Linux only; the earlier Windows evidence above remains previously reported).
+Split generation under Native AOT beyond the Contracts/Endpoints layout is optional and not certified separately.
+
 ## Work package A: maintainer decision checkpoint
 
-**No public factory interface has been added.** The following is a proposal, not consumer API.
+**Historical (superseded by work package D, which implemented the approved factory).** The following was a proposal.
 
 ### Confirmed two-phase feasibility
 

@@ -1,21 +1,38 @@
 #!/usr/bin/env bash
-# Focused packed-package native regression gate, not the complete #128 certification matrix.
-# Usage: scripts/smoke-test-native.sh [net10.0|net11.0] [new-output-directory] [port] [package-feed]
+# Packed-package native certification gate (#128): publishes tests/MinimalOpenAPI.NativeAotSmoke against the
+# freshly packed package, with warnings (including ILLink/ILC) as errors, verifies the Request Delegate Generator
+# intercepted every generated mapping, then runs the published application with validation enabled and disabled
+# and checks it over HTTP.
+#
+# Usage: scripts/smoke-test-native.sh [net10.0|net11.0] [new-output-directory] [port] [package-feed] [native|trimmed]
+#
+# native (default) publishes with PublishAot=true and requires a native binary. trimmed publishes a self-contained,
+# trimmed CoreCLR application (PublishTrimmed=true) and requires the framework to have been trimmed; it enables the
+# application's workaround for a framework trimming defect (see TrimmedStartupWorkaround.cs).
+#
+# MINIMALOPENAPI_SMOKE_SDK=<version> builds with that installed SDK (a global.json in the output directory,
+# rollForward disabled) instead of the repository's, for example 10.0.404 (Roslyn 5.9).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tfm="${1:-net10.0}"
 out="${2:-$repo_root/artifacts/native-$tfm}"
 port="${3:-5198}"
+mode="${5:-native}"
 project="$repo_root/tests/MinimalOpenAPI.NativeAotSmoke/MinimalOpenAPI.NativeAotSmoke.csproj"
 case "$tfm" in net10.0|net11.0) ;; *) echo "Unsupported TFM: $tfm" >&2; exit 1 ;; esac
+case "$mode" in
+  native) publish_mode=(-p:PublishAot=true -p:IlcTreatWarningsAsErrors=true) ;;
+  trimmed) publish_mode=(-p:PublishTrimmed=true -p:SelfContained=true -p:TrimmedStartupWorkaround=true) ;;
+  *) echo "Unsupported mode: $mode" >&2; exit 1 ;;
+esac
 command -v jq > /dev/null || { echo "jq is required" >&2; exit 1; }
 if [[ -e "$out" ]]; then
   echo "Output path already exists; choose a new directory: $out" >&2
   exit 1
 fi
 shopt -s nullglob
-feed="${4:-$repo_root/artifacts}"
+feed="$(cd "${4:-$repo_root/artifacts}" && pwd)"
 packages=("$feed"/MinimalOpenAPI.*.nupkg)
 [[ ${#packages[@]} -eq 1 ]] || { echo "Expected exactly one MinimalOpenAPI package in $feed" >&2; exit 1; }
 version="$(basename "${packages[0]}" .nupkg)"
@@ -30,13 +47,19 @@ if command -v cygpath > /dev/null; then
   generated="$(cygpath -m "$generated")"
 fi
 
+if [[ -n "${MINIMALOPENAPI_SMOKE_SDK:-}" ]]; then
+  printf '{ "sdk": { "version": "%s", "rollForward": "disable" } }\n' "$MINIMALOPENAPI_SMOKE_SDK" > "$out/global.json"
+else
+  cp "$repo_root/global.json" "$out/global.json"
+fi
+# Run dotnet from the output directory, so that its global.json (if any) selects the SDK.
+cd "$out"
 dotnet --info > "$out/sdk.txt"
 rid="$(sed -n 's/^[[:space:]]*RID:[[:space:]]*//p' "$out/sdk.txt" | tr -d '\r')"
-printf 'TFM: %s\nRID: %s\nPackage: MinimalOpenAPI %s\n' "$tfm" "$rid" "$version" | tee "$out/target.txt"
+printf 'TFM: %s\nRID: %s\nMode: %s\nPackage: MinimalOpenAPI %s\n' "$tfm" "$rid" "$mode" "$version" | tee "$out/target.txt"
 dotnet publish "$project" -c Release -f "$tfm" -p:TargetFrameworks="$tfm" \
   -p:MinimalOpenAPIVersion="$version" -p:RestoreAdditionalProjectSources="$feed" \
-  -p:PublishAot=true -p:TrimmerSingleWarn=false \
-  -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true \
+  -r "$rid" "${publish_mode[@]}" -p:TrimmerSingleWarn=false -p:ILLinkTreatWarningsAsErrors=true \
   -p:CompilerGeneratedFilesOutputPath="$generated" \
   --output "$out/publish" --warnaserror > "$out/publish.log" 2>&1 || {
     cat "$out/publish.log" >&2
@@ -49,15 +72,33 @@ fi
 rdg="$(find "$out/generated" -path '*RequestDelegateGenerator*' -name '*.cs' | head -1)"
 [[ -n "$rdg" ]] || { echo "RDG emitted no interceptors" >&2; exit 1; }
 count="$(grep -c 'InterceptsLocationAttribute(1,' "$rdg")"
-[[ "$count" == 7 ]] || { echo "Expected 7 RDG interceptions, got $count" >&2; exit 1; }
+# Native unions (/cert/shapes) are compiled only by the .NET 11 SDK (C# 15).
+unions=false
+[[ -z "$(find "$generated" -name 'Unions.EndpointMapping.g.cs')" ]] || unions=true
+# The generated mappings (10, plus the union operation) and the handwritten /cert/antiforgery endpoint.
+expected=11
+[[ "$unions" != true ]] || expected=12
+[[ "$count" == "$expected" ]] || { echo "Expected $expected RDG interceptions, got $count" >&2; exit 1; }
 echo "RDG interceptions: $count"
+python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$generated"
 
 binary="$out/publish/MinimalOpenAPI.NativeAotSmoke"
 [[ -f "$binary.exe" ]] && binary="$binary.exe"
-[[ ! -f "$out/publish/MinimalOpenAPI.NativeAotSmoke.dll" ]] || {
-  echo "Publish produced a managed application instead of a native binary" >&2
-  exit 1
-}
+if [[ "$mode" == native ]]; then
+  [[ ! -f "$out/publish/MinimalOpenAPI.NativeAotSmoke.dll" ]] || {
+    echo "Publish produced a managed application instead of a native binary" >&2
+    exit 1
+  }
+else
+  # A self-contained application whose framework was trimmed: its System.Private.CoreLib is smaller than the runtime pack's.
+  trimmed="$out/publish/System.Private.CoreLib.dll"
+  pack="$(find "$NUGET_PACKAGES" -ipath "*microsoft.netcore.app.runtime.$rid/*/System.Private.CoreLib.dll" | head -1)"
+  [[ -f "$out/publish/MinimalOpenAPI.NativeAotSmoke.dll" && -f "$trimmed" && -f "$pack" ]] || {
+    echo "Publish did not produce a self-contained managed application" >&2
+    exit 1
+  }
+  (( $(stat -c %s "$trimmed") < $(stat -c %s "$pack") )) || { echo "The framework was not trimmed" >&2; exit 1; }
+fi
 pid=""
 trap 'if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi' EXIT
 base="http://127.0.0.1:$port"
@@ -128,6 +169,48 @@ for validation in false true; do
     expect POST /forms/contacts 200 '.text == "Annabel/-1/"' -F contact.name=Annabel
     expect POST /forms/contacts 200 '.text == "Ann/-1//toolong:anonymous"' -F contact.name=Ann -F pass.code=toolong
   fi
+  # Certification coverage: parameters, enums, typed problems, application JSON options, unions, nested multipart
+  # with files, antiforgery, and route-group and operation-level filters.
+  expect GET '/cert/items/7?color=dark-red&tags=a&tags=b' 200 '. == {"itemId":7,"color":"dark-red","tags":["a","b"],"trace":"t1"}' -H 'X-Trace: t1'
+  grep -qi '^x-group-filter: on' "$headers"
+  expect GET '/cert/items/404?color=light-blue' 404 '. == {"itemId":404}' -H 'X-Trace: t'
+  grep -qi '^content-type: application/problem+json' "$headers"
+  expect GET '/cert/items/7?color=green' 400 '' -H 'X-Trace: t'
+  expect GET '/cert/items/7?color=dark-red' 400 ''
+  expect POST /cert/readings 201 '. == {"temperature":21.3,"label":"lab"}' -H 'content-type: application/json' \
+    --data '{"temperature":21.26,"label":"lab"}'
+  if [[ "$unions" == true ]]; then
+    expect POST /cert/shapes 200 '. == {"area":9,"shape":{"kind":"square","side":3}}' -H 'content-type: application/json' \
+      --data '{"kind":"square","side":3}'
+    expect POST /cert/shapes 200 '.area == 3.14 and .shape.kind == "circle"' -H 'content-type: application/json' \
+      --data '{"kind":"circle","radius":1}'
+    expect POST /cert/shapes 400 '' -H 'content-type: application/json' --data '{"kind":"hexagon"}'
+  fi
+  jar="$out/cookies-$validation.txt"
+  expect GET /cert/antiforgery 200 '.token | length > 0' --cookie-jar "$jar"
+  token="$(jq -r .token "$body")"
+  printf 'abc' > "$out/a.txt"
+  printf 'hello' > "$out/b.txt"
+  expect POST /cert/uploads 200 '.text == "Doc:4|a.txt=3,b.txt=5|1,2|x,y|LightBlue"' --cookie "$jar" \
+    --form-string "__RequestVerificationToken=$token" -F meta.title=Doc -F meta.rating=4 -F "files=@$out/a.txt" \
+    -F "files=@$out/b.txt" -F scores=1 -F scores=2 -F labels=x -F labels=y -F color=light-blue
+  grep -qi '^x-operation-filter: uploadCertFiles' "$headers"
+  grep -qi '^x-group-filter: on' "$headers"
+  expect POST /cert/uploads 400 '' -F meta.title=Doc -F "files=@$out/a.txt"
+  expect POST /cert/uploads 400 '.errors.files | length > 0' --cookie "$jar" --form-string "__RequestVerificationToken=$token" -F meta.title=Doc
+  expect POST /cert/uploads 400 '' --cookie "$jar" --form-string "__RequestVerificationToken=$token" -F meta.title=Doc \
+    -F "files=@$out/a.txt" -F scores=x
+  if [[ "$validation" == true ]]; then
+    expect POST /cert/readings 400 '.errors.Label | length > 0' -H 'content-type: application/json' \
+      --data '{"temperature":1,"label":"waytoolonglabel"}'
+    expect POST /cert/uploads 400 '.errors.Meta_Title | length > 0' --cookie "$jar" \
+      --form-string "__RequestVerificationToken=$token" -F meta.title=Waytoolongtitle -F "files=@$out/a.txt"
+  else
+    expect POST /cert/readings 201 '.label == "waytoolonglabel"' -H 'content-type: application/json' \
+      --data '{"temperature":1,"label":"waytoolonglabel"}'
+    expect POST /cert/uploads 200 '.text | startswith("Waytoolongtitle:-|a.txt=3")' --cookie "$jar" \
+      --form-string "__RequestVerificationToken=$token" -F meta.title=Waytoolongtitle -F "files=@$out/a.txt"
+  fi
   if [[ "$validation" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \
@@ -148,4 +231,4 @@ for validation in false true; do
   wait "$pid" || true
   pid=""
 done
-echo "Native HTTP smoke passed ($tfm, validation enabled and disabled)"
+echo "Native HTTP smoke passed ($tfm, $mode, unions $unions, validation enabled and disabled)"
