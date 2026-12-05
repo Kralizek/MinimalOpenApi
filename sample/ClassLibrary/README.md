@@ -27,7 +27,7 @@ endpoints are not validated. This also works with Native AOT; the host only sets
 Delegate Generator for itself.
 
 ```shell
-dotnet run --project sample/ClassLibrary/Host
+dotnet run --project sample/ClassLibrary/Host -f net10.0
 curl http://localhost:5000/catalog/items/42
 curl http://localhost:5000/billing/invoices/7
 curl http://localhost:5000/inventory/stock/abc
