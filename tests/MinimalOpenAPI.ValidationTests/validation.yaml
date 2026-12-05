@@ -107,6 +107,7 @@ paths:
               type: object
               properties:
                 big: { type: integer, format: int64, minimum: 0 }
+                level: { type: integer, format: int64, enum: [5, 10], minimum: 5, maximum: 10 }
                 code: { type: string, pattern: 'b' }
                 id: { type: string, format: uuid, maxLength: 36 }
                 numbers: { $ref: '#/components/schemas/Numbers' }
@@ -195,6 +196,7 @@ components:
       type: object
       properties:
         big: { type: integer, format: int64, minimum: 0 }
+        level: { type: integer, format: int64, enum: [5, 10], minimum: 5, maximum: 10 }
         code: { type: string, pattern: 'b' }
         id: { type: string, format: uuid, maxLength: 36 }
         numbers: { $ref: '#/components/schemas/Numbers' }

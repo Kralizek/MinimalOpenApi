@@ -49,12 +49,12 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
-        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
+        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&level=10&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
         yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&profile.age=30"), "200 profile=Ann/30").SetName("Mapped multipart component");
         yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=abc"), "200 profile=Ann/0;pass=abc").SetName("Mapped multipart component with a factory");
         yield return new TestCaseData(Request.PostForm("/orders", "reference=abc&lines[0].name=Ann"), "200 reference=abc;lines=[Ann]").SetName("Multipart body bound by the complex form mapper");
         yield return new TestCaseData(Request.PostForm("/badges", "note=abc&badge.label=gold"), "200 note=abc;badge=gold").SetName("Mapped multipart component bound by the complex form mapper");
-        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"level":"10","code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
     }
 
     public static IEnumerable<TestCaseData> InvalidRequests()

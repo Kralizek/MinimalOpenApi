@@ -293,7 +293,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
                 nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null,
                 publishesNatively: mode.PublishesNatively && !mode.IsDesignTimeBuild,
-                mapRuntimeFormsEarly: mode.MapsRuntimeFormsEarly);
+                mapRuntimeFormsEarly: mode.MapsRuntimeFormsEarly,
+                reportsLostValidation: mode.HidesRuntimeFormsFromValidation && !mode.IsDesignTimeBuild);
 
             if (!mode.TwoPhase)
             {
@@ -371,6 +372,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool emitJsonContexts,
         string? nativeAotLimitation = null,
         bool publishesNatively = false,
+        bool reportsLostValidation = false,
         bool mapRuntimeFormsEarly = true)
     {
         var output = new GenerationOutput();
@@ -400,7 +402,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation, shapes, publishesNatively, mapRuntimeFormsEarly);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation, shapes, publishesNatively, mapRuntimeFormsEarly, reportsLostValidation);
         }
 
         if (needsUnionPolyfills)
@@ -451,7 +453,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         string? nativeAotLimitation,
         IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
         bool publishesNatively,
-        bool mapRuntimeFormsEarly)
+        bool mapRuntimeFormsEarly,
+        bool reportsLostValidation = false)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -477,11 +480,19 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         if (runtimeBindings.Count > 0)
         {
             // MOA029: operations bound with reflection at run time cannot run under Native AOT or trimming. Libraries
-            // record it for the application that publishes them (MOA028).
-            if (publishesNatively)
+            // record it for the application that publishes them (MOA028). In a JIT build in which the Request
+            // Delegate Generator runs, they run, but are mapped where the validation generator does not see them, so
+            // AddValidation() does not validate them: MOA029 says so instead. Without the Request Delegate Generator
+            // they are mapped with the other endpoints and validated, and nothing is reported.
+            var descriptor = publishesNatively
+                ? Diagnostics.DiagnosticDescriptors.MultipartRuntimeBinding
+                : reportsLostValidation
+                    ? Diagnostics.DiagnosticDescriptors.MultipartRuntimeBindingNotValidated
+                    : null;
+            if (descriptor is not null)
             {
                 foreach (var (operationId, reason) in runtimeBindings)
-                    output.ReportDiagnostic(Diagnostic.Create(Diagnostics.DiagnosticDescriptors.MultipartRuntimeBinding, Location.None, operationId, reason));
+                    output.ReportDiagnostic(Diagnostic.Create(descriptor, Location.None, operationId, reason));
             }
 
             if (isLibrary)
@@ -597,6 +608,13 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         /// build them (RDG003), so they are then mapped in the regular phase, hidden from it and from validation.
         /// </summary>
         public bool MapsRuntimeFormsEarly => !RequestDelegateGeneratorEnabled && !RequestsRequestDelegateGenerator;
+
+        /// <summary>
+        /// Whether forms bound by the framework's complex form mapper are mapped in the regular phase, after the
+        /// validation generator has run, so that <c>AddValidation()</c> does not validate them (MOA029 under JIT).
+        /// A single-phase build hides every generated endpoint from other generators instead (MOA027).
+        /// </summary>
+        public bool HidesRuntimeFormsFromValidation => TwoPhase && !MapsRuntimeFormsEarly;
 
         /// <summary>
         /// Why the endpoints of a library compiled with these settings cannot run under Native AOT or trimming, for

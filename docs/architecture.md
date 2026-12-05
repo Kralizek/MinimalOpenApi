@@ -405,10 +405,16 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
   metadata. See the README's JSON configuration boundary. The single-phase orchestration emits neither, because the System.Text.Json
   generator could not see the context.
 - Problem wrappers obtain a typed `JsonTypeInfo<TPayload>` from the configured HTTP JSON options and use
-  the metadata-taking `WriteAsJsonAsync` overload. Schema publishing maps an already-built
-  `RequestDelegate`, not a delegate requiring RequestDelegateFactory. Its convention builder is wrapped
-  in the existing public `RouteHandlerBuilder` surface so descriptor conventions and endpoint filters
-  still apply. Neither path requires reflection-based endpoint or JSON generation.
+  the metadata-taking `WriteAsJsonAsync` overload. Schema publishing maps a `Delegate` handler that returns its
+  file result (`MapGet(path, () => TypedResults.PhysicalFile(...))`). The runtime assembly's net10.0/net11.0
+  targets build with the Request Delegate Generator (`EnableRequestDelegateGenerator=true` in
+  `src/MinimalOpenAPI/MinimalOpenAPI.csproj`), which intercepts that call when the runtime assembly compiles, so the
+  shipped binary contains a generated request delegate and applications need no RequestDelegateFactory compilation:
+  this is a build-time dependency of the runtime assembly, not of consumers. Because the handler returns its
+  result, endpoint filters registered through the descriptor's `RouteHandlerBuilder` can await `next` and inspect
+  or replace the result (a `RequestDelegate` endpoint's filters would only see `EmptyHttpResult` after the file was
+  written). ApiExplorer still describes the endpoint from the handler's `MethodInfo`. Neither path requires
+  reflection-based endpoint or JSON generation.
 - MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
   orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
   compiler than the command-line build.
@@ -878,18 +884,25 @@ attributes under its CLR name.
 A mapped type implementing `IMinimalOpenApiFactory<TSelf, TInput>` (with `TSelf` the type itself) is
 created by its factory instead. `GenerateFactoryInputs` emits `{Schema}FactoryInput` (registration kind,
 Contracts namespace, in the project that declares the mapping; an Endpoints layer uses its Contracts
-layer's input) from the inline object schema; a name taken by a generated schema type is `MOA014` and a
-fallback. The construction method calls a private generic `CreateWithFactory<TSelf, TInput>` helper, so
+layer's input) from the inline object schema, when the type implements the interface with the input of
+this document's Contracts namespace (an input of another namespace is a mismatch, not a collision); a
+name taken by a generated schema type is `MOA014` and a fallback. A schema with an inline `oneOf`/`anyOf`
+property generates no input (the union has no type of its own there) and the form falls back. The construction method calls a private generic `CreateWithFactory<TSelf, TInput>` helper, so
 explicit static implementations work. Of several implementations of the interface, the one whose input is
 the generated record (exactly) or the item array (the exact array type first, then an interface it
 implements) is used; none or several is a fallback. A primitive collection's factory receives the item
 array.
 
 A mapped node is never constructed without the properties its schema requires: each node's presence
-check also calls an `internal static partial bool CanConstruct…` method (regular phase; the required
-properties' presence, `true` when there are none, `false` for a fallback form), used by the validated
+check also calls an `internal static partial bool CanConstruct…` method (regular phase; `false` for a
+fallback form), used by the validated
 property, by nested nodes and by `IHandlerArgument<Request>.ToHandlerArgument()`, so an application
-filter reading the argument before MinimalOpenAPI's filter does not trigger construction. The
+filter reading the argument before MinimalOpenAPI's filter does not trigger construction. The guard is
+the presence of the required properties and the wire checks of the required-field filter, reused rather
+than duplicated as validation: no empty value of a leaf that does not accept one, a single value of a
+single-valued leaf, and, recursively, no present nested node (optional or not) that cannot be
+constructed itself; an absent optional node is valid. So the construction, or a factory, never sees a
+value the filter rejects. The
 required-field filter itself (early phase) reports, when the form contains a node, its missing
 required properties by authored path, recursing into nested nodes, as for generated records. A
 node's binding-model names (validated property, `Construct…` method, cache field and its state) are
@@ -900,7 +913,11 @@ parameters, `Add` methods that are generic or take the item by reference, collec
 members (unless the parameterless constructor is `[SetsRequiredMembers]`), and optional fields of C#
 `required` members (assigning them would discard their initializer) fall back; keyword member names are
 escaped, and constructor defaults are emitted as suffixed literals or framework constants (`double.NaN`,
-`decimal.MaxValue` as `...M`). A mapped array of files is not a node (complex binding).
+`decimal.MaxValue` as `...M`). Discovery records the members that `value.Name` and `value.Add(item)`
+bind to: a base member hidden by a derived member of another kind (a method, a static member, a nested
+type; a non-method `Add`) is not used, so the plan falls back instead of emitting code that does not
+compile. An absent optional nested node assigned to a non-nullable member is typed (`(T?)null`), so a
+mapped struct compiles. A mapped array of files is not a node (complex binding).
 
 When the plan fails (the reason is recorded in a comment of `*.MappedForms.g.cs`), or the form contains
 a shape that cannot be bound field by field (arrays of objects, dictionaries, `allOf`), the form is
@@ -916,7 +933,9 @@ validation generator, so that is done only when the Request Delegate Generator r
 `AddValidation()` sees and validates it as before work package D, and `MapWithRuntimeBinding…` is not
 declared; a project that sets
 `PublishAot` or `PublishTrimmed` reports MOA029 instead, and a class library appends the operations
-to its `NativeAotLimitation` (MOA028 in the application). The required-field filter checks the
+to its `NativeAotLimitation` (MOA028 in the application). A two-phase JIT build in which the Request
+Delegate Generator runs (`Orchestration.HidesRuntimeFormsFromValidation`) reports MOA029 with a separate
+message: the operation runs, but `AddValidation()` does not validate it. The required-field filter checks the
 binding model that is actually used. Complex objects inside `[AsParameters]` can crash
 `RequestDelegateFactory`, which is why the runtime model is a single `[FromForm]` parameter.
 
@@ -1020,7 +1039,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
 | **MOA028** | Warning | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or set `EnableRequestDelegateGenerator=false`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`; a library without a limitation records `NativeAotCompatible = true`. A document with neither was compiled by an earlier release, so its compatibility is unknown and it is reported too, with rebuild guidance. Not reported in design-time builds. |
-| **MOA029** | Warning | The project sets `PublishAot` or `PublishTrimmed` and a multipart operation is bound by the framework's reflection-based complex form mapper: a mapped component cannot be constructed from its schema (the message names the reason), or the form contains an array of objects, a dictionary or an `allOf` composition. Not reported in design-time builds or JIT projects. |
+| **MOA029** | Warning | The project sets `PublishAot` or `PublishTrimmed` and a multipart operation is bound by the framework's reflection-based complex form mapper: a mapped component cannot be constructed from its schema (the message names the reason), or the form contains an array of objects, a dictionary or an `allOf` composition. Also reported, with a separate message, in a two-phase JIT build in which the Request Delegate Generator runs (`EnableRequestDelegateGenerator`, an endpoint-generating class library): the operation runs, but `AddValidation()` does not validate it. Not reported in design-time builds, or in JIT builds without the Request Delegate Generator, where the operation is validated. |
 
 ---
 
