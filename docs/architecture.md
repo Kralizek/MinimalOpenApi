@@ -393,10 +393,16 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
   metadata. See the README's JSON configuration boundary. The single-phase orchestration emits neither, because the System.Text.Json
   generator could not see the context.
 - Problem wrappers obtain a typed `JsonTypeInfo<TPayload>` from the configured HTTP JSON options and use
-  the metadata-taking `WriteAsJsonAsync` overload. Schema publishing maps an already-built
-  `RequestDelegate`, not a delegate requiring RequestDelegateFactory. Its convention builder is wrapped
-  in the existing public `RouteHandlerBuilder` surface so descriptor conventions and endpoint filters
-  still apply. Neither path requires reflection-based endpoint or JSON generation.
+  the metadata-taking `WriteAsJsonAsync` overload. Schema publishing maps a `Delegate` handler that returns its
+  file result (`MapGet(path, () => TypedResults.PhysicalFile(...))`). The runtime assembly's net10.0/net11.0
+  targets build with the Request Delegate Generator (`EnableRequestDelegateGenerator=true` in
+  `src/MinimalOpenAPI/MinimalOpenAPI.csproj`), which intercepts that call when the runtime assembly compiles, so the
+  shipped binary contains a generated request delegate and applications need no RequestDelegateFactory compilation:
+  this is a build-time dependency of the runtime assembly, not of consumers. Because the handler returns its
+  result, endpoint filters registered through the descriptor's `RouteHandlerBuilder` can await `next` and inspect
+  or replace the result (a `RequestDelegate` endpoint's filters would only see `EmptyHttpResult` after the file was
+  written). ApiExplorer still describes the endpoint from the handler's `MethodInfo`. Neither path requires
+  reflection-based endpoint or JSON generation.
 - MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
   orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
   compiler than the command-line build.

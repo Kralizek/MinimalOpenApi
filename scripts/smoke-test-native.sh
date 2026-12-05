@@ -107,6 +107,9 @@ for validation in false true; do
   grep -qi '^content-type: application/problem+json' "$headers"
   expect GET /openapi/schema.yaml 200 ''
   cmp "$repo_root/sample/SmokeTest/openapi.yaml" "$body"
+  # The schema endpoint's filter awaits next, sees the file result and replaces it (result-producing endpoint).
+  expect GET /openapi/schema.yaml 203 '' -H 'x-replace-schema: true'
+  grep -qx 'replaced PhysicalFileHttpResult' "$body"
   expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid"}'
   if [[ "$validation" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
