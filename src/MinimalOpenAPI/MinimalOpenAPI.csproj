@@ -70,6 +70,11 @@
   -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'">
     <NoWarn>$(NoWarn);RS1035</NoWarn>
+    <!--
+      The runtime maps one endpoint itself (MapOpenApiSchemas). The Request Delegate Generator intercepts that MapGet
+      call when this assembly compiles, so it needs no reflection-based delegate compilation in consumers.
+    -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
   <!-- ── Pack analyzer DLLs — always from the netstandard2.0 output ────── -->
