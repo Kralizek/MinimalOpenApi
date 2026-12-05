@@ -17,6 +17,10 @@
          visible; interception tests ensure the other multipart operations still use generated delegates. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);RDG003</WarningsNotAsErrors>
     <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
+    <!-- submitFallback and submitMapped intentionally fall back to the complex form mapper with the Request Delegate Generator on,
+         where AddValidation() does not validate them: MOA029 reports exactly that (the tests assert the behaviour)
+         and is expected in this fixture only. -->
+    <NoWarn>$(NoWarn);MOA029</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
@@ -46,6 +50,8 @@
     <MinimalOpenApiType Include="Tally" ClrType="MinimalOpenAPI.FormBindingTests.Tally" />
     <MinimalOpenApiType Include="NumberList" ClrType="MinimalOpenAPI.FormBindingTests.NumberList" />
     <MinimalOpenApiType Include="Member" ClrType="MinimalOpenAPI.FormBindingTests.MemberCard" />
+    <MinimalOpenApiType Include="Visit" ClrType="MinimalOpenAPI.FormBindingTests.VisitCard" />
+    <MinimalOpenApiType Include="Venue" ClrType="MinimalOpenAPI.FormBindingTests.VenueCard" />
   </ItemGroup>
 
 </Project>

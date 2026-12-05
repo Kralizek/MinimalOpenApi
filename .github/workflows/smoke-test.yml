@@ -83,7 +83,10 @@ jobs:
       - name: Install Native AOT prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev python3-xxhash
+
+      - name: Self-test the RDG interception verifier
+        run: python3 scripts/test-verify-rdg-interceptions.py
 
       - name: Native AOT packed-package smoke tests
         run: |

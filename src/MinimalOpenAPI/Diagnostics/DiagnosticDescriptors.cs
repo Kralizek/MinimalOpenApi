@@ -274,6 +274,20 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    /// <summary>
+    /// MOA029, in a JIT build in which the Request Delegate Generator runs: a multipart operation is bound by the
+    /// framework's complex form mapper and mapped where the validation generator does not see it, so
+    /// <c>AddValidation()</c> does not validate it. The operation runs; this is a loss of validation, not of Native AOT
+    /// compatibility. Without the Request Delegate Generator the operation is validated and nothing is reported.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MultipartRuntimeBindingNotValidated = new(
+        id: "MOA029",
+        title: "Multipart form bound with reflection at run time is not validated",
+        messageFormat: "The multipart form of operation '{0}' is bound by the framework's complex form mapper because {1}. The Request Delegate Generator runs in this project (PublishAot, EnableRequestDelegateGenerator or an endpoint-generating class library), which cannot build such an endpoint, so it is mapped where the validation generator does not see it either: AddValidation() does not validate this operation's values. The endpoint still runs under JIT; this warning is about the missing validation, not about Native AOT compatibility. Bind the form field by field: map the component to a type MinimalOpenAPI can construct (an accessible constructor, and an assignable member of the same name and type for each property of the schema), or avoid arrays of objects, dictionaries and allOf in the form.",
+        category: "MinimalOpenAPI",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor ReferencedEndpointsNotNativeAotCompatible = new(
         id: "MOA028",
         title: "Referenced generated endpoints do not support Native AOT",

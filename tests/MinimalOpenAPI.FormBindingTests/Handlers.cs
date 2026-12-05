@@ -297,3 +297,49 @@ public sealed class SubmitMemberEndpointConfiguration : SubmitMemberEndpointConf
 {
     public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
 }
+/// <summary>
+/// A mapped type created by its factory whose schema requires <c>id</c> and has an optional <c>venue</c> (#128): the
+/// factory throws for a value the required-field filter would reject, and counts its calls.
+/// </summary>
+public sealed class VisitCard : IMinimalOpenApiFactory<VisitCard, VisitFactoryInput>
+{
+    public static int Created;
+
+    private VisitCard(int id, VenueCard? venue) => (Id, Venue) = (id, venue);
+
+    public int Id { get; }
+
+    public VenueCard? Venue { get; }
+
+    public static VisitCard Create(VisitFactoryInput input)
+    {
+        Interlocked.Increment(ref Created);
+        if (input.Id <= 0)
+            throw new InvalidOperationException("The factory was called with an invalid id.");
+        return new VisitCard(input.Id, input.Venue);
+    }
+
+    public override string ToString() => $"{Id}/{Venue?.Street ?? "null"}/{Venue?.Zip?.ToString(CultureInfo.InvariantCulture) ?? "null"}";
+}
+
+/// <summary>A conventionally constructed mapped type whose schema requires <c>street</c>.</summary>
+public sealed class VenueCard
+{
+    public string? Street { get; set; }
+
+    public int? Zip { get; set; }
+}
+
+public sealed class SubmitVisitEndpoint : SubmitVisitEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitVisitEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo { Summary = $"visit={request.Visit}" }));
+    }
+}
+
+public sealed class SubmitVisitEndpointConfiguration : SubmitVisitEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}
