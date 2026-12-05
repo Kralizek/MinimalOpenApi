@@ -288,9 +288,14 @@ public static class ServiceCollectionExtensions
             _ => "application/octet-stream",
         };
 
-        return builder.MapGet(
-            overridePath,
-            () => Results.File(File.OpenRead(absolutePath), contentType));
+        // A Delegate handler that returns its result, so endpoint filters can inspect or replace it after awaiting next
+        // (a RequestDelegate endpoint's filters only observe EmptyHttpResult after the response is written). The
+        // Request Delegate Generator, enabled for this assembly, intercepts this call at compile time, so the
+        // endpoint is built without reflection-based delegate compilation (trimming and Native AOT safe), and it
+        // keeps the handler's MethodInfo, which ApiExplorer needs to describe the endpoint. The file is opened only
+        // when the result executes.
+        var fullPath = Path.GetFullPath(absolutePath);
+        return builder.MapGet(overridePath, () => TypedResults.PhysicalFile(fullPath, contentType));
     }
 }
 #endif

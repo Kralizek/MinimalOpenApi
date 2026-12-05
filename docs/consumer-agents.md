@@ -391,6 +391,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 
 ## Other runtime limitations
 
+- Native AOT certification is in progress, not unrestricted support. See the [phase 5 baseline](native-aot-phase5.md). A successful build, reflection-free JSON test, or `MOA027`-free build is not sufficient evidence. Generated contexts include framework validation problems for JSON-only documents too; preserve this metadata when deliberately replacing the resolver chain.
 - Runtime `DataAnnotations` validation is not automatically executed by ASP.NET Core Minimal APIs. With `builder.Services.AddValidation()` and two-phase generation, ASP.NET Core enforces the generated constraints on JSON bodies, query/header parameters and multipart fields before the handler runs, on .NET 10 and .NET 11. Not validated: single-phase generation, endpoints mapped in a referenced class library (an ASP.NET Core limitation), and path parameters. Error keys are C# property names (`Details_Name` for the multipart field `details.name`). Do not add a custom validation framework to work around these; document the gap instead.
 - Cookie parameters require application-specific binding or `HttpContext` access.
 - Multipart arrays of objects and dictionaries are not supported.

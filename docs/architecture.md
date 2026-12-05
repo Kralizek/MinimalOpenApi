@@ -373,8 +373,10 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
 - JSON contexts: in the two-phase orchestration, when System.Text.Json is referenced, each document that
   generates endpoints gets `{SpecName}MinimalOpenApiJsonContext_{hash}` (`JsonContextGenerator`, a contract
   source) listing the payload types the endpoint mapping names (`EndpointMappingGenerator.GetJsonPayloadTypes`:
-  JSON request bodies, response bodies including problems, `HttpValidationProblemDetails` for multipart
-  bodies). The System.Text.Json generator names its files after the context's simple name and fails for every
+  JSON request bodies, response bodies including problems, and `HttpValidationProblemDetails` for every
+  operation). Framework validation is a host choice, not a multipart-only feature; omitting its payload
+  metadata can lose the error dictionary through a base `ProblemDetails` contract, or fail serialization
+  with reflection disabled. The System.Text.Json generator names its files after the context's simple name and fails for every
   context of the compilation on a duplicate, so the name carries eight hex digits of the SHA-256 of
   `{RootNamespace}.{SpecName}`. Each entry has an explicit `TypeInfoPropertyName` derived from the full type
   name (SYSLIB1031 otherwise), except bare `System`/`System.Text.Json` types, which keep their simple name
@@ -390,6 +392,17 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
   configuration is supported, while destructive configuration must preserve or supply equivalent payload
   metadata. See the README's JSON configuration boundary. The single-phase orchestration emits neither, because the System.Text.Json
   generator could not see the context.
+- Problem wrappers obtain a typed `JsonTypeInfo<TPayload>` from the configured HTTP JSON options and use
+  the metadata-taking `WriteAsJsonAsync` overload. Schema publishing maps a `Delegate` handler that returns its
+  file result (`MapGet(path, () => TypedResults.PhysicalFile(...))`). The runtime assembly's net10.0/net11.0
+  targets build with the Request Delegate Generator (`EnableRequestDelegateGenerator=true` in
+  `src/MinimalOpenAPI/MinimalOpenAPI.csproj`), which intercepts that call when the runtime assembly compiles, so the
+  shipped binary contains a generated request delegate and applications need no RequestDelegateFactory compilation:
+  this is a build-time dependency of the runtime assembly, not of consumers. Because the handler returns its
+  result, endpoint filters registered through the descriptor's `RouteHandlerBuilder` can await `next` and inspect
+  or replace the result (a `RequestDelegate` endpoint's filters would only see `EmptyHttpResult` after the file was
+  written). ApiExplorer still describes the endpoint from the handler's `MethodInfo`. Neither path requires
+  reflection-based endpoint or JSON generation.
 - MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
   orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
   compiler than the command-line build.
@@ -1029,6 +1042,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.ConsumerTests` | Consumer-side unit tests on `net10.0` and `net11.0`: the samples' handlers are tested from a separate assembly through ordinary project references, without a host, using only public generated types (request and `Parameters` records, multipart files, enums, unions, typed results, problem and file wrappers, handler-base test doubles). Also the handler-facing API baseline: `HandlerFacingApi` describes, from metadata, every generated type reachable from the handler and configuration bases, and the listing must equal `ApiBaseline/handler-facing-api.txt` on every target framework. The same baseline applies to any future generator pipeline; infrastructure (codecs, classifiers, entry points, runtime binding adapters) is excluded and must not be reachable from handler signatures. |
 | `MinimalOpenAPI.EnumIntegrationTests` | Generated enums end to end on `net10.0` and `net11.0` with System.Text.Json 11: JSON in every location, schema unions, route/query/header/cookie/form binding, error handling, endpoint filters and metadata, and scalar JSON request bodies. |
 | `MinimalOpenAPI.ValidationTests` / `.Rdg` (+ `.Library`) | `AddValidation()` on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: invalid JSON bodies, parameter groups, operations with generated enum inputs and multipart fields are rejected before the handler, like equivalent handwritten endpoints, and are accepted without `AddValidation()`; path parameters and endpoints mapped in a class library (generated or handwritten) are not validated. With `-p:MinimalOpenApiPreCompilation=false` the generated endpoints are expected not to be validated. |
+| `MinimalOpenAPI.NativeAotSmoke` | Isolated packed-package consumer, deliberately outside the solution's project-reference tests. Reuses the package smoke handlers and adds typed/untyped problems and a constrained JSON-only document. `scripts/smoke-test-native.sh` publishes and executes a native binary, checks six RDG interceptions, and checks HTTP status, payloads, validation error details and schema bytes, with validation enabled and disabled. This focused regression gate is not the complete Native AOT certification matrix; see [the phase 5 checkpoint](native-aot-phase5.md). |
 | `MinimalOpenAPI.FormBindingTests` / `.Rdg` | Multipart binding on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: accepted and rejected forms (required, optional, empty, repeated and malformed fields, nested objects, files, file lists, enums, arrays), that rejected requests never reach the handler, antiforgery enforcement compared with a handwritten endpoint, and that the generator intercepts the generated mappings under two-phase generation. Build with `-p:MinimalOpenApiPreCompilation=false` to run them against single-phase generation. |
 
 The CI pipeline (`ci.yml`) builds with `--warnaserror` so no warning can be

@@ -158,7 +158,7 @@ public class JsonContextTests
                 // body, string?) is named without the annotation, which typeof rejects.
                 "int?",
                 "string",
-                // The multipart body's required-field check writes validation problems; the file response is not JSON.
+                // Both framework validation and multipart required-field checks write validation problems.
                 "global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails",
             }));
             Assert.That(context, Does.Match(@"internal sealed partial class PayloadsMinimalOpenApiJsonContext_[0-9a-f]{8} : global::System\.Text\.Json\.Serialization\.JsonSerializerContext"));
@@ -203,6 +203,11 @@ public class JsonContextTests
         {
             Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "First.JsonContext.g.cs"), Does.Match("class FirstMinimalOpenApiJsonContext_[0-9a-f]{8} "));
             Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "Second.JsonContext.g.cs"), Does.Match("class SecondMinimalOpenApiJsonContext_[0-9a-f]{8} "));
+            // These JSON-only documents must not rely on another document's multipart context for validation errors.
+            Assert.That(Serializable(GeneratorTestHelper.GetGeneratedSource(result, "First.JsonContext.g.cs")),
+                Does.Contain("global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails"));
+            Assert.That(Serializable(GeneratorTestHelper.GetGeneratedSource(result, "Second.JsonContext.g.cs")),
+                Does.Contain("global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails"));
             Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
         });
     }
