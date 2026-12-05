@@ -567,7 +567,8 @@ fields use binding-model CLR names (`Meta_Title`).
 
 **CI:** `smoke-test.yml` keeps the fast packed gate (native net10/net11, class-library native) and adds a
 parallel `certification` job. It runs the trimmed runs, native on SDK 10.0.404, the legacy library and the
-orchestration probe, and uploads the SDK/RID/publish/run logs as evidence.
+orchestration probe, and uploads the SDK/RID/publish/run logs as evidence, including the probe's pack log and
+every consumer build and run log (a failed probe build also prints the end of its log in the job output).
 
 **Not covered:** Windows (CI is Linux only; the earlier Windows evidence above remains previously reported).
 Split generation under Native AOT beyond the Contracts/Endpoints layout is optional and not certified separately.

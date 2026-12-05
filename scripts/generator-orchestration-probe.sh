@@ -98,6 +98,11 @@ for tool in "${dotnets[@]}"; do
     (cd "$work" && "$dotnet" build "${args[@]}" -v n) > "$work/build.log" 2>&1
     build_exit=$?
     echo "::endgroup::"
+    if (( build_exit != 0 )); then
+      # The logs are uploaded as CI artifacts; print the end of this one too, so the failure is visible in the job log.
+      echo "Build failed for SDK $sdk (MinimalOpenApiPreCompilation=$mode); last lines of $work/build.log:" >&2
+      tail -n 60 "$work/build.log" >&2
+    fi
 
     IFS=';' read -ra tfm_list <<< "$tfms"
     for tfm in "${tfm_list[@]}"; do

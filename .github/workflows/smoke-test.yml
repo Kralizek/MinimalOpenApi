@@ -182,3 +182,6 @@ jobs:
             ${{ runner.temp }}/legacy-library/*.txt
             ${{ runner.temp }}/legacy-library/*.log
             ${{ runner.temp }}/orchestration/summary.md
+            ${{ runner.temp }}/orchestration/pack.log
+            ${{ runner.temp }}/orchestration/consumer-*/build.log
+            ${{ runner.temp }}/orchestration/consumer-*/run-*.log
