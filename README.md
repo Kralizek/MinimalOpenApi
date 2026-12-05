@@ -505,7 +505,22 @@ String length constraints use `StringLength`; generated arrays and multipart fil
 Limitations:
 
 - Single-phase generation (older compilers, or `MinimalOpenApiPreCompilation=false`): generated endpoints are not validated.
-- Endpoints mapped in a referenced class library are not validated: ASP.NET Core's validation generator only sees endpoints mapped in the project that calls `AddValidation()`. This also applies to handwritten endpoints.
+- Validation is per project. ASP.NET Core's validation generator only describes endpoints mapped in the project that calls `AddValidation()`, so the host's call does not cover endpoints mapped in a referenced class library (handwritten ones included). A library that maps endpoints opts in with its own extension method calling `AddValidation()`, which the host calls next to its own (ASP.NET Core's documented [cross-assembly pattern](https://learn.microsoft.com/aspnet/core/fundamentals/validation#register-validation-across-assemblies)). The order does not matter, and this also works with Native AOT:
+
+  ```csharp
+  // In the class library
+  public static class CatalogValidationExtensions
+  {
+      public static IServiceCollection AddCatalogValidation(this IServiceCollection services)
+          => services.AddValidation();
+  }
+
+  // In the host
+  builder.Services.AddValidation();         // the host's own endpoints
+  builder.Services.AddCatalogValidation();  // the library's endpoints
+  ```
+
+  Keep one `AddValidation()` call site per project: on .NET 10, a project with two call sites fails ASP.NET Core's validation generator (warning `CS8785`), and that project's endpoints are silently not validated. A library without such a method is not validated. A library that is not an ASP.NET Core project needs the `Microsoft.Extensions.Validation` package for `AddValidation()`.
 - Path parameters get no data annotations, so their constraints are not enforced.
 - Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
 - Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
@@ -581,7 +596,7 @@ The repository also includes a BenchmarkDotNet comparison under [`benchmarks/`](
 
 - MinimalOpenAPI does not generate an OpenAPI document from C# at runtime.
 - Schema unions are limited to supported JSON shapes and are not a JSON Schema validator.
-- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation, and not on endpoints mapped in a referenced class library (see [Validation](#validation)).
+- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation, and on endpoints mapped in a referenced class library only if that library registers its own validation (see [Validation](#validation)).
 - Cookie parameters are surfaced in the generated parameter model but require application-specific binding or access through `HttpContext`.
 - OpenAPI 2.0 documents are not supported.
 
