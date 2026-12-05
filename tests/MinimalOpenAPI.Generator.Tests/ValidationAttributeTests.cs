@@ -439,6 +439,88 @@ public class ValidationAttributeTests
         Assert.That(result.Diagnostics.Any(static diagnostic => diagnostic.Id == "MOA007"), Is.EqualTo(conflict));
     }
 
+    // Integer allOf bounds are compared in the integer domain only (rounded inward), on both sides of zero and
+    // with both parsers: equivalent bounds keep the typed property and its range attribute, distinct ones conflict.
+    [TestCase("minimum", "1.5", "2", null, "Range(2, int.MaxValue)")]
+    [TestCase("minimum", "-1.5", "-1", null, "Range(-1, int.MaxValue)")]
+    [TestCase("maximum", "-1.5", "-2", null, "Range(int.MinValue, -2)")]
+    [TestCase("maximum", "1.5", "1", null, "Range(int.MinValue, 1)")]
+    [TestCase("minimum", "1.5", "3", "conflict", null)]
+    [TestCase("minimum", "-2.5", "-3", "conflict", null)]
+    [TestCase("maximum", "-1.5", "-3", "conflict", null)]
+    [TestCase("maximum", "2.5", "3", "conflict", null)]
+    public void AllOf_integer_bounds_are_equivalent_when_they_permit_the_same_integers(
+        string keyword, string first, string second, string? conflict, string? attribute)
+    {
+        foreach (var json in new[] { false, true })
+        {
+            var document = json
+                ? $$"""
+                    {
+                      "openapi": "3.0.0",
+                      "info": { "title": "Composed integers", "version": "1" },
+                      "paths": {},
+                      "components": { "schemas": { "Request": { "allOf": [
+                        { "type": "object", "properties": { "value": { "type": "integer", "format": "int32", "{{keyword}}": {{first}} } } },
+                        { "type": "object", "properties": { "value": { "type": "integer", "format": "int32", "{{keyword}}": {{second}} } } }
+                      ] } } }
+                    }
+                    """
+                : $$"""
+                    openapi: "3.0.0"
+                    info: { title: Composed integers, version: "1" }
+                    paths: {}
+                    components:
+                      schemas:
+                        Request:
+                          allOf:
+                            - type: object
+                              properties:
+                                value: { type: integer, format: int32, {{keyword}}: {{first}} }
+                            - type: object
+                              properties:
+                                value: { type: integer, format: int32, {{keyword}}: {{second}} }
+                    """;
+
+            var (result, _) = GeneratorTestHelper.RunGenerator(NoOpHandlerImpl, [(json ? "openapi.json" : "openapi.yaml", document)]);
+            var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Diagnostics.Any(static diagnostic => diagnostic.Id == "MOA007"), Is.EqualTo(conflict is not null), json ? "JSON" : "YAML");
+                if (attribute is not null)
+                {
+                    Assert.That(source, Does.Contain($"[global::System.ComponentModel.DataAnnotations.{attribute}]"), json ? "JSON" : "YAML");
+                    Assert.That(source, Does.Contain("int? Value"), json ? "JSON" : "YAML");
+                    Assert.That(source, Does.Not.Contain("JsonElement"), json ? "JSON" : "YAML");
+                }
+            });
+        }
+    }
+
+    // A numeric schema with enum generates a C# enum read and written by its authored values; range attributes
+    // would compare CLR ordinals (or, for Int64Range, reject every enum value), so none is emitted.
+    [TestCase("int32")]
+    [TestCase("int64")]
+    public void Integer_enums_have_no_range_attribute(string format)
+    {
+        var yaml = $$"""
+            openapi: "3.0.0"
+            info: { title: Integer enums, version: "1" }
+            paths: {}
+            components:
+              schemas:
+                Request:
+                  type: object
+                  properties:
+                    level: { type: integer, format: {{format}}, enum: [5, 10], minimum: 5, maximum: 10 }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator(NoOpHandlerImpl, [("openapi.yaml", yaml)]);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        Assert.That(source, Does.Not.Contain("Range("));
+        Assert.That(source, Does.Contain("enum RequestLevel"));
+    }
+
     // ── Array constraint tests (YAML) ─────────────────────────────────────
 
     [Test]
