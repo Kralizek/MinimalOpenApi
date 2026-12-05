@@ -518,20 +518,34 @@ unique IL warning lines, against 75 in the original master baseline):
 |---|---:|---|
 | MOA runtime | 0 | |
 | MOA generated sources | 0 | was 8 (unintercepted library mappings): fixed by WP-B/WP-C |
-| Compiler-engine shim (`src/MinimalOpenAPI/Engine/PreCompilationSupport.cs`) | 3 | IL2060/IL2065/IL3050, only when the analyzers inspect the runtime TFM; never rooted in an application (native publishes are warning-free) |
+| Compiler-engine shim (`src/MinimalOpenAPI/Engine/PreCompilationSupport.cs`) | 3 | IL2060/IL2065/IL3050, only when the analyzers inspect the runtime TFM; never rooted in an application (native publishes are warning-free). **0 after the runtime/generator split**: the runtime TFMs no longer compile it |
 | Handwritten test code | 16 | `ValidationTests/Handwritten.cs` and the library's handwritten handlers (IL2026: reflection-annotated attributes and binding), test reflection (IL2075) |
 
 No suppressions were added.
 
-**`IsAotCompatible`: not declared, decision needed.** The net10.0/net11.0 runtime assemblies compile every
-source file, including the generator engine (and the public `MinimalOpenApiGenerator` type), which is never
-used at run time. Building them with `IsAotCompatible=true` reports only the three shim warnings. A probe that
-excluded `Engine/`, `CodeGen/`, `Diagnostics/` and `MinimalOpenApiGenerator.cs` from those TFMs built with no
-IL warnings on either TFM: the runtime code itself (registration through the generated `[ModuleInitializer]`,
-binding helpers, attributes, `IMinimalOpenApiFactory`) is analyzer-clean. Declaring it requires either that
-packaging change, which removes generator types from the `lib/` assemblies (technically a public API
-removal), or annotating the shim. The declaration would describe only the runtime assembly, not the generated
-code of unsupported configurations (MOA027/028/029).
+**`IsAotCompatible`: declared after the runtime/generator split (maintainer-approved).** Until then the
+net10.0/net11.0 runtime assemblies compiled every source file, including the generator engine (and the public
+`MinimalOpenApiGenerator` type), which is never used at run time; building them with `IsAotCompatible=true`
+reported only the three shim warnings. The maintainer approved removing the compiler code from the runtime
+assemblies, with no shims or type forwarding, in one package. The split (branch `feat/128-aot-runtime-split`):
+
+- `src/MinimalOpenAPI` compiles `MinimalOpenApiGenerator.cs`, `Engine/`, `CodeGen/` and `Diagnostics/` only for
+  netstandard2.0 (the analyzer), and `Runtime/` only for net10.0/net11.0 (conditional compile inputs). Roslyn,
+  PolySharp, YamlDotNet and the parser projects are referenced only by the netstandard2.0 target.
+- The runtime targets set `IsAotCompatible=true` and build with `--warnaserror` and no IL warnings, with no
+  suppressions and no annotations of compiler code.
+- The analyzer keeps its assembly name and contents, so the package layout, the targets (including
+  project-reference development) and generated-file paths are unchanged. `lib/*/MinimalOpenAPI.dll` drops from
+  about 480 KB to 43 KB and contains no generator, Roslyn or parser types; the nuspec still declares no
+  package dependencies.
+- The generator test suites load the generator next to the runtime services that generated code calls, which
+  two assemblies named `MinimalOpenAPI` cannot do in one process. They reference
+  `tests/MinimalOpenAPI.Generator.TestAssembly`: the same compiler sources and Roslyn floor (4.11), built for
+  netstandard2.0 as `MinimalOpenAPI.Generator`. (Before the split they used the net10.0/net11.0 build of the
+  generator.)
+
+The declaration describes the runtime assembly only, not the generated code of unsupported configurations
+(MOA027/028/029).
 
 ## Work package F: certification matrix
 

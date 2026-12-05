@@ -121,12 +121,23 @@ and is packed as the **`MinimalOpenAPI`** package.
 
 The project is multi-targeted:
 
-- `netstandard2.0` — builds the Roslyn analyzer DLL (required by the Roslyn host).
-  All parser and abstractions DLLs are bundled here under `analyzers/dotnet/cs/`
-  alongside the generator.
-- `net10.0` — builds the runtime DLL (`lib/net10.0/MinimalOpenAPI.dll`) which
-  contains the ASP.NET Core extension methods (`AddMinimalOpenApi`,
-  `MapMinimalOpenApiEndpoints`, `MapOpenApiSchemas`) and supporting types.
+- `netstandard2.0` — builds the Roslyn analyzer DLL (required by the Roslyn host)
+  from the compiler code only: `MinimalOpenApiGenerator.cs`, `Engine/`, `CodeGen/` and
+  `Diagnostics/`. All parser and abstractions DLLs are bundled here under
+  `analyzers/dotnet/cs/` alongside the generator.
+- `net10.0` / `net11.0` — build the runtime DLLs (`lib/net10.0/MinimalOpenAPI.dll`,
+  `lib/net11.0/MinimalOpenAPI.dll`) from `Runtime/` only: the ASP.NET Core extension
+  methods (`AddMinimalOpenApi`, `MapMinimalOpenApiEndpoints`, `MapOpenApiSchemas`) and
+  the types generated code calls. They contain no compiler code, do not reference Roslyn
+  or the parsers, and are declared `IsAotCompatible`, so the trim, single-file and
+  Native AOT analyzers check them on every build.
+
+Both builds produce an assembly named `MinimalOpenAPI`: the compiler loads the analyzer in
+its own load context, and generated files keep their
+`MinimalOpenAPI/MinimalOpenAPI.Generator.MinimalOpenApiGenerator/` output path. The generator
+test suites, which load the generator next to the runtime services that generated code
+calls, use `tests/MinimalOpenAPI.Generator.TestAssembly`: the same compiler sources and
+Roslyn floor, built for netstandard2.0 as `MinimalOpenAPI.Generator`.
 
 A consumer only needs:
 
