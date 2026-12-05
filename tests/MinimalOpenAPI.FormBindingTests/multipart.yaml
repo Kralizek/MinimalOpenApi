@@ -24,6 +24,48 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /forms/constructed:
+    post:
+      operationId: submitConstructed
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { $ref: '#/components/schemas/Address' }
+                contact: { $ref: '#/components/schemas/Contact' }
+                numbers: { $ref: '#/components/schemas/NumberList' }
+                details:
+                  type: object
+                  properties:
+                    contact: { $ref: '#/components/schemas/Contact' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/fallback:
+    post:
+      operationId: submitFallback
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [badge]
+              properties:
+                badge: { $ref: '#/components/schemas/Badge' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /forms/parties:
     post:
       operationId: submitParties
@@ -130,6 +172,19 @@ components:
         street: { type: string }
         city: { type: string }
     NumberList: { type: array, items: { type: integer, format: int32 } }
+    Contact:
+      type: object
+      properties:
+        name: { type: string }
+        country: { type: string }
+        age: { type: integer, format: int32 }
+        state: { $ref: '#/components/schemas/ShipmentState' }
+        tags: { type: array, items: { type: string } }
+        home: { $ref: '#/components/schemas/Address' }
+    Badge:
+      type: object
+      properties:
+        label: { type: string }
     Party:
       type: object
       required: [address]

@@ -8,6 +8,9 @@ TFM subdirectories are searched as well. For every compilation that contains Min
 sources (*.EndpointMapping.g.cs), the number of Map* calls in them must equal the number of RDG interceptors whose
 InterceptsLocation (version 1: base64 of a 16-byte content checksum, a 4-byte position and the file name) points
 into those files. Successful HTTP requests alone do not show this: an unintercepted mapping still works under JIT.
+Multipart forms bound by the framework's complex form mapper are mapped in *.MappedForms.g.cs, in the regular
+generator phase that the Request Delegate Generator cannot see (MOA029): they count as mappings and are never
+intercepted, so a compilation with such a form fails.
 """
 import base64
 import pathlib
@@ -39,7 +42,8 @@ def main(roots):
             if compilation in checked:
                 continue
             checked.add(compilation)
-            mappings = list((compilation / "MinimalOpenAPI").rglob("*.EndpointMapping.g.cs"))
+            generated = compilation / "MinimalOpenAPI"
+            mappings = list(generated.rglob("*.EndpointMapping.g.cs")) + list(generated.rglob("*.MappedForms.g.cs"))
             names = {m.name for m in mappings}
             expected = sum(len(MAP_CALL.findall(m.read_text(encoding="utf-8"))) for m in mappings)
             intercepted = 0

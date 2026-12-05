@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <OpenApi Include="..\MinimalOpenAPI.ValidationTests\validation.yaml" Namespace="Validation" />
+    <MinimalOpenApiType Include="Profile" ClrType="MinimalOpenAPI.ValidationTests.ProfileCard" />
   </ItemGroup>
 
 </Project>

@@ -288,7 +288,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
-                nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null);
+                nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null,
+                publishesNatively: mode.PublishesNatively && !mode.IsDesignTimeBuild);
 
             if (!mode.TwoPhase)
             {
@@ -364,17 +365,37 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool supportsJsonUnions,
         bool includeRegistration,
         bool emitJsonContexts,
-        string? nativeAotLimitation = null)
+        string? nativeAotLimitation = null,
+        bool publishesNatively = false)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
         var mappedTypes = DocumentGenerationEngine.ResolveTypeMappings(output, documents, typeMappings);
+
+        // The CLR types of mapped components, inspected in the regular phase (with registration) only.
+        Dictionary<string, ClrConstructionShape>? shapes = null;
+        if (includeRegistration)
+        {
+            shapes = new Dictionary<string, ClrConstructionShape>(StringComparer.Ordinal);
+            foreach (var mapping in typeMappings.Items)
+            {
+                if (mapping is { Type: { } type, Construction: { } construction } && !shapes.ContainsKey(type.TypeName))
+                    shapes[type.TypeName] = construction;
+            }
+
+            foreach (var shape in referenced.MappedShapes)
+            {
+                if (!shapes.ContainsKey(shape.TypeName))
+                    shapes[shape.TypeName] = shape;
+            }
+        }
+
         var needsUnionPolyfills = false;
         foreach (var document in documents)
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation, shapes, publishesNatively);
         }
 
         if (needsUnionPolyfills)
@@ -422,7 +443,9 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool supportsJsonUnions,
         bool includeRegistration,
         bool emitJsonContexts,
-        string? nativeAotLimitation)
+        string? nativeAotLimitation,
+        IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
+        bool publishesNatively)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -441,9 +464,29 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
         var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
+        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes);
+        var runtimeBindings = mapping.RuntimeBindings;
+        if (runtimeBindings.Count > 0)
+        {
+            // MOA029: operations bound with reflection at run time cannot run under Native AOT or trimming. Libraries
+            // record it for the application that publishes them (MOA028).
+            if (publishesNatively)
+            {
+                foreach (var (operationId, reason) in runtimeBindings)
+                    output.ReportDiagnostic(Diagnostic.Create(Diagnostics.DiagnosticDescriptors.MultipartRuntimeBinding, Location.None, operationId, reason));
+            }
+
+            if (isLibrary)
+            {
+                var operations = string.Join("', '", runtimeBindings.Select(static binding => binding.OperationId));
+                var formLimitation = $"the multipart form(s) of operation(s) '{operations}' are bound by the framework's complex form mapper (MOA029)";
+                nativeAotLimitation = nativeAotLimitation is null ? formLimitation : nativeAotLimitation + "; " + formLimitation;
+            }
+        }
+
         if (includeRegistration)
             HandlerRegistration.Emit(output, plan, classes, isLibrary, jsonContext, nativeAotLimitation);
-        DocumentGenerationEngine.EmitEndpointMapping(output, plan);
+        DocumentGenerationEngine.EmitEndpointMapping(output, plan, mapping);
         if (jsonContext is not null)
             DocumentGenerationEngine.EmitJsonContext(output, plan, jsonContext);
         return hasUnionTypes;

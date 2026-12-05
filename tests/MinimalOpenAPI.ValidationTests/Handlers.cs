@@ -75,6 +75,30 @@ public sealed class UploadEndpointConfiguration : UploadEndpointConfigurationBas
     public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
 }
 
+/// <summary>
+/// A mapped multipart component (#128): constructed field by field, then validated by ASP.NET Core validation with its
+/// own annotations, not the schema's.
+/// </summary>
+public sealed class ProfileCard
+{
+    [System.ComponentModel.DataAnnotations.StringLength(5)]
+    public string? Name { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Range(0, 150)]
+    public int Age { get; set; }
+}
+
+public sealed class SubmitProfileEndpoint : SubmitProfileEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(SubmitProfileEndpoint), $"profile={request.Profile.Name}/{request.Profile.Age}");
+}
+
+public sealed class SubmitProfileEndpointConfiguration : SubmitProfileEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
+}
+
 public sealed class SubmitConstraintsEndpoint : SubmitConstraintsEndpointBase
 {
     public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)

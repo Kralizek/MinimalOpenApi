@@ -1,0 +1,37 @@
+openapi: "3.0.3"
+info: { title: Native mapped multipart forms, version: "1" }
+paths:
+  /forms/contacts:
+    post:
+      operationId: submitContact
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [contact]
+              properties:
+                contact: { $ref: "#/components/schemas/Contact" }
+                scores: { $ref: "#/components/schemas/ScoreList" }
+      responses:
+        "200":
+          description: The constructed values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string }
+components:
+  schemas:
+    Contact:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        age: { type: integer, format: int32 }
+    ScoreList:
+      type: array
+      items: { type: integer, format: int32 }

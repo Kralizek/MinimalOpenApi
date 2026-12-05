@@ -95,6 +95,7 @@ MinimalOpenAPI.Generator  (IIncrementalGenerator, runs inside Roslyn)
     │   MinimalOpenApi.<SpecName>.DependencyInjection.g.cs  (AddGeneratedEndpoints + ModuleInitializer)
     │   MinimalOpenApi.<SpecName>.EntryPoint.g.cs           (public <SpecName>MinimalOpenApi.Register() + assembly marker)
     │   MinimalOpenApi.<SpecName>.EndpointMapping.g.cs      (MapEndpoints internal helper)
+    │   MinimalOpenApi.<SpecName>.MappedForms.g.cs          (regular phase: mapped multipart construction / runtime binding)
     │
     ├─ Emits once per compilation, when referenced assemblies declare documents:
     │   MinimalOpenApi.ReferencedDocuments.g.cs             (ModuleInitializer calling each referenced Register())
@@ -347,7 +348,7 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
 |---|---|---|
 | Selected when | The compiler has no `RegisterPreCompilationSourceOutput` (before Roslyn 5.9), or `MinimalOpenApiPreCompilation=false` | The compiler has it (Roslyn 5.9 or later) |
 | Contract sources (`GeneratedSourceKind.Contract`) | Regular `RegisterSourceOutput` | `RegisterPreCompilationSourceOutput`: part of the compilation other generators see |
-| Registration sources (`GeneratedSourceKind.Registration`: DI, entry point) and every diagnostic | Regular `RegisterSourceOutput` | Regular `RegisterSourceOutput` |
+| Registration sources (`GeneratedSourceKind.Registration`: DI, entry point, mapped-form construction) and every diagnostic | Regular `RegisterSourceOutput` | Regular `RegisterSourceOutput` |
 | Referenced contracts, `<MinimalOpenApiType>` facts, JSON union support for contract sources | `CompilationProvider` | `MetadataReferencesProvider` (`ReferenceMetadataReader`) |
 
 - `PreCompilationSupport` is the only code that touches the experimental API (RSEXPERIMENTAL007,
@@ -536,6 +537,7 @@ For a spec with `n` operations the generator emits `2n + 3` source files:
 | `MinimalOpenApi.Dtos.g.cs` | One `sealed record` per `components/schemas` object. Properties are typed using `TypeMapper.MapSchema`. Required properties get non-nullable types with default values; optional properties get nullable types. |
 | `MinimalOpenApi.DependencyInjection.g.cs` | `AddGeneratedEndpoints(IServiceCollection)` extension method that registers each handler (as `services.AddScoped<Base, Impl>()`) and each configuration (as `services.AddSingleton<Base, Impl>()`). Also contains `MinimalOpenApiModuleInitializer` which uses `[ModuleInitializer]` to call both `ServiceCollectionExtensions.RegisterGeneratedServices` AND `ServiceCollectionExtensions.RegisterEndpointMapping` the moment the assembly is loaded. |
 | `MinimalOpenApi.EndpointMapping.g.cs` | **Internal** `MinimalOpenApiGeneratedEndpointRouteBuilderExtensions` class with an `internal static MapEndpoints(IEndpointRouteBuilder, string?)` method. Each route is mapped using `group.MapGet/Post/Put/…` with a static lambda that resolves the handler from DI, calls `handler.HandleAsync(…)`, and applies `.WithName`, `.WithSummary`, `.WithDescription`, `.WithTags`, and `.Produces<T>` metadata from the OpenAPI spec. The public entry point is the runtime's `MapMinimalOpenApiEndpoints`; this class is an internal implementation detail registered via the callback in §4.2. |
+| `MinimalOpenApi.MappedForms.g.cs` | Only for multipart forms with fields of mapped components (registration kind, regular phase). Implements the `partial` methods of `MinimalOpenApiGeneratedEndpointRouteBuilderExtensions` that construct the mapped CLR types field by field, or map the operation with the framework's complex form mapper when they cannot be constructed (see "Multipart" in §7, MOA029). |
 
 All generated types carry `[ExcludeFromCodeCoverage]` and `[GeneratedCode]`
 attributes to prevent them from appearing in coverage reports.
@@ -846,16 +848,36 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
-An operation containing an opaque mapped complex CLR field (an object, or a collection such as a
-`List<int>` subclass mapped to an array component) instead keeps complex `[FromForm]` binding
-of a recursive binding model, with the same enum adapters and handler projection as before. Complex
-objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
-compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
-scalar `ContainsKey` presence test. A required mapped field is present when the complex mapper created
-it (one of its members bound), not when a key with its prefix was posted. It retains CLR-name binding
-and the framework's `RDG003` warning;
-these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
-the OpenAPI schema.
+**Mapped components in forms.** A field referencing a component mapped through `<MinimalOpenApiType>`
+is a `MappedNode` when its schema can be bound field by field: an object whose properties are scalars,
+enums, strings, files, arrays of those or other such mapped components, or a primitive collection.
+The early (contract) phase cannot inspect the consumer's CLR type: with pre-compilation output it is
+not even bound yet. So the binding model gets the node's leaves as `[FromForm]` properties and, per
+node, a cached `internal T ConstructX()` method that calls an `internal static partial` method of the
+`partial` `MinimalOpenApiGeneratedEndpointRouteBuilderExtensions` class. The regular phase (with
+registration) inspects each mapped type (`ClrConstructionShape`: accessible constructors, members and
+how they can be written, `Add` methods, array element) from the type mappings of the project and of
+referenced Contracts layers, and `MappedFormConstruction` plans the construction: the parameterless
+constructor or the single constructor whose parameters all match fields by name; required and
+`init`-only members in the initializer; settable optional members assigned only when present, so
+initializers keep their values; collections through `Add` or as arrays. Top-level nodes are public
+get-only properties of the binding model, so `AddValidation()` validates the consumer type's own
+attributes under its CLR name.
+
+When the plan fails (the reason is recorded in a comment of `*.MappedForms.g.cs`), or the form contains
+a shape that cannot be bound field by field (arrays of objects, dictionaries, `allOf`), the form is
+bound by the framework's complex form mapper through a second, `Runtime`-prefixed binding model with
+the previous behaviour (CLR member names, a required mapped field present when the mapper created it).
+The endpoint mapping calls `UseRuntimeBinding{Operation}()` and, if it is true,
+`MapWithRuntimeBinding{Operation}(group)`, both implemented in the regular phase. The Request Delegate
+Generator therefore never sees the complex `[FromForm]` parameter (no `RDG003`); a project that sets
+`PublishAot` or `PublishTrimmed` reports MOA029 instead, and a class library appends the operations
+to its `NativeAotLimitation` (MOA028 in the application). The required-field filter checks the
+binding model that is actually used. Complex objects inside `[AsParameters]` can crash
+`RequestDelegateFactory`, which is why the runtime model is a single `[FromForm]` parameter.
+
+A member type the compilation does not contain yet (a generated enum, without pre-compilation output)
+is compared by simple name; a wrong match fails to compile rather than binding silently.
 
 Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
 (the inline object of a component referenced under two names), and each occurrence binds its own values.
@@ -952,6 +974,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
 | **MOA028** | Warning | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or set `EnableRequestDelegateGenerator=false`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`. Not reported in design-time builds. |
+| **MOA029** | Warning | The project sets `PublishAot` or `PublishTrimmed` and a multipart operation is bound by the framework's reflection-based complex form mapper: a mapped component cannot be constructed from its schema (the message names the reason), or the form contains an array of objects, a dictionary or an `allOf` composition. Not reported in design-time builds or JIT projects. |
 
 ---
 

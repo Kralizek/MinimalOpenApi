@@ -31,6 +31,49 @@ public sealed class MultipartBindingTests
     public async Task Mapped_objects_and_object_arrays_preserve_complex_form_binding(string form, string expected)
         => Assert.That(await PostAsync("/forms/mapped", form), Is.EqualTo(expected));
 
+    // Mapped components without arrays of objects are bound field by field and constructed (#128): a positional record
+    // through its constructor, a class through its setters (only for posted fields, so initializers keep their values),
+    // a List<int> subclass through Add, and mapped objects nested in mapped objects and in generated records.
+    [TestCase("to.street=Main&to.city=Oslo",
+        "200 to=Main/Oslo;contact=null;numbers=null;details.contact=null")]
+    [TestCase("to.street=Main&to.city=Oslo&contact.name=Ann&numbers=1&numbers=2",
+        "200 to=Main/Oslo;contact=Ann/SE/-1/null/null/null;numbers=['1','2'];details.contact=null")]
+    [TestCase("to.street=Main&to.city=Oslo&contact.country=NO&contact.age=7&contact.state=delivered&contact.tags=a&contact.tags=b&contact.home.city=Bergen",
+        "200 to=Main/Oslo;contact=null/NO/7/Delivered/['a','b']/|Bergen;numbers=null;details.contact=null")]
+    [TestCase("to.city=Oslo&details.contact.name=Bo",
+        "200 to=/Oslo;contact=null;numbers=null;details.contact=Bo/SE/-1/null/null/null")]
+    // An empty value is a value of a string member.
+    [TestCase("to.street=&contact.country=",
+        "200 to=/;contact=null//-1/null/null/null;numbers=null;details.contact=null")]
+    // A mapped object is present only when one of its fields is posted, not when any key carries its prefix.
+    [TestCase("to.unknown=x", "400 errors:to")]
+    // Values are parsed by the framework's binder and the generated checks, as for generated records.
+    [TestCase("to.city=Oslo&contact.age=x", "400")]
+    [TestCase("to.city=Oslo&contact.age=", "400 errors:contact.age")]
+    [TestCase("to.city=Oslo&contact.age=1&contact.age=2", "400 errors:contact.age")]
+    [TestCase("to.city=Oslo&contact.state=lost", "400")]
+    [TestCase("to.city=Oslo&numbers=1&numbers=x", "400")]
+    [TestCase("to.city=Oslo&numbers=", "400 errors:numbers")]
+    public async Task Mapped_objects_and_collections_are_constructed_field_by_field(string form, string expected)
+        => Assert.That(await PostAsync("/forms/constructed", form), Is.EqualTo(expected));
+
+    [Test]
+    public async Task Mapped_objects_are_constructed_once_per_request_and_path()
+    {
+        var before = Volatile.Read(ref ContactCard.Constructed);
+
+        Assert.That(await PostAsync("/forms/constructed", "to.city=Oslo&contact.name=A&details.contact.name=B"),
+            Does.StartWith("200"));
+        Assert.That(Volatile.Read(ref ContactCard.Constructed) - before, Is.EqualTo(2));
+    }
+
+    // A mapped type whose optional schema field is an init-only property keeps the framework's complex form mapper:
+    // assigning it unconditionally would replace its initial value when the field is absent.
+    [TestCase("badge.label=Gold", "200 badge=Gold")]
+    [TestCase("badge.unknown=x", "400 errors:badge")]
+    public async Task Mapped_types_that_cannot_be_constructed_keep_complex_form_binding(string form, string expected)
+        => Assert.That(await PostAsync("/forms/fallback", form), Is.EqualTo(expected));
+
     // Every field kind, authored (non-identifier) names, nested objects, enum wire values, arrays and files.
     [TestCase(Form.Valid, "title=Hi;" + None)]
     [TestCase(Form.Valid + "&display-name=D&ratio=1.5&enabled=true&day=2024-02-29&id=0f8fad5b-d9cb-469f-a165-70867728950e&state=delivered&tags=a&tags=b&scores=1&scores=2&states=in-transit&states=delivered&@attachments=a1.bin&@attachments=a2.bin&details.level=4&details.kind=delivered&extra.note=x&extra.priority=2",
