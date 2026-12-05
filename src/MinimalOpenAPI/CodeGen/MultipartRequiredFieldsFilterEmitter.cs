@@ -81,6 +81,11 @@ internal static class MultipartRequiredFieldsFilterEmitter
         }
         sb.AppendLine("            var errors = new global::System.Collections.Generic.Dictionary<string, string[]>(global::System.StringComparer.OrdinalIgnoreCase);");
         sb.Append(checks);
+        if (form.Mode == MultipartBindingMode.Constructed)
+        {
+            // Required properties of the inputs of mapped types created by a factory, implemented in the regular phase.
+            sb.AppendLine($"            {form.CheckMappedMethod}(form, errors);");
+        }
         sb.AppendLine();
         sb.AppendLine("            if (errors.Count > 0)");
         sb.AppendLine("                return global::Microsoft.AspNetCore.Http.TypedResults.ValidationProblem(errors);");

@@ -452,6 +452,24 @@ Unmapped array-of-object and dictionary form fields are not supported and produc
 
 Form fields of components mapped to existing CLR types through `<MinimalOpenApiType>` are bound field by field as well, by their authored names, and the generated code constructs the mapped type. An object is created with its parameterless constructor, or with a constructor whose parameters match the schema's properties by name. Required and `init`-only members are set in the object initializer, and optional settable members only when the form contains them, so property initializers keep their values. A primitive collection (for example a `List<int>` subclass mapped to an array component) is created and filled with its `Add` method, or bound directly when the mapped type is an array. Each mapped object is constructed once per request, and the consumer type's own validation attributes are validated by `AddValidation()` (error keys such as `Contact.Name`). These operations are intercepted by the Request Delegate Generator and run under Native AOT.
 
+A mapped type that cannot be constructed conventionally (for example an immutable domain type with a private constructor) can create itself by implementing `IMinimalOpenApiFactory<TSelf, TInput>` (namespace `MinimalOpenAPI`, .NET 10 and later). `TInput` is a record that MinimalOpenAPI generates from the component schema, in the project that declares the mapping, only when the mapped type implements the interface: `{Schema}FactoryInput` in the document's `Contracts` namespace, with the schema's properties typed as the transport binds them (required ones `required`, absent optional ones `null`). Explicit interface implementations are supported.
+
+```csharp
+public sealed class PassCard : IMinimalOpenApiFactory<PassCard, PassFactoryInput>
+{
+    private PassCard(string code, string holder) => (Code, Holder) = (code, holder);
+
+    [StringLength(3)]
+    public string Code { get; }
+    public string Holder { get; }
+
+    static PassCard IMinimalOpenApiFactory<PassCard, PassFactoryInput>.Create(PassFactoryInput input)
+        => new(input.Code, input.Holder ?? "anonymous");
+}
+```
+
+`Create` is called once per request and form path, only when the form contains the field and every property the schema requires; missing required properties are rejected with `400 Bad Request` before the handler (and before any application route-group filter reads the argument). `Create` converts values only: it does not report validation errors (the created value's validation attributes and `IValidatableObject` run under `AddValidation()`), and exceptions it throws are not translated into client errors. A generated input that would collide with a generated schema type is reported as `MOA014` and the form falls back to the complex form mapper, as it does when the type implements the interface with a different input type.
+
 The generated code inspects the mapped CLR type when the project compiles. When the type cannot be constructed from the schema, the whole form keeps the framework's reflection-based complex form binding, as in earlier versions. This happens when a constructor parameter or a required member has no form field, an optional field is `init`-only (assigning it would replace its initial value), or a member has an incompatible type. It also happens when the form contains an array of objects, a dictionary or an `allOf` composition, even if mapped. The complex binding uses CLR member names, does not honor property-level `FromForm(Name)`, and treats a required mapped field as present when at least one of its members binds. It is invisible to the Request Delegate Generator and not Native AOT-compatible. A project published with `PublishAot` or `PublishTrimmed` reports warning `MOA029` for each such operation, naming the reason, and a class library records it for the application that publishes it (`MOA028`). A comment in the generated `*.MappedForms.g.cs` file says how each form is bound.
 
 ## Publishing authored schemas

@@ -88,10 +88,32 @@ public sealed class ProfileCard
     public int Age { get; set; }
 }
 
+/// <summary>
+/// A mapped multipart component created by its factory (#128), validated by ASP.NET Core validation with its own
+/// annotations and <see cref="System.ComponentModel.DataAnnotations.IValidatableObject"/>.
+/// </summary>
+public sealed class PassCard
+    : IMinimalOpenApiFactory<PassCard, MinimalOpenAPI.ValidationTests.Validation.Contracts.PassFactoryInput>,
+      System.ComponentModel.DataAnnotations.IValidatableObject
+{
+    private PassCard(string code) => Code = code;
+
+    [System.ComponentModel.DataAnnotations.StringLength(3)]
+    public string Code { get; }
+
+    public static PassCard Create(MinimalOpenAPI.ValidationTests.Validation.Contracts.PassFactoryInput input) => new(input.Code);
+
+    public IEnumerable<System.ComponentModel.DataAnnotations.ValidationResult> Validate(System.ComponentModel.DataAnnotations.ValidationContext validationContext)
+    {
+        if (Code == "bad")
+            yield return new System.ComponentModel.DataAnnotations.ValidationResult("The code is revoked.", [nameof(Code)]);
+    }
+}
+
 public sealed class SubmitProfileEndpoint : SubmitProfileEndpointBase
 {
     public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
-        => CreateItemEndpoint.Echo(nameof(SubmitProfileEndpoint), $"profile={request.Profile.Name}/{request.Profile.Age}");
+        => CreateItemEndpoint.Echo(nameof(SubmitProfileEndpoint), $"profile={request.Profile.Name}/{request.Profile.Age}{(request.Pass is null ? string.Empty : ";pass=" + request.Pass.Code)}");
 }
 
 public sealed class SubmitProfileEndpointConfiguration : SubmitProfileEndpointConfigurationBase

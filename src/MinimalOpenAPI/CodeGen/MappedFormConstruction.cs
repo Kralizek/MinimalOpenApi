@@ -6,6 +6,8 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
+using MinimalOpenAPI.Abstractions.Models;
+
 namespace MinimalOpenAPI.Generator.CodeGen;
 
 /// <summary>An immutable array compared by its elements, for incremental generator models.</summary>
@@ -117,6 +119,10 @@ internal sealed record ClrMember(string Name, ClrTypeRef Type, ClrMemberWrite Wr
 /// <param name="Members">Its instance properties and fields, the most derived declaration of each name.</param>
 /// <param name="ArrayElement">The element of an array type.</param>
 /// <param name="AddElements">The parameter types of its accessible single-parameter <c>Add</c> methods, when it is enumerable.</param>
+/// <param name="FactoryInput">
+/// The input of its <c>IMinimalOpenApiFactory&lt;TSelf, TInput&gt;</c> implementation (an unresolved type when it is
+/// the input this generator emits in the same pass), or <see langword="null"/>.
+/// </param>
 internal sealed record ClrConstructionShape(
     string TypeName,
     bool IsValueType,
@@ -124,7 +130,8 @@ internal sealed record ClrConstructionShape(
     EquatableArray<ClrConstructor> Constructors,
     EquatableArray<ClrMember> Members,
     string? ArrayElement,
-    EquatableArray<string> AddElements)
+    EquatableArray<string> AddElements,
+    ClrTypeRef? FactoryInput = null)
 {
     private const string SetsRequiredMembersAttribute = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
 
@@ -213,7 +220,24 @@ internal sealed record ClrConstructionShape(
             new EquatableArray<ClrConstructor>(constructors.ToImmutable()),
             new EquatableArray<ClrMember>(members.Values.OrderBy(static m => m.Name, StringComparer.Ordinal).ToImmutableArray()),
             null,
-            new EquatableArray<string>(adds.Distinct().ToImmutableArray()));
+            new EquatableArray<string>(adds.Distinct().ToImmutableArray()),
+            Factory(named));
+    }
+
+    // The TInput of IMinimalOpenApiFactory<TSelf, TInput> implemented with TSelf = type.
+    private static ClrTypeRef? Factory(INamedTypeSymbol type)
+    {
+        foreach (var candidate in type.AllInterfaces)
+        {
+            var definition = candidate.OriginalDefinition;
+            if (definition.MetadataName == "IMinimalOpenApiFactory`2"
+                && definition.ContainingNamespace?.ToDisplayString() == "MinimalOpenAPI"
+                && candidate.TypeArguments.Length == 2
+                && SymbolEqualityComparer.Default.Equals(candidate.TypeArguments[0], type))
+                return ClrTypeRef.From(candidate.TypeArguments[1]);
+        }
+
+        return null;
     }
 
     private static string? DefaultValue(IParameterSymbol parameter)
@@ -274,7 +298,11 @@ internal static class MappedFormConstruction
     /// <summary>The construction of a form's mapped components, or why the form falls back to runtime binding.</summary>
     /// <param name="RuntimeReason">Why the operation binds through the framework's complex form mapper, or <see langword="null"/>.</param>
     /// <param name="Bodies">The construction method bodies, by node, when <paramref name="RuntimeReason"/> is <see langword="null"/>.</param>
-    internal sealed record Plan(string? RuntimeReason, IReadOnlyDictionary<MappedNode, string> Bodies);
+    /// <param name="Factories">
+    /// The nodes created by the mapped type's <c>IMinimalOpenApiFactory</c> implementation, with the expression testing
+    /// that the form contains every property their schema requires (<c>true</c> when it requires none).
+    /// </param>
+    internal sealed record Plan(string? RuntimeReason, IReadOnlyDictionary<MappedNode, string> Bodies, IReadOnlyDictionary<MappedNode, string>? Factories = null);
 
     /// <summary>Plans the construction of <paramref name="form"/>'s mapped components with the inspected CLR types.</summary>
     public static Plan PlanForm(MultipartFormBinding form, IReadOnlyDictionary<string, ClrConstructionShape> shapes)
@@ -286,21 +314,153 @@ internal static class MappedFormConstruction
         }
 
         var bodies = new Dictionary<MappedNode, string>();
+        var factories = new Dictionary<MappedNode, string>();
         foreach (var node in form.Nodes)
         {
             if (!shapes.TryGetValue(node.ClrType, out var shape))
                 return new Plan($"the type '{Strip(node.ClrType)}' of form field '{node.Path}' could not be inspected", bodies);
 
-            var body = node.Kind == MappedNodeKind.Collection
-                ? PlanCollection(form, node, shape, out var reason)
-                : PlanObject(form, node, shape, out reason);
+            string reason;
+            var body = shape.FactoryInput is { } input
+                ? PlanFactory(form, node, input, out reason)
+                : node.Kind == MappedNodeKind.Collection
+                    ? PlanCollection(form, node, shape, out reason)
+                    : PlanObject(form, node, shape, out reason);
             if (body is null)
                 return new Plan($"'{Strip(node.ClrType)}' (form field '{node.Path}') cannot be constructed from its schema: {reason}", bodies);
             bodies[node] = body;
+            if (shape.FactoryInput is not null)
+                factories[node] = RequiredPresence(form, node);
         }
 
-        return new Plan(null, bodies);
+        return new Plan(null, bodies, factories);
     }
+
+    /// <summary>The generated input record of a mapped object schema whose CLR type implements the factory interface.</summary>
+    public static string FactoryInputName(string schema) => (TypeMapper.NormalizeSchemaTypeName(schema) ?? schema) + "FactoryInput";
+
+    /// <summary>
+    /// Emits the input records of the mapped object schemas whose CLR types implement
+    /// <c>IMinimalOpenApiFactory&lt;TSelf, TInput&gt;</c> with an input this project has not got yet: the authored
+    /// properties, typed as the multipart transport binds them, <c>required</c> as the schema requires them.
+    /// </summary>
+    public static string? GenerateFactoryInputs(
+        string? contractsNamespace,
+        IReadOnlyDictionary<string, OpenApiSchema> schemas,
+        SchemaDirectionalityAnalysis directionality,
+        IReadOnlyDictionary<string, MappedClrType> mappedTypes,
+        IReadOnlyDictionary<string, ClrConstructionShape> shapes,
+        List<string> collisions)
+    {
+        var generatedNames = new HashSet<string>(
+            schemas.Keys.Where(name => !mappedTypes.ContainsKey(name)).Select(static name => TypeMapper.NormalizeSchemaTypeName(name) ?? name),
+            StringComparer.Ordinal);
+        var sb = new StringBuilder();
+        foreach (var entry in mappedTypes.OrderBy(static m => m.Key, StringComparer.Ordinal))
+        {
+            var (schemaName, mapped) = (entry.Key, entry.Value);
+            var name = FactoryInputName(schemaName);
+            // A schema generating a type of that name makes the input resolve to it (with pre-compilation output).
+            if (!shapes.TryGetValue(mapped.TypeName, out var shape)
+                || shape.FactoryInput is not { } input
+                || !(input.Unresolved || SimpleNames(input.Core) == name)
+                || !schemas.TryGetValue(schemaName, out var schema)
+                || !TypeMapper.IsInlineObject(schema))
+                continue;
+
+            if (!generatedNames.Add(name))
+            {
+                collisions.Add(name);
+                continue;
+            }
+
+            var record = MultipartFormModel.CreateMappedRecord(mapped.TypeName, schema, directionality, schemas, contractsNamespace);
+            sb.AppendLine();
+            sb.AppendLine("/// <summary>");
+            sb.AppendLine($"/// The authored values of the <c>{SecurityElementEscape(schemaName)}</c> schema, passed to the");
+            sb.AppendLine($"/// <c>IMinimalOpenApiFactory</c> implementation of <see cref=\"{mapped.TypeName.Replace("global::", string.Empty)}\"/>.");
+            sb.AppendLine("/// Absent optional values are <see langword=\"null\"/>.");
+            sb.AppendLine("/// </summary>");
+            TypeMapper.AppendGeneratedAttributes(sb);
+            sb.AppendLine($"public sealed record {name}");
+            sb.AppendLine("{");
+            foreach (var field in record.Fields.Where(static f => f.NestedRecord is null))
+            {
+                sb.AppendLine($"    /// <summary>The <c>{SecurityElementEscape(field.Name)}</c> property.</summary>");
+                sb.AppendLine($"    public {(field.IsRequired ? "required " : string.Empty)}{field.CSharpType} {field.CSharpName} {{ get; init; }}");
+            }
+            sb.AppendLine("}");
+        }
+
+        if (sb.Length == 0)
+            return null;
+
+        var header = new StringBuilder();
+        header.AppendLine("// <auto-generated/>");
+        header.AppendLine("#nullable enable");
+        header.AppendLine();
+        if (contractsNamespace is { Length: > 0 })
+            header.AppendLine($"namespace {contractsNamespace};");
+        return header.Append(sb).ToString();
+    }
+
+    private static string SecurityElementEscape(string text)
+        => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    // IMinimalOpenApiFactory<TSelf, TInput>: TInput is the generated input of an object schema, or the item array of a
+    // primitive collection.
+    private static string? PlanFactory(MultipartFormBinding form, MappedNode node, ClrTypeRef input, out string reason)
+    {
+        if (node.Kind == MappedNodeKind.Collection)
+        {
+            var leaf = node.Items!;
+            var items = MultipartFormBinding.ProjectLeaf(leaf with { Field = leaf.Field with { Nullable = true } }, "model.");
+            var arrayType = leaf.Field.CSharpType.TrimEnd('?');
+            var element = arrayType.Substring(0, arrayType.Length - 2);
+            if (!Compatible(input, arrayType))
+            {
+                reason = $"it implements IMinimalOpenApiFactory with the input '{Strip(input.Core)}', which is not assignable from the schema's items '{Strip(arrayType)}'";
+                return null;
+            }
+
+            reason = string.Empty;
+            return $"        return {FactoryHelper}<{node.ClrType}, {input.Core}>({items} ?? global::System.Array.Empty<{element}>());";
+        }
+
+        var expected = FactoryInputName(node.Schema);
+        if (form.GeneratesSchemaType(expected))
+        {
+            reason = $"a schema generates the type '{expected}', which is the name of its generated input (MOA014)";
+            return null;
+        }
+
+        var qualified = form.ContractsNamespace is { Length: > 0 } ns ? $"global::{ns}.{expected}" : $"global::{expected}";
+        if (input.Unresolved ? SimpleNames(input.Core) != expected : input.Core != qualified)
+        {
+            reason = $"it implements IMinimalOpenApiFactory with the input '{Strip(input.Core)}', but the generated input of schema '{node.Schema}' is '{Strip(qualified)}'";
+            return null;
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"        return {FactoryHelper}<{node.ClrType}, {qualified}>(new {qualified}");
+        sb.AppendLine("        {");
+        foreach (var field in node.Members)
+            sb.AppendLine($"            {field.CSharpName} = {Expression(form, node, field, out _)},");
+        sb.Append("        });");
+        reason = string.Empty;
+        return sb.ToString();
+    }
+
+    // Whether the form contains every property the schema of a factory node requires.
+    private static string RequiredPresence(MultipartFormBinding form, MappedNode node)
+    {
+        if (node.Kind == MappedNodeKind.Collection)
+            return "true";
+        var tests = node.Members.Where(static f => f.IsRequired).Select(f => Presence(form, node, f)).ToList();
+        return tests.Count == 0 ? "true" : string.Join(" && ", tests);
+    }
+
+    private const string FactoryHelper = "CreateWithFactory";
 
     private static string Strip(string type) => type.Replace("global::", string.Empty);
 
@@ -471,26 +631,29 @@ internal static class MappedFormConstruction
     {
         var path = node.Path + "." + field.Name;
         return form.NodeAt(path) is { } nested
-            ? form.Presence(nested, "model." + MultipartFormBinding.FormProperty)
+            ? $"({form.Presence(nested, "model." + MultipartFormBinding.FormProperty)} && {form.CanConstructMethod(nested)}(model))"
             : MultipartFormBinding.LeafPresence(form.LeafAt(path), "model." + MultipartFormBinding.FormProperty);
+    }
+
+    // The value of a field of a mapped object, typed as the field (the nested value constructed when present), and the
+    // type of the field without nullability.
+    private static string Expression(MultipartFormBinding form, MappedNode node, MultipartFormField field, out string source)
+    {
+        var path = node.Path + "." + field.Name;
+        if (form.NodeAt(path) is { } nested)
+        {
+            source = nested.ClrType;
+            return $"{Presence(form, node, field)} ? model.Construct{nested.Property}() : {(field.Nullable ? "null" : "default!")}";
+        }
+
+        source = field.CSharpType.TrimEnd('?');
+        return MultipartFormBinding.ProjectLeaf(form.LeafAt(path), "model.");
     }
 
     // The value of a field of a mapped object, converted to the member's type, or null with the reason.
     private static string? Value(MultipartFormBinding form, MappedNode node, MultipartFormField field, ClrTypeRef target, out string reason)
     {
-        var path = node.Path + "." + field.Name;
-        string source;
-        string expression;
-        if (form.NodeAt(path) is { } nested)
-        {
-            source = nested.ClrType;
-            expression = $"{form.Presence(nested, "model." + MultipartFormBinding.FormProperty)} ? model.Construct{nested.Property}() : {(field.Nullable ? "null" : "default!")}";
-        }
-        else
-        {
-            source = field.CSharpType.TrimEnd('?');
-            expression = MultipartFormBinding.ProjectLeaf(form.LeafAt(path), "model.");
-        }
+        var expression = Expression(form, node, field, out var source);
 
         if (!Compatible(target, source))
         {
@@ -570,6 +733,10 @@ internal static class MappedFormConstruction
 
             foreach (var node in form.Nodes)
             {
+                var canConstruct = usesRuntime ? "false" : plan.Factories is { } f && f.TryGetValue(node, out var required) ? required : "true";
+                sb.AppendLine();
+                sb.AppendLine($"    internal static partial bool {form.CanConstructMethod(node)}({binding.FormType} model)");
+                sb.AppendLine($"        => {canConstruct};");
                 sb.AppendLine();
                 sb.AppendLine($"    internal static partial {node.ClrType} {form.ConstructMethod(node)}({binding.FormType} model)");
                 if (usesRuntime || !plan.Bodies.TryGetValue(node, out var body))
@@ -583,11 +750,54 @@ internal static class MappedFormConstruction
                 sb.AppendLine("    }");
             }
 
+            if (!usesRuntime && plan.Factories is { Count: > 0 } factories)
+                EmitCheckMapped(sb, form, factories);
+
             sb.AppendLine();
+        }
+
+        if (forms.Any(static f => f.Plan.RuntimeReason is null && f.Plan.Factories is { Count: > 0 }))
+        {
+            sb.AppendLine("    // Calls IMinimalOpenApiFactory<TSelf, TInput>.Create, also when it is implemented explicitly.");
+            sb.AppendLine($"    private static TSelf {FactoryHelper}<TSelf, TInput>(TInput input)");
+            sb.AppendLine("        where TSelf : global::MinimalOpenAPI.IMinimalOpenApiFactory<TSelf, TInput>");
+            sb.AppendLine("        => TSelf.Create(input);");
         }
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+
+    // Reports the missing required properties of factory inputs whose field the form contains, before the handler runs:
+    // the factory is not called with them (see CanConstruct).
+    private static void EmitCheckMapped(StringBuilder sb, MultipartFormBinding form, IReadOnlyDictionary<MappedNode, string> factories)
+    {
+        const string formExpression = "form";
+        sb.AppendLine();
+        sb.AppendLine($"    static partial void {form.CheckMappedMethod}(global::Microsoft.AspNetCore.Http.IFormCollection form, global::System.Collections.Generic.Dictionary<string, string[]> errors)");
+        sb.AppendLine("    {");
+        foreach (var node in form.Nodes.Where(factories.ContainsKey))
+        {
+            var required = node.Members.Where(static f => f.IsRequired).ToList();
+            if (node.Kind == MappedNodeKind.Collection || required.Count == 0)
+                continue;
+
+            sb.AppendLine($"        if ({form.Presence(node, formExpression)})");
+            sb.AppendLine("        {");
+            foreach (var field in required)
+            {
+                var path = node.Path + "." + field.Name;
+                var present = form.NodeAt(path) is { } nested
+                    ? form.Presence(nested, formExpression)
+                    : MultipartFormBinding.LeafPresence(form.LeafAt(path), formExpression);
+                var key = SymbolDisplay.FormatLiteral(path, quote: true);
+                var message = SymbolDisplay.FormatLiteral($"The {path} field is required.", quote: true);
+                sb.AppendLine($"            if (!({present}) && !errors.ContainsKey({key}))");
+                sb.AppendLine($"                errors[{key}] = new[] {{ {message} }};");
+            }
+            sb.AppendLine("        }");
+        }
+        sb.AppendLine("    }");
     }
 
     /// <summary>The partial method selecting the runtime binding of a constructed form.</summary>
@@ -604,8 +814,13 @@ internal static class MappedFormConstruction
         if (form.Mode == MultipartBindingMode.Constructed)
             sb.AppendLine($"    internal static partial bool {UseRuntimeBindingMethod(binding)}();");
         sb.AppendLine($"    internal static partial global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder {MapWithRuntimeBindingMethod(binding)}(global::Microsoft.AspNetCore.Routing.RouteGroupBuilder group);");
+        if (form.Mode == MultipartBindingMode.Constructed)
+            sb.AppendLine($"    static partial void {form.CheckMappedMethod}(global::Microsoft.AspNetCore.Http.IFormCollection form, global::System.Collections.Generic.Dictionary<string, string[]> errors);");
         foreach (var node in form.Nodes)
+        {
+            sb.AppendLine($"    internal static partial bool {form.CanConstructMethod(node)}({binding.FormType} model);");
             sb.AppendLine($"    internal static partial {node.ClrType} {form.ConstructMethod(node)}({binding.FormType} model);");
+        }
     }
 }
 

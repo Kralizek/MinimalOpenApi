@@ -67,6 +67,52 @@ public sealed class MultipartBindingTests
         Assert.That(Volatile.Read(ref ContactCard.Constructed) - before, Is.EqualTo(2));
     }
 
+    // A mapped type implementing IMinimalOpenApiFactory is created by it from the generated input, once the form
+    // contains every property its schema requires; the factory owns the defaults of absent values.
+    [TestCase("place.name=Ann", "200 place=Ann/Stockholm/0/null;tally=null")]
+    [TestCase("place.name=Ann&place.city=Oslo&place.visits=3&place.state=delivered&tally=1&tally=2", "200 place=Ann/Oslo/3/Delivered;tally=3")]
+    [TestCase("place.name=Ann&tally=", "400 errors:tally")]
+    [TestCase("place.name=Ann&place.visits=x", "400")]
+    [TestCase("tally=1", "400 errors:place")]
+    public async Task Mapped_types_with_a_factory_are_created_by_it(string form, string expected)
+        => Assert.That(await PostAsync("/forms/factory", form), Is.EqualTo(expected));
+
+    [Test]
+    public async Task A_factory_is_not_called_without_the_required_properties_of_its_input()
+    {
+        var before = Volatile.Read(ref Place.Created);
+
+        Assert.That(await PostAsync("/forms/factory", "place.city=Oslo"), Is.EqualTo("400 errors:place.name"));
+        Assert.That(Volatile.Read(ref Place.Created), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task A_factory_is_called_once_per_request_also_when_a_route_group_filter_reads_the_argument()
+    {
+        string? seen = null;
+        // The route group of the generated endpoints reads the handler argument.
+        await using var host = await TestHost.StartAsync(configureEndpoints: group => group.AddEndpointFilter(async (context, next) =>
+            {
+                for (var i = 0; i < context.Arguments.Count; i++)
+                {
+                    if (context.Arguments[i] is IHandlerArgument<Multipart.Endpoints.SubmitFactoryEndpointBase.Request>)
+                        seen = context.GetHandlerArgument<Multipart.Endpoints.SubmitFactoryEndpointBase.Request>(i).Place.ToString();
+                }
+                return await next(context);
+            }));
+        var before = Volatile.Read(ref Place.Created);
+
+        using var content = Form.Parse("place.name=Bo");
+        var described = await Form.DescribeAsync(await host.Client.PostAsync("/forms/factory", content));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(described, Is.EqualTo("200 place=Bo/Stockholm/0/null;tally=null"));
+            Assert.That(seen, Is.EqualTo("Bo/Stockholm/0/null"), "the route-group filter ran before MinimalOpenAPI's filter");
+            Assert.That(Volatile.Read(ref Place.Created) - before, Is.EqualTo(1));
+        });
+    }
+
     // A mapped type whose optional schema field is an init-only property keeps the framework's complex form mapper:
     // assigning it unconditionally would replace its initial value when the field is absent.
     [TestCase("badge.label=Gold", "200 badge=Gold")]

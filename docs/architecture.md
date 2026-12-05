@@ -864,6 +864,16 @@ initializers keep their values; collections through `Add` or as arrays. Top-leve
 get-only properties of the binding model, so `AddValidation()` validates the consumer type's own
 attributes under its CLR name.
 
+A mapped type implementing `IMinimalOpenApiFactory<TSelf, TInput>` (with `TSelf` the type itself) is
+created by its factory instead. `GenerateFactoryInputs` emits `{Schema}FactoryInput` (registration kind,
+Contracts namespace, in the project that declares the mapping; an Endpoints layer uses its Contracts
+layer's input) from the inline object schema; a name taken by a generated schema type is `MOA014` and a
+fallback. The construction method calls a private generic `CreateWithFactory<TSelf, TInput>` helper, so
+explicit static implementations work. Because the factory must not run without its required inputs,
+each node's presence check also calls an `internal static partial bool CanConstruct…` method, and the
+required-field filter calls `CheckMapped{Binding}` to report missing required factory inputs by
+authored name.
+
 When the plan fails (the reason is recorded in a comment of `*.MappedForms.g.cs`), or the form contains
 a shape that cannot be bound field by field (arrays of objects, dictionaries, `allOf`), the form is
 bound by the framework's complex form mapper through a second, `Runtime`-prefixed binding model with

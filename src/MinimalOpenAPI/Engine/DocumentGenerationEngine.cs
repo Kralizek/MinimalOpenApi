@@ -749,6 +749,26 @@ internal static class DocumentGenerationEngine
     /// Emits the endpoint mapping of a document; with <paramref name="shapes"/> (the regular phase), also the
     /// implementation of its partial methods. Returns the operations bound by the framework's complex form mapper.
     /// </summary>
+    /// <summary>
+    /// Emits, in the regular phase of the project that declares the mappings, the input records of the mapped object
+    /// schemas whose CLR types implement <c>IMinimalOpenApiFactory&lt;TSelf, TInput&gt;</c> with that input.
+    /// </summary>
+    internal static void EmitFactoryInputs(GenerationOutput output, DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape> shapes)
+    {
+        var input = plan.Input;
+        var collisions = new List<string>();
+        var source = MappedFormConstruction.GenerateFactoryInputs(plan.ContractsNamespace, input.Document.Schemas, plan.Directionality,
+            plan.MappedTypes, shapes, collisions);
+        foreach (var collision in collisions)
+        {
+            output.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.GeneratedSymbolCollision, CreateOpenApiLocation(input.Path), collision));
+        }
+
+        if (source is not null)
+            output.AddSource(InfrastructureHintName(input.SpecName, "FactoryInputs"), source, GeneratedSourceKind.Registration);
+    }
+
     internal static EndpointMappingGenerator.Result PlanEndpointMapping(
         DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes = null)
     {

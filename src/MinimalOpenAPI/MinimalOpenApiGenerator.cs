@@ -459,6 +459,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             return false;
 
         var hasUnionTypes = DocumentGenerationEngine.EmitContracts(output, plan);
+        if (shapes is not null && input.Layers.HasFlag(GenerationLayers.Contracts))
+            DocumentGenerationEngine.EmitFactoryInputs(output, plan, shapes);
         if (!input.Layers.HasFlag(GenerationLayers.Endpoints))
             return hasUnionTypes;
 

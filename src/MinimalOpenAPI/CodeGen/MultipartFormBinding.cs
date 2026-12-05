@@ -94,6 +94,13 @@ internal sealed class MultipartFormBinding
     /// <summary>The operation's binding class.</summary>
     public string BindingClass => _bindingClass;
 
+    /// <summary>Whether a component schema that is not mapped to a CLR type generates a type named <paramref name="name"/>.</summary>
+    public bool GeneratesSchemaType(string name)
+        => _schemas.Keys.Any(schema => !_isMapped(schema) && (TypeMapper.NormalizeSchemaTypeName(schema) ?? schema) == name);
+
+    /// <summary>The contracts namespace the form's generated types are declared in.</summary>
+    public string? ContractsNamespace => _contractsNamespace;
+
     /// <summary>How the form is bound.</summary>
     public MultipartBindingMode Mode => RequiresComplexBinding
         ? MultipartBindingMode.Runtime
@@ -407,11 +414,20 @@ internal sealed class MultipartFormBinding
 
         sb.AppendLine();
         sb.AppendLine($"{indent}/// <summary>The constructed <c>{Literal(node.Path).Trim('"')}</c> field, validated as the consumer's type.</summary>");
-        sb.AppendLine($"{indent}public {node.ClrType}? {node.Property} => {Presence(node, FormProperty)} ? Construct{node.Property}() : null;");
+        sb.AppendLine($"{indent}public {node.ClrType}? {node.Property} => {Presence(node, FormProperty)} && {Helpers}.{CanConstructMethod(node)}(this) ? Construct{node.Property}() : null;");
     }
 
     /// <summary>The generated method constructing <paramref name="node"/>, declared in the mapping class.</summary>
     public string ConstructMethod(MappedNode node) => $"Construct{_bindingClass}_{node.Property}";
+
+    /// <summary>
+    /// The generated method telling whether <paramref name="node"/> can be constructed: always for conventional
+    /// construction; for a factory, when the form contains every property its schema requires.
+    /// </summary>
+    public string CanConstructMethod(MappedNode node) => $"CanConstruct{_bindingClass}_{node.Property}";
+
+    /// <summary>The generated (optional, private) method reporting the missing required properties of factory inputs.</summary>
+    public string CheckMappedMethod => $"CheckMapped{_bindingClass}";
 
     /// <summary>
     /// The expression testing whether the form contains a value of <paramref name="node"/>: one of the fields of a

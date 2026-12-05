@@ -28,6 +28,21 @@ public sealed class ContactCard
     public int Age { get; set; } = -1;
 }
 
+/// <summary>An immutable domain type for the mapped <c>Pass</c> component, created by its factory.</summary>
+public sealed class PassCard : MinimalOpenAPI.IMinimalOpenApiFactory<PassCard, MinimalOpenAPI.Samples.SmokeTest.Forms.Contracts.PassFactoryInput>
+{
+    private PassCard(string code, string holder) => (Code, Holder) = (code, holder);
+
+    [System.ComponentModel.DataAnnotations.StringLength(3)]
+    public string Code { get; }
+
+    public string Holder { get; }
+
+    static PassCard MinimalOpenAPI.IMinimalOpenApiFactory<PassCard, MinimalOpenAPI.Samples.SmokeTest.Forms.Contracts.PassFactoryInput>.Create(
+        MinimalOpenAPI.Samples.SmokeTest.Forms.Contracts.PassFactoryInput input)
+        => new(input.Code, input.Holder ?? "anonymous");
+}
+
 /// <summary>An existing collection type for the mapped <c>ScoreList</c> component.</summary>
 public sealed class ScoreList : List<int>;
 
@@ -36,7 +51,7 @@ public sealed class SubmitContactHandler : MinimalOpenAPI.Samples.SmokeTest.Form
     public override Task<Ok<OkResponse>> HandleAsync(Request request, CancellationToken cancellationToken)
         => Task.FromResult(TypedResults.Ok(new OkResponse
         {
-            Text = $"{request.Contact.Name}/{request.Contact.Age}/{string.Join(",", request.Scores ?? [])}",
+            Text = $"{request.Contact.Name}/{request.Contact.Age}/{string.Join(",", request.Scores ?? [])}{(request.Pass is { } pass ? $"/{pass.Code}:{pass.Holder}" : string.Empty)}",
         }));
 }
 

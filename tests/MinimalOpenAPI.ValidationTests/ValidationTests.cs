@@ -51,6 +51,7 @@ public sealed class ValidationTests
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
         yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
         yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&profile.age=30"), "200 profile=Ann/30").SetName("Mapped multipart component");
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=abc"), "200 profile=Ann/0;pass=abc").SetName("Mapped multipart component with a factory");
         yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
     }
 
@@ -66,6 +67,9 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.PostForm("/constraints", "big=-1&code=xyz&numbers=1&numbers=2&numbers=3"), "SubmitConstraintsEndpoint", "400 errors:Big,Code,Numbers").SetName("Multipart constraints");
         // The constructed value is validated with the mapped type's annotations (StringLength(5), Range(0, 150)).
         yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=toolong&profile.age=200"), "SubmitProfileEndpoint", "400 errors:Profile.Age,Profile.Name").SetName("Mapped multipart component");
+        // A value created by IMinimalOpenApiFactory is validated the same way, including IValidatableObject.
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=toolong"), "SubmitProfileEndpoint", "400 errors:Pass.Code").SetName("Mapped multipart component with a factory");
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=bad"), "SubmitProfileEndpoint", "400 errors:Pass.Code").SetName("Mapped multipart component with a factory");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code").SetName("JSON constraints");
     }
 

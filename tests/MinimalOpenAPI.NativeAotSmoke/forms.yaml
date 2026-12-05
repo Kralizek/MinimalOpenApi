@@ -14,6 +14,7 @@ paths:
               properties:
                 contact: { $ref: "#/components/schemas/Contact" }
                 scores: { $ref: "#/components/schemas/ScoreList" }
+                pass: { $ref: "#/components/schemas/Pass" }
       responses:
         "200":
           description: The constructed values.
@@ -32,6 +33,12 @@ components:
       properties:
         name: { type: string }
         age: { type: integer, format: int32 }
+    Pass:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+        holder: { type: string }
     ScoreList:
       type: array
       items: { type: integer, format: int32 }

@@ -36,6 +36,8 @@
     <MinimalOpenApiType Include="Address" ClrType="MinimalOpenAPI.FormBindingTests.PostalAddress" />
     <MinimalOpenApiType Include="Contact" ClrType="MinimalOpenAPI.FormBindingTests.ContactCard" />
     <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.FormBindingTests.Badge" />
+    <MinimalOpenApiType Include="Place" ClrType="MinimalOpenAPI.FormBindingTests.Place" />
+    <MinimalOpenApiType Include="Tally" ClrType="MinimalOpenAPI.FormBindingTests.Tally" />
     <MinimalOpenApiType Include="NumberList" ClrType="MinimalOpenAPI.FormBindingTests.NumberList" />
   </ItemGroup>
 

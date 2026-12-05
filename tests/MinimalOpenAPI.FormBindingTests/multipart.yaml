@@ -48,6 +48,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /forms/factory:
+    post:
+      operationId: submitFactory
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [place]
+              properties:
+                place: { $ref: '#/components/schemas/Place' }
+                tally: { $ref: '#/components/schemas/Tally' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /forms/fallback:
     post:
       operationId: submitFallback
@@ -172,6 +191,15 @@ components:
         street: { type: string }
         city: { type: string }
     NumberList: { type: array, items: { type: integer, format: int32 } }
+    Place:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        city: { type: string }
+        visits: { type: integer, format: int32 }
+        state: { $ref: '#/components/schemas/ShipmentState' }
+    Tally: { type: array, items: { type: integer, format: int32 } }
     Contact:
       type: object
       properties:

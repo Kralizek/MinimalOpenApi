@@ -118,10 +118,15 @@ for validation in false true; do
   expect POST /forms/contacts 200 '.text == "Ann/-1/"' -F contact.name=Ann
   expect POST /forms/contacts 400 '' -F contact.name=Ann -F contact.age=x
   expect POST /forms/contacts 400 '.errors.contact | length > 0' -F scores=1
+  # A mapped type created by its IMinimalOpenApiFactory implementation from the generated input.
+  expect POST /forms/contacts 200 '.text == "Ann/-1//abc:anonymous"' -F contact.name=Ann -F pass.code=abc
+  expect POST /forms/contacts 400 '.errors["pass.code"] | length > 0' -F contact.name=Ann -F pass.holder=Bo
   if [[ "$validation" == true ]]; then
     expect POST /forms/contacts 400 '.errors["Contact.Name"] | length > 0' -F contact.name=Annabel
+    expect POST /forms/contacts 400 '.errors["Pass.Code"] | length > 0' -F contact.name=Ann -F pass.code=toolong
   else
     expect POST /forms/contacts 200 '.text == "Annabel/-1/"' -F contact.name=Annabel
+    expect POST /forms/contacts 200 '.text == "Ann/-1//toolong:anonymous"' -F contact.name=Ann -F pass.code=toolong
   fi
   if [[ "$validation" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'

@@ -189,7 +189,7 @@ are unaffected. RDG enabled automatically in a library does not report MOA027; a
 `scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call in
 `*.EndpointMapping.g.cs` has an RDG `InterceptsLocation` that decodes to it. Negative check: on
 `FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reported 4/5 and failed; since work
-package D it reports 6/8 (the two forms that fall back to the complex form mapper, MOA029).
+package D it reports 7/9 (the two forms that fall back to the complex form mapper, MOA029).
 
 ### Native class-library evidence
 
@@ -250,8 +250,8 @@ warnings and every mapping intercepted.
 
 ## Mapped multipart construction (work package D)
 
-Implements the conventional half of the work package A proposal (strategy steps 1, 3 and 4); the
-factory escape hatch (step 2) is **not** implemented and remains a maintainer decision (below).
+Implements the work package A proposal: conventional construction (strategy steps 1, 3 and 4) and the
+approved factory escape hatch (step 2, `IMinimalOpenApiFactory<TSelf, TInput>`, below).
 
 **Early (contract) phase.** A form field referencing a mapped component whose schema can be bound
 field by field (an object of scalars, enums, strings, files, arrays of those or nested such mapped
@@ -285,6 +285,17 @@ Without pre-compilation output, a generated type used by the consumer type (for 
 enum) is not in the compilation during inspection; such error types are matched by simple name, and a
 wrong match fails to compile rather than binding silently.
 
+**Factory.** A mapped type implementing `MinimalOpenAPI.IMinimalOpenApiFactory<TSelf, TInput>`
+(`static abstract TSelf Create(TInput input)`, .NET 10+) is created by it. The input `{Schema}FactoryInput`
+is generated (registration kind, Contracts namespace) only when the type implements the interface, in the
+project that declares the mapping; an Endpoints layer uses its Contracts layer's input. Discovery works
+when the input is still an error type (single phase: matched by simple name) and when it is resolved
+(two-phase: matched by qualified name); a mismatched input or a collision with a generated schema type
+(`MOA014`) falls back to the complex form mapper with the reason. A private generic helper calls `Create`,
+so explicit static implementations work. `Create` runs once per request and form path, only when the
+node and all required inputs are present (`CanConstruct…`), and the required filter reports missing
+required inputs by authored path (`CheckMapped…`). There is no `TryCreate` and no consumer-owned input.
+
 **Validation.** Top-level constructed values are public get-only properties of the binding model, so
 with two-phase generation `AddValidation()` validates the consumer type's own attributes (keys such as
 `Contact.Name`); verified on JIT (ValidationTests, with and without RDG) and natively. Contract
@@ -296,9 +307,11 @@ constraints of a mapped component are not generated, as before (the CLR type own
 |---|---|
 | `Generator.Tests` (Roslyn 4.11, single phase) / `Generator.PreCompilationTests` (two-phase), net10 + net11 | passed, including `MultipartRuntimeBindingTests`: construction, fallback reasons, MOA029 under PublishAot/PublishTrimmed (not design-time, not JIT), library limitation, Endpoints layer constructing types mapped in its Contracts layer, generated-enum members without pre-compilation |
 | `FormBindingTests` / `.Rdg`, net10 + net11, two-phase and `-p:MinimalOpenApiPreCompilation=false` | passed: constructed objects, nested nodes, collections, initializer preservation, construct-once, malformed/empty/repeated values, required nodes, fallback forms; `/forms/constructed` intercepted |
-| `ValidationTests` / `.Rdg`, net10 + net11, both orchestrations | passed: `[StringLength]`/`[Range]` of `ProfileCard` reported as `Profile.Name`/`Profile.Age` |
-| `scripts/verify-rdg-interceptions.py` | now also counts `*.MappedForms.g.cs` mappings, which are never intercepted: `FormBindingTests.Rdg` reports 6/8 and fails (two runtime-bound fixture forms); native smoke 7/7 |
-| `scripts/smoke-test-native.sh` (package `0.0.0-phase5.d1`), net10 + net11 | passed with `--warnaserror` and ILLink/ILC warnings as errors: `POST /forms/contacts` constructs `ContactCard` (initializer kept), fills a `List<int>` subclass, rejects malformed and missing required values with 400, and with `AddValidation()` rejects `Contact.Name` longer than 5 |
+| `ValidationTests` / `.Rdg`, net10 + net11, both orchestrations | passed: `[StringLength]`/`[Range]` of `ProfileCard` reported as `Profile.Name`/`Profile.Age`; factory-created `PassCard` validated by `[StringLength]` and `IValidatableObject` (`Pass.Code`) |
+| `MappedFactoryTests` (both generator suites), net10 + net11 | passed: input generated and factory called, no input without the interface, input mismatch fallback, MOA014 collision fallback, Endpoints layer using the Contracts input, incremental run picking up a newly added interface |
+| `FormBindingTests` / `.Rdg` factory cases, both orchestrations | passed: explicit static `Create`, defaults applied by the factory, collection factory (`Tally` from `int[]`), missing required input rejected without calling `Create`, constructed once per request with an application route-group filter calling `GetHandlerArgument`; `/forms/factory` intercepted (7/9) |
+| `scripts/verify-rdg-interceptions.py` | now also counts `*.MappedForms.g.cs` mappings, which are never intercepted: `FormBindingTests.Rdg` reports 7/9 and fails (two runtime-bound fixture forms); native smoke 7/7 |
+| `scripts/smoke-test-native.sh` (package `0.0.0-phase5.d2`), net10 + net11 | passed with `--warnaserror` and ILLink/ILC warnings as errors: `POST /forms/contacts` constructs `ContactCard` (initializer kept), fills a `List<int>` subclass, creates `PassCard` through its explicit factory, rejects malformed and missing required values (including `pass.code`) with 400, and with `AddValidation()` rejects `Contact.Name` longer than 5 and a factory-created `Pass.Code` longer than 3 |
 | `dotnet build --warnaserror` | passed; the two `RDG003` warnings of the mapped multipart fixture are gone |
 
 The fallback's JIT behaviour is the framework's: no initializer values, and a model the mapper could
@@ -307,9 +320,9 @@ the malformed member. That is unchanged from earlier versions; it is why constru
 
 ### Decisions for the maintainer
 
-1. **Factory escape hatch.** `IMinimalOpenApiFormFactory<TSelf, TInput>` (or the Contracts-input
-   alternative) is not implemented. Types that cannot be constructed conventionally fall back with
-   MOA029. Approve a shape, or confirm that conventional construction plus the fallback is enough.
+1. **Factory scope.** The factory is implemented as approved in the handover. Open points: the factory
+   applies to multipart forms only (JSON bodies of mapped types keep System.Text.Json); `Create`
+   exceptions surface as 500; the interface is available on .NET 10+ only (static abstract members).
 2. **MOA029 severity.** Implemented as a warning, like MOA027/MOA028 and the framework's IL2026/IL3050:
    it fails `--warnaserror` native builds, but a trimmed application that never calls the endpoint still
    publishes. The work package A text suggested an error under Native AOT; switching is a one-line change.

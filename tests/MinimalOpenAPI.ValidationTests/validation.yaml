@@ -128,6 +128,7 @@ paths:
               required: [profile]
               properties:
                 profile: { $ref: '#/components/schemas/Profile' }
+                pass: { $ref: '#/components/schemas/Pass' }
       responses:
         "200":
           description: The bound values
@@ -160,6 +161,12 @@ components:
         id: { type: string, format: uuid, maxLength: 36 }
         numbers: { $ref: '#/components/schemas/Numbers' }
     Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
+    # Mapped to PassCard, created by its IMinimalOpenApiFactory implementation and validated with its own annotations.
+    Pass:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
     # Mapped to ProfileCard, whose own data annotations validate the constructed value.
     Profile:
       type: object
