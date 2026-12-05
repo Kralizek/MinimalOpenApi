@@ -249,10 +249,11 @@ public class TypeMappingObjectTests
             Assert.That(upload, Does.Contain("public global::Domain.PostalAddress[]? Copies { get; init; }"), "not an unsupported shape (MOA011)");
             Assert.That(upload, Does.Not.Contain("record RequestTo"), "no nested form record built from the component's properties");
             Assert.That(result.Diagnostics.Where(d => d.Id == "MOA011"), Is.Empty);
-            // An array of objects cannot be bound field by field: the whole form uses the complex form mapper, mapped
-            // in the regular phase, where the Request Delegate Generator does not see it (MOA029 under Native AOT).
-            Assert.That(mapping, Does.Contain("var uploadLabelEndpointBase = MapWithRuntimeBindingUploadLabelEndpointBinding(group);"));
-            Assert.That(runtime, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request request"));
+            // An array of objects cannot be bound field by field: the whole form uses the complex form mapper. Without the
+            // Request Delegate Generator it is mapped with the other endpoints (otherwise in the regular phase, where that
+            // generator does not see it; MOA029 under Native AOT).
+            Assert.That(mapping, Does.Contain("var uploadLabelEndpointBase = group.MapPost("));
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request request"));
             Assert.That(runtime, Does.Contain("because the form field(s) 'to', 'copies' cannot be bound field by field"),
                 "Address has an inline nested object (geo), so it needs the mapper as well");
             Assert.That(mapping, Does.Contain("if (argument is MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request candidate)"));

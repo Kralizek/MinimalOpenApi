@@ -96,7 +96,9 @@ internal sealed class MultipartFormBinding
 
     /// <summary>Whether a component schema that is not mapped to a CLR type generates a type named <paramref name="name"/>.</summary>
     public bool GeneratesSchemaType(string name)
-        => _schemas.Keys.Any(schema => !_isMapped(schema) && (TypeMapper.NormalizeSchemaTypeName(schema) ?? schema) == name);
+        => _schemas.Any(entry => !_isMapped(entry.Key)
+                                 && (TypeMapper.NormalizeSchemaTypeName(entry.Key) ?? entry.Key) == name
+                                 && DtoGenerator.GeneratesType(entry.Key, entry.Value, _schemas));
 
     /// <summary>The contracts namespace the form's generated types are declared in.</summary>
     public string? ContractsNamespace => _contractsNamespace;
@@ -143,6 +145,22 @@ internal sealed class MultipartFormBinding
             unique = name + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return unique;
     }
+
+    // A mapped node's name, whose every member name in the binding model is free: the validated property, the
+    // construction method, the cached value and its state.
+    private static string UniqueNode(string name, HashSet<string> names)
+    {
+        var unique = name;
+        for (var i = 2; NodeMembers(unique).Any(names.Contains); i++)
+            unique = name + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var member in NodeMembers(unique))
+            names.Add(member);
+        return unique;
+    }
+
+    private static string[] NodeMembers(string property) => [property, "Construct" + property, CacheField(property), CacheField(property) + "Constructed"];
+
+    private static string CacheField(string property) => "__" + property;
 
     private void CollectLeaves(MultipartFormRecord record, string pathPrefix, string namePrefix, HashSet<string> names)
     {
@@ -195,8 +213,7 @@ internal sealed class MultipartFormBinding
             return null;
 
         var resolved = _schemas[reference];
-        var property = Unique(name, names);
-        names.Add("Construct" + property);
+        var property = UniqueNode(name, names);
         if (TypeMapper.IsInlineObject(resolved))
         {
             var record = MultipartFormModel.CreateMappedRecord(mapped.TypeName, resolved, _directionality, _schemas, _contractsNamespace);
@@ -236,8 +253,10 @@ internal sealed class MultipartFormBinding
 
         try
         {
+            // A collection of files binds as a file list, not as an array of its items: it is not constructed.
             if (resolved.Items is { } items)
-                return items.Items is null && !IsComplex(items, new HashSet<string>(StringComparer.Ordinal)) && !IsArrayReference(items);
+                return items.Items is null && !TypeMapper.IsFormFileSchema(items)
+                       && !IsComplex(items, new HashSet<string>(StringComparer.Ordinal)) && !IsArrayReference(items);
 
             if (!TypeMapper.IsInlineObject(resolved) || resolved.AllOf.Count > 0)
                 return false;
@@ -394,7 +413,7 @@ internal sealed class MultipartFormBinding
     // validation metadata of the consumer's types.
     private void EmitNode(StringBuilder sb, MappedNode node, string indent)
     {
-        var field = "__" + node.Property;
+        var field = CacheField(node.Property);
         sb.AppendLine();
         sb.AppendLine($"{indent}private {node.ClrType} {field} = default!;");
         sb.AppendLine($"{indent}private bool {field}Constructed;");
@@ -421,13 +440,10 @@ internal sealed class MultipartFormBinding
     public string ConstructMethod(MappedNode node) => $"Construct{_bindingClass}_{node.Property}";
 
     /// <summary>
-    /// The generated method telling whether <paramref name="node"/> can be constructed: always for conventional
-    /// construction; for a factory, when the form contains every property its schema requires.
+    /// The generated method telling whether <paramref name="node"/> can be constructed: when the form contains every
+    /// property its schema requires, and its form is bound field by field.
     /// </summary>
     public string CanConstructMethod(MappedNode node) => $"CanConstruct{_bindingClass}_{node.Property}";
-
-    /// <summary>The generated (optional, private) method reporting the missing required properties of factory inputs.</summary>
-    public string CheckMappedMethod => $"CheckMapped{_bindingClass}";
 
     /// <summary>
     /// The expression testing whether the form contains a value of <paramref name="node"/>: one of the fields of a
@@ -515,7 +531,7 @@ internal sealed class MultipartFormBinding
     {
         var forgive = field.Nullable ? string.Empty : "!";
         if (NodeAt(pathPrefix + field.Name) is { } node)
-            return $"{Presence(node, FormProperty)} ? Construct{node.Property}() : {(field.Nullable ? "null" : "default!")}";
+            return $"{Presence(node, FormProperty)} && {Helpers}.{CanConstructMethod(node)}(this) ? Construct{node.Property}() : {(field.Nullable ? "null" : "default!")}";
 
         if (field.NestedRecord is { } nested)
         {

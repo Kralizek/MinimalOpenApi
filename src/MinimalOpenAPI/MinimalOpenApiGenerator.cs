@@ -171,7 +171,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     Location.None,
                     limitation.EntryPoint.Replace("global::", string.Empty),
                     limitation.AssemblyName,
-                    limitation.Reason));
+                    limitation.Reason,
+                    limitation.UnknownCompatibility
+                        ? "Rebuild that library with this MinimalOpenAPI release"
+                        : "Build that library with a compiler that supports pre-compilation source output, and without disabling MinimalOpenApiPreCompilation or EnableRequestDelegateGenerator"));
             }
         });
 
@@ -289,7 +292,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
                 nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null,
-                publishesNatively: mode.PublishesNatively && !mode.IsDesignTimeBuild);
+                publishesNatively: mode.PublishesNatively && !mode.IsDesignTimeBuild,
+                mapRuntimeFormsEarly: mode.MapsRuntimeFormsEarly);
 
             if (!mode.TwoPhase)
             {
@@ -334,17 +338,17 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
             .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions.Combine(hasJsonSerializerContext)))
-            .Combine(orchestration.Select(static (mode, _) => mode.TwoPhase))
+            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.MapsRuntimeFormsEarly)))
             .Combine(rootNamespace);
 
         PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
         {
-            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), twoPhase), _) = pair;
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, mapRuntimeFormsEarly)), _) = pair;
             if (!twoPhase)
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
-                includeRegistration: false, emitJsonContexts: hasJsonContexts);
+                includeRegistration: false, emitJsonContexts: hasJsonContexts, mapRuntimeFormsEarly: mapRuntimeFormsEarly);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
         });
     }
@@ -366,7 +370,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool includeRegistration,
         bool emitJsonContexts,
         string? nativeAotLimitation = null,
-        bool publishesNatively = false)
+        bool publishesNatively = false,
+        bool mapRuntimeFormsEarly = true)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
@@ -395,7 +400,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation, shapes, publishesNatively);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation, shapes, publishesNatively, mapRuntimeFormsEarly);
         }
 
         if (needsUnionPolyfills)
@@ -445,7 +450,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool emitJsonContexts,
         string? nativeAotLimitation,
         IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
-        bool publishesNatively)
+        bool publishesNatively,
+        bool mapRuntimeFormsEarly)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -466,7 +472,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
         var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
-        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes);
+        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes, mapRuntimeFormsEarly);
         var runtimeBindings = mapping.RuntimeBindings;
         if (runtimeBindings.Count > 0)
         {
@@ -583,6 +589,14 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
             static bool IsTrue(string? value) => string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// Whether forms bound by the framework's complex form mapper are mapped with the other endpoints, before
+        /// compilation, where the validation generator sees them (as it sees every generated endpoint), so that
+        /// <c>AddValidation()</c> validates them. Only when the Request Delegate Generator does not run: it cannot
+        /// build them (RDG003), so they are then mapped in the regular phase, hidden from it and from validation.
+        /// </summary>
+        public bool MapsRuntimeFormsEarly => !RequestDelegateGeneratorEnabled && !RequestsRequestDelegateGenerator;
 
         /// <summary>
         /// Why the endpoints of a library compiled with these settings cannot run under Native AOT or trimming, for

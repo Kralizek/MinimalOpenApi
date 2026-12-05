@@ -1,7 +1,8 @@
 # ClassLibrary sample
 
-The OpenAPI contracts and handlers live in **class libraries**; a separate web host only calls
-`AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()`.
+The OpenAPI contracts and handlers live in **class libraries**; a separate web host calls
+`AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()`, plus `AddValidation()` for its own endpoints and
+`AddCatalogValidation()`, the Catalog library's own validation registration (see below).
 
 | Project | SDK | Shows |
 |---------|-----|-------|

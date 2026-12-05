@@ -113,6 +113,52 @@ public sealed class MultipartBindingTests
         });
     }
 
+    [Test]
+    public async Task A_factory_is_not_called_without_its_required_properties_when_a_route_group_filter_reads_the_argument()
+    {
+        string? seen = null;
+        await using var host = await TestHost.StartAsync(configureEndpoints: group => group.AddEndpointFilter(async (context, next) =>
+            {
+                for (var i = 0; i < context.Arguments.Count; i++)
+                {
+                    if (context.Arguments[i] is IHandlerArgument<Multipart.Endpoints.SubmitFactoryEndpointBase.Request>)
+                        seen = context.GetHandlerArgument<Multipart.Endpoints.SubmitFactoryEndpointBase.Request>(i).Place?.ToString() ?? "null";
+                }
+                return await next(context);
+            }));
+        var before = Volatile.Read(ref Place.Created);
+
+        using var content = Form.Parse("place.city=Oslo");
+        var described = await Form.DescribeAsync(await host.Client.PostAsync("/forms/factory", content));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(described, Is.EqualTo("400 errors:place.name"));
+            Assert.That(seen, Is.EqualTo("null"), "the route-group filter ran first and saw no value");
+            Assert.That(Volatile.Read(ref Place.Created), Is.EqualTo(before), "the factory was not called");
+        });
+    }
+
+    // The required properties of a mapped type's schema are enforced as wire fields when the form contains the
+    // component, independently of the type's own validation, and the type is not constructed without them.
+    [TestCase("note=x", "200 member=null")]
+    [TestCase("member.id=1&member.home.city=Oslo", "200 member=1/null/Oslo")]
+    [TestCase("member.nickname=Bo", "400 errors:member.home,member.id")]
+    [TestCase("member.id=1", "400 errors:member.home")]
+    [TestCase("member.home.city=Oslo&member.nickname=Bo", "400 errors:member.id")]
+    [TestCase("member.id=&member.home.city=Oslo", "400 errors:member.id")]
+    public async Task Required_properties_of_a_mapped_type_are_enforced(string form, string expected)
+    {
+        var before = Volatile.Read(ref MemberCard.Constructed);
+        var described = await PostAsync("/forms/members", form);
+        Assert.Multiple(() =>
+        {
+            Assert.That(described, Is.EqualTo(expected));
+            if (!expected.StartsWith("200", StringComparison.Ordinal))
+                Assert.That(Volatile.Read(ref MemberCard.Constructed), Is.EqualTo(before), "not constructed without its required fields");
+        });
+    }
+
     // A mapped type whose optional schema field is an init-only property keeps the framework's complex form mapper:
     // assigning it unconditionally would replace its initial value when the field is absent.
     [TestCase("badge.label=Gold", "200 badge=Gold")]

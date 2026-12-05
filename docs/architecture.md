@@ -869,10 +869,27 @@ created by its factory instead. `GenerateFactoryInputs` emits `{Schema}FactoryIn
 Contracts namespace, in the project that declares the mapping; an Endpoints layer uses its Contracts
 layer's input) from the inline object schema; a name taken by a generated schema type is `MOA014` and a
 fallback. The construction method calls a private generic `CreateWithFactory<TSelf, TInput>` helper, so
-explicit static implementations work. Because the factory must not run without its required inputs,
-each node's presence check also calls an `internal static partial bool CanConstruct…` method, and the
-required-field filter calls `CheckMapped{Binding}` to report missing required factory inputs by
-authored name.
+explicit static implementations work. Of several implementations of the interface, the one whose input is
+the generated record (exactly) or the item array (the exact array type first, then an interface it
+implements) is used; none or several is a fallback. A primitive collection's factory receives the item
+array.
+
+A mapped node is never constructed without the properties its schema requires: each node's presence
+check also calls an `internal static partial bool CanConstruct…` method (regular phase; the required
+properties' presence, `true` when there are none, `false` for a fallback form), used by the validated
+property, by nested nodes and by `IHandlerArgument<Request>.ToHandlerArgument()`, so an application
+filter reading the argument before MinimalOpenAPI's filter does not trigger construction. The
+required-field filter itself (early phase) reports, when the form contains a node, its missing
+required properties by authored path, recursing into nested nodes, as for generated records. A
+node's binding-model names (validated property, `Construct…` method, cache field and its state) are
+reserved together, so authored field names cannot collide with them.
+
+The conventional plan only emits calls it can write exactly: constructors with by-reference
+parameters, `Add` methods that are generic or take the item by reference, collections with `required`
+members (unless the parameterless constructor is `[SetsRequiredMembers]`), and optional fields of C#
+`required` members (assigning them would discard their initializer) fall back; keyword member names are
+escaped, and constructor defaults are emitted as suffixed literals or framework constants (`double.NaN`,
+`decimal.MaxValue` as `...M`). A mapped array of files is not a node (complex binding).
 
 When the plan fails (the reason is recorded in a comment of `*.MappedForms.g.cs`), or the form contains
 a shape that cannot be bound field by field (arrays of objects, dictionaries, `allOf`), the form is
@@ -880,7 +897,13 @@ bound by the framework's complex form mapper through a second, `Runtime`-prefixe
 the previous behaviour (CLR member names, a required mapped field present when the mapper created it).
 The endpoint mapping calls `UseRuntimeBinding{Operation}()` and, if it is true,
 `MapWithRuntimeBinding{Operation}(group)`, both implemented in the regular phase. The Request Delegate
-Generator therefore never sees the complex `[FromForm]` parameter (no `RDG003`); a project that sets
+Generator therefore never sees the complex `[FromForm]` parameter (no `RDG003`). Neither does the
+validation generator, so that is done only when the Request Delegate Generator runs in the compilation
+(`EnableRequestDelegateGenerator`, `PublishAot`, or MinimalOpenAPI's library integration): otherwise
+(`Orchestration.MapsRuntimeFormsEarly`) the complex mapping is emitted inline in the early phase
+(`UseRuntimeBinding{Operation}() ? group.MapX(complex) : group.MapX(field by field)`), where
+`AddValidation()` sees and validates it as before work package D, and `MapWithRuntimeBinding…` is not
+declared; a project that sets
 `PublishAot` or `PublishTrimmed` reports MOA029 instead, and a class library appends the operations
 to its `NativeAotLimitation` (MOA028 in the application). The required-field filter checks the
 binding model that is actually used. Complex objects inside `[AsParameters]` can crash
@@ -925,8 +948,10 @@ absent file list is null for validation (handlers still receive the existing emp
 binder, a failed enum binding still runs the filters before its 400), then the validation filter, then
 application filters and the required-field filter (see above), as for a handwritten endpoint.
 Endpoints mapped in another
-project, such as a class library, are not seen by the host's validation generator, and neither is
-single-phase generation.
+project, such as a class library, are not seen by the host's validation generator, so the host's
+`AddValidation()` alone does not validate them; the library validates them when it registers its own
+assembly-local `AddValidation()` (exposed as an extension method that the host calls, for example
+`AddCatalogValidation()`). Single-phase generation is not validated either way.
 
 For every `integer` schema, both parsers retain `MinimumLiteral` and `MaximumLiteral` alongside the existing
 `double?` model properties. Schema cloning preserves these literals, and `allOf` conflict checks compare
@@ -983,7 +1008,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
-| **MOA028** | Warning | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or set `EnableRequestDelegateGenerator=false`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`. Not reported in design-time builds. |
+| **MOA028** | Warning | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or set `EnableRequestDelegateGenerator=false`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`; a library without a limitation records `NativeAotCompatible = true`. A document with neither was compiled by an earlier release, so its compatibility is unknown and it is reported too, with rebuild guidance. Not reported in design-time builds. |
 | **MOA029** | Warning | The project sets `PublishAot` or `PublishTrimmed` and a multipart operation is bound by the framework's reflection-based complex form mapper: a mapped component cannot be constructed from its schema (the message names the reason), or the form contains an array of objects, a dictionary or an `allOf` composition. Not reported in design-time builds or JIT projects. |
 
 ---
@@ -1090,7 +1115,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.IntegrationTests` | `WebApplicationFactory` tests that boot the sample Todo API end-to-end and make HTTP requests, verifying status codes and JSON payloads. |
 | `MinimalOpenAPI.ConsumerTests` | Consumer-side unit tests on `net10.0` and `net11.0`: the samples' handlers are tested from a separate assembly through ordinary project references, without a host, using only public generated types (request and `Parameters` records, multipart files, enums, unions, typed results, problem and file wrappers, handler-base test doubles). Also the handler-facing API baseline: `HandlerFacingApi` describes, from metadata, every generated type reachable from the handler and configuration bases, and the listing must equal `ApiBaseline/handler-facing-api.txt` on every target framework. The same baseline applies to any future generator pipeline; infrastructure (codecs, classifiers, entry points, runtime binding adapters) is excluded and must not be reachable from handler signatures. |
 | `MinimalOpenAPI.EnumIntegrationTests` | Generated enums end to end on `net10.0` and `net11.0` with System.Text.Json 11: JSON in every location, schema unions, route/query/header/cookie/form binding, error handling, endpoint filters and metadata, and scalar JSON request bodies. |
-| `MinimalOpenAPI.ValidationTests` / `.Rdg` (+ `.Library`) | `AddValidation()` on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: invalid JSON bodies, parameter groups, operations with generated enum inputs and multipart fields are rejected before the handler, like equivalent handwritten endpoints, and are accepted without `AddValidation()`; path parameters and endpoints mapped in a class library (generated or handwritten) are not validated. With `-p:MinimalOpenApiPreCompilation=false` the generated endpoints are expected not to be validated. |
+| `MinimalOpenAPI.ValidationTests` / `.Rdg` (+ `.Library`) | `AddValidation()` on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: invalid JSON bodies, parameter groups, operations with generated enum inputs and multipart fields are rejected before the handler, like equivalent handwritten endpoints, and are accepted without `AddValidation()`; path parameters are not validated, and endpoints mapped in a class library (generated or handwritten) are not validated by the host's `AddValidation()` alone, but are when the library registers its own `AddValidation()` (`ValidationTests.Library`, and `ClassLibrary.IntegrationTests` for the Catalog sample). With `-p:MinimalOpenApiPreCompilation=false` the generated endpoints are expected not to be validated. |
 | `MinimalOpenAPI.NativeAotSmoke` | Isolated packed-package consumer, deliberately outside the solution's project-reference tests. Reuses the package smoke handlers and adds typed/untyped problems and a constrained JSON-only document. `scripts/smoke-test-native.sh` publishes and executes a native binary, checks six RDG interceptions, and checks HTTP status, payloads, validation error details and schema bytes, with validation enabled and disabled. This focused regression gate is not the complete Native AOT certification matrix; see [the phase 5 checkpoint](native-aot-phase5.md). |
 | `MinimalOpenAPI.FormBindingTests` / `.Rdg` | Multipart binding on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: accepted and rejected forms (required, optional, empty, repeated and malformed fields, nested objects, files, file lists, enums, arrays), that rejected requests never reach the handler, antiforgery enforcement compared with a handwritten endpoint, and that the generator intercepts the generated mappings under two-phase generation. Build with `-p:MinimalOpenApiPreCompilation=false` to run them against single-phase generation. |
 

@@ -288,14 +288,14 @@ public static class ServiceCollectionExtensions
             _ => "application/octet-stream",
         };
 
-        // A prebuilt RequestDelegate needs no reflection-based delegate compilation (trimming and Native AOT safe).
-        // Unlike a Delegate handler, a RequestDelegate endpoint carries no MethodInfo, which ApiExplorer and
-        // Microsoft.AspNetCore.OpenApi require to describe it. The handler's MethodInfo is added, as the Request
-        // Delegate Generator does for its endpoints, so the schema endpoint is described as before: GET with a 200
-        // response, plus any conventions applied through the returned builder.
-        RequestDelegate handler = context => Results.File(File.OpenRead(absolutePath), contentType).ExecuteAsync(context);
-        var endpoint = builder.MapGet(overridePath, handler).WithMetadata(handler.Method);
-        return new RouteHandlerBuilder([endpoint]);
+        // A Delegate handler that returns its result, so endpoint filters can inspect or replace it after awaiting next
+        // (a RequestDelegate endpoint's filters only observe EmptyHttpResult after the response is written). The
+        // Request Delegate Generator, enabled for this assembly, intercepts this call at compile time, so the
+        // endpoint is built without reflection-based delegate compilation (trimming and Native AOT safe), and it
+        // keeps the handler's MethodInfo, which ApiExplorer needs to describe the endpoint. The file is opened only
+        // when the result executes.
+        var fullPath = Path.GetFullPath(absolutePath);
+        return builder.MapGet(overridePath, () => TypedResults.PhysicalFile(fullPath, contentType));
     }
 }
 #endif

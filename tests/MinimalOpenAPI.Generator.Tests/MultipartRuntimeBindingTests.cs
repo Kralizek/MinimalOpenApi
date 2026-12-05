@@ -105,6 +105,37 @@ public class MultipartRuntimeBindingTests
         });
     }
 
+    // Without the Request Delegate Generator, the complex form mapping is emitted with the other endpoints, where the
+    // validation generator sees it; with it, in the regular phase, where neither generator does (no RDG003).
+    [TestCase(null, true)]
+    [TestCase("EnableRequestDelegateGenerator", false)]
+    [TestCase("PublishAot", false)]
+    public void The_complex_form_mapping_is_emitted_with_the_other_endpoints_unless_the_Request_Delegate_Generator_runs(
+        string? property, bool early)
+    {
+        var properties = new Dictionary<string, string> { ["OutputType"] = "Exe" };
+        if (property is not null)
+            properties[property] = "true";
+        var (result, output) = Run(NotConstructible, properties);
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "Contacts.EndpointMapping.g.cs");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(mapping, Does.Contain("var uploadContactEndpointBase = UseRuntimeBindingUploadContactEndpointBinding()"));
+            if (early)
+            {
+                Assert.That(mapping, Does.Contain("? group.MapPost(").And.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm]"));
+                Assert.That(mapping + MappedForms(result), Does.Not.Contain("MapWithRuntimeBinding"));
+            }
+            else
+            {
+                Assert.That(mapping, Does.Contain("? MapWithRuntimeBindingUploadContactEndpointBinding(group)"));
+                Assert.That(mapping, Does.Not.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm]"));
+            }
+        });
+    }
+
     [Test]
     public void A_member_of_a_type_generated_from_the_same_document_is_assignable()
     {

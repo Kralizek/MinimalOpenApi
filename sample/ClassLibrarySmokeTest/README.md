@@ -8,7 +8,7 @@ separate web host references only the libraries.
 |---------|-------|
 | `Catalog` | `Microsoft.NET.Sdk` library with `ImplicitUsings` disabled and `RootNamespace=Contracts`, which collides with a generated namespace segment. |
 | `Billing` | Second library whose `RootNamespace` equals its document `Namespace`, with an endpoint configuration. |
-| `Host` | `Microsoft.NET.Sdk.Web` host with **no direct** `MinimalOpenAPI` package reference: the package, its source generator and its `buildTransitive` targets flow from the libraries. It declares its own small document and calls only `AddMinimalOpenApi()` / `MapMinimalOpenApiEndpoints()`. |
+| `Host` | `Microsoft.NET.Sdk.Web` host with **no direct** `MinimalOpenAPI` package reference: the package, its source generator and its `buildTransitive` targets flow from the libraries. It declares its own small document and calls `AddMinimalOpenApi()` / `MapMinimalOpenApiEndpoints()`, plus `AddValidation()` and the Catalog library's `AddCatalogValidation()` (the host program is shared with `sample/ClassLibrary`). |
 
 The sources and OpenAPI documents are shared with [`sample/ClassLibrary`](../ClassLibrary), which
 uses project references instead of the package.

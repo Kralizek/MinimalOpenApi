@@ -268,3 +268,32 @@ public sealed class SubmitFactoryEndpointConfiguration : SubmitFactoryEndpointCo
 {
     public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
 }
+/// <summary>A conventionally constructed mapped type whose schema requires <c>id</c> and <c>home</c> (#128).</summary>
+public sealed class MemberCard
+{
+    public static int Constructed;
+
+    public MemberCard() => Interlocked.Increment(ref Constructed);
+
+    public int Id { get; set; }
+
+    public string? Nickname { get; set; }
+
+    public PostalAddress? Home { get; set; }
+
+    public override string ToString() => $"{Id}/{Nickname ?? "null"}/{Home?.City ?? "null"}";
+}
+
+public sealed class SubmitMemberEndpoint : SubmitMemberEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    {
+        HandlerCalls.Record(nameof(SubmitMemberEndpoint));
+        return Task.FromResult(TypedResults.Ok(new Echo { Summary = $"member={request.Member?.ToString() ?? "null"}" }));
+    }
+}
+
+public sealed class SubmitMemberEndpointConfiguration : SubmitMemberEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => FormEndpoints.Configure(endpoint);
+}

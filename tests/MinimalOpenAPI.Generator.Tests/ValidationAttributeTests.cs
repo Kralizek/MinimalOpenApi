@@ -410,6 +410,13 @@ public class ValidationAttributeTests
 
     [TestCase("9007199254740992", "9007199254740993", true)]
     [TestCase("9007199254740993", "9007199254740993.0", false)]
+    // Beyond the Int64 range: distinct values that saturate to the same emitted bound still conflict.
+    [TestCase("100000000000000000000", "100000000000000000001", true)]
+    [TestCase("-100000000000000000000", "-100000000000000000001", true)]
+    [TestCase("100000000000000000000", "1e20", false)]
+    [TestCase("1e400", "1e401", true)]
+    [TestCase("1e400", "10e399", false)]
+    [TestCase("100000000000000000000.5", "100000000000000000001", false)]
     public void AllOf_compares_integral_bounds_without_losing_precision_or_rejecting_equivalent_spellings(string first, string second, bool conflict)
     {
         var yaml = $$"""
