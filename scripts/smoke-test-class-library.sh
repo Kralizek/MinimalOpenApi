@@ -50,7 +50,7 @@ else
   dotnet --info > "$publish_dir.sdk.txt"
   echo "::group::Native AOT publish ($tfm, MinimalOpenAPI $version)"
   dotnet publish "$host_project" --configuration Release --output "$publish_dir" "${framework[@]}" \
-    -p:MinimalOpenAPIVersion="$version" -p:PublishAot=true -p:EmitCompilerGeneratedFiles=true \
+    -p:MinimalOpenAPIVersion="$version" -p:SmokePublishAot=true -p:EmitCompilerGeneratedFiles=true \
     -p:TrimmerSingleWarn=false -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true \
     --warnaserror > "$publish_dir.publish.log" 2>&1 || { cat "$publish_dir.publish.log" >&2; exit 1; }
   echo "::endgroup::"
@@ -58,8 +58,12 @@ else
     echo "The resolved MinimalOpenAPI package does not match the packed artifact" >&2
     exit 1
   fi
-  python3 "$repo_root/scripts/verify-rdg-interceptions.py" \
-    "$sample_root/Catalog/obj" "$sample_root/Billing/obj" "$sample_root/Inventory.Api/obj" "$sample_root/Host/obj"
+  # PublishAot is set in Host.csproj only (SmokePublishAot), not as a global property that would reach the libraries:
+  # their interception must come from MinimalOpenAPI's library build integration. Every endpoint-generating
+  # compilation must supply its own evidence: a root without any fails the verifier.
+  for project in Catalog Billing Inventory.Api Host; do
+    python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$sample_root/$project/obj"
+  done
   [[ -f "$publish_dir/Host" || -f "$publish_dir/Host.exe" ]] && [[ ! -f "$publish_dir/Host.dll" ]] || {
     echo "Publish did not produce a native binary" >&2
     exit 1

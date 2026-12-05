@@ -120,7 +120,8 @@ internal static class HandlerRegistration
                 displayVersion,
                 unimplementedHandlers,
                 configurations.Select(c => c.BaseName).ToList(),
-                nativeAotLimitation),
+                nativeAotLimitation,
+                recordNativeAotCompatibility: isLibrary),
             GeneratedSourceKind.Registration);
     }
 }
