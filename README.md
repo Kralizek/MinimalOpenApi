@@ -173,7 +173,7 @@ The OpenAPI document and its handlers can live in a class library that a separat
 </Project>
 ```
 
-The host references the library and calls only `AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()`. It does not need its own `MinimalOpenAPI` package reference, because the package flows from the library, and it may declare `<OpenApi>` documents of its own.
+The host references the library, and to register its endpoints it calls only `AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()`. Validation is opt-in per project: the library's endpoints are validated only when the library exposes its own `AddValidation()` registration and the host calls it (see [Validation](#validation)). It does not need its own `MinimalOpenAPI` package reference, because the package flows from the library, and it may declare `<OpenApi>` documents of its own.
 
 Each document generates a public entry point, `{RootNamespace}.{SpecName}.{SpecName}MinimalOpenApi`, and marks its assembly with it. When the generator runs in the host, it finds the entry points of every referenced library at build time and registers them before `Main` runs. Registration therefore never depends on a library type having been used first, and no assembly scanning happens at runtime.
 
