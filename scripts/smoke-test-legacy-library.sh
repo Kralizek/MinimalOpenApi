@@ -117,5 +117,8 @@ dotnet publish -c Release -r "$(dotnet --info | sed -n 's/^[[:space:]]*RID:[[:sp
 moa028="$(grep -m1 -oE 'warning MOA028: [^[]*' "$out/host-publish.log" || true)"
 [[ -n "$moa028" ]] || { echo "PublishAot did not report MOA028" >&2; tail -40 "$out/host-publish.log" >&2; exit 1; }
 [[ "$moa028" == *Billing* ]] || { echo "MOA028 does not name the library: $moa028" >&2; exit 1; }
+# The reason is the library's recorded single-phase limitation, not an unknown or another compatibility problem.
+legacy_reason='it was compiled by a compiler without pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later, is required), so the Request Delegate Generator could not see its endpoints'
+[[ "$moa028" == *"$legacy_reason"* ]] || { echo "MOA028 does not give the legacy single-phase reason: $moa028" >&2; exit 1; }
 echo "$moa028"
 echo "Legacy library smoke test passed (library SDK $(cat "$out/library-sdk.txt"), host SDK $(cat "$out/host-sdk.txt"))"

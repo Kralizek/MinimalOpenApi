@@ -138,7 +138,7 @@ jobs:
       - name: Install Native AOT prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev python3-xxhash
 
       - name: Pack package into artifacts
         run: |
