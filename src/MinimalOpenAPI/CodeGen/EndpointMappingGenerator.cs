@@ -241,8 +241,9 @@ internal static class EndpointMappingGenerator
     /// <summary>
     /// The JSON payload types of an operation's endpoint, named as the endpoint mapping names them: the JSON request
     /// body, the body of every response that has one (including problem responses, typed or
-    /// <c>ProblemDetails</c>), and <c>HttpValidationProblemDetails</c> for a multipart body, whose required-fields
-    /// filter returns validation problems. File responses and multipart bodies are not JSON.
+    /// <c>ProblemDetails</c>), and <c>HttpValidationProblemDetails</c> for framework validation and multipart
+    /// required-field errors. Validation can be enabled by the host, independently of the contract's body kind.
+    /// File responses and multipart bodies are not JSON.
     /// </summary>
     internal static IEnumerable<(string TypeName, OpenApiSchema? Schema)> GetJsonPayloadTypes(
         OpenApiOperation operation,
@@ -255,10 +256,10 @@ internal static class EndpointMappingGenerator
         var handlerFqn = $"global::{rootNamespace}.{specName}.Endpoints.{TypeMapper.HandlerClassName(operation.OperationId)}";
         var inlineResolver = CreateInlineResolver(operation, handlerFqn);
 
+        yield return ("global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails", null);
+
         if (TypeMapper.ShouldGenerateJsonBody(operation.RequestBody))
             yield return (GetJsonRequestBodyTypeName(operation, contractsNs, directionality, CreateScopedResolver(inlineResolver, unions, contractsNs, SchemaGenerationScope.Request)), operation.RequestBody!.Schema);
-        else if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
-            yield return ("global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails", null);
 
         foreach (var response in operation.Responses.OrderBy(r => r.StatusCode))
         {
