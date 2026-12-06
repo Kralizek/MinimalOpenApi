@@ -43,7 +43,6 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private const string PublishAotKey = "build_property.PublishAot";
     private const string EnableRequestDelegateGeneratorKey = "build_property.EnableRequestDelegateGenerator";
     private const string PublishTrimmedKey = "build_property.PublishTrimmed";
-    private const string LibraryRequestDelegateGeneratorKey = "build_property._MinimalOpenApiRequestDelegateGenerator";
     private const string DesignTimeBuildKey = "build_property.DesignTimeBuild";
     private const string UnionPolyfillsHintName = "MinimalOpenApi/UnionPolyfills.g.cs";
     private const string UnionPolyfillsSource = """
@@ -173,8 +172,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     limitation.AssemblyName,
                     limitation.Reason,
                     limitation.UnknownCompatibility
-                        ? "Rebuild that library with this MinimalOpenAPI release"
-                        : "Build that library with a compiler that supports pre-compilation source output, and without disabling MinimalOpenApiPreCompilation or EnableRequestDelegateGenerator"));
+                        ? "Rebuild that library with this MinimalOpenAPI release, with EnableRequestDelegateGenerator set to true in the library's project"
+                        : "Rebuild that library with EnableRequestDelegateGenerator set to true in the library's project (the compilation that contains its endpoint mappings; a host cannot intercept them afterwards), with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later), and without setting MinimalOpenApiPreCompilation to false"));
             }
         });
 
@@ -293,6 +292,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
                 nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null);
 
+            ReportNativePublishingWithoutRequestDelegateGenerator(output, mode, documents);
             if (!mode.TwoPhase)
             {
                 ReportSinglePhaseAotBuild(output, mode, documents);
@@ -387,24 +387,62 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// MOA027: the project asks for Native AOT or the Request Delegate Generator, but the generated code is not
-    /// visible to other source generators. Not reported in design-time builds, where an IDE may host an older
-    /// compiler than the command-line build.
+    /// MOA027: the generated code is not visible to other source generators. An error when the project publishes
+    /// with Native AOT or trimming (<c>PublishAot</c> or <c>PublishTrimmed</c>), which it cannot support; a warning
+    /// when a JIT project explicitly asks for the Request Delegate Generator, which then does not build the
+    /// generated endpoints. Not reported for ordinary JIT builds, or in design-time builds, where an IDE may host an
+    /// older compiler than the command-line build.
     /// </summary>
     private static void ReportSinglePhaseAotBuild(
         GenerationOutput output,
         Orchestration mode,
         System.Collections.Immutable.ImmutableArray<ParsedOpenApiFile> documents)
     {
-        if (!mode.RequestsRequestDelegateGenerator || mode.IsDesignTimeBuild || documents.IsDefaultOrEmpty)
+        if (mode.IsDesignTimeBuild || documents.IsDefaultOrEmpty)
+            return;
+
+        var descriptor = mode.PublishesNatively
+            ? Diagnostics.DiagnosticDescriptors.SinglePhaseGenerationNativePublishing
+            : mode.RequestsRequestDelegateGenerator
+                ? Diagnostics.DiagnosticDescriptors.SinglePhaseGeneration
+                : null;
+        if (descriptor is null)
             return;
 
         output.ReportDiagnostic(Diagnostic.Create(
-            Diagnostics.DiagnosticDescriptors.SinglePhaseGeneration,
+            descriptor,
             Location.None,
             mode.PreCompilationAvailable
                 ? "MinimalOpenApiPreCompilation is set to false"
                 : "the compiler does not support pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later, is required)"));
+    }
+
+    /// <summary>
+    /// MOA030: the project publishes with Native AOT or trimming, but sets <c>EnableRequestDelegateGenerator</c> to
+    /// false, so the Request Delegate Generator does not build the endpoints generated in this compilation and they
+    /// would be built with reflection at run time. Not reported in design-time builds.
+    /// </summary>
+    private static void ReportNativePublishingWithoutRequestDelegateGenerator(
+        GenerationOutput output,
+        Orchestration mode,
+        System.Collections.Immutable.ImmutableArray<ParsedOpenApiFile> documents)
+    {
+        if (!mode.PublishesNatively || !mode.OptsOutOfRequestDelegateGenerator || mode.IsDesignTimeBuild || documents.IsDefaultOrEmpty)
+            return;
+
+        var endpointDocuments = documents
+            .Where(static d => d.CanGenerate
+                && DocumentGenerationEngine.TryParseGenerationLayers(d.Generate, out var layers)
+                && layers.HasFlag(GenerationLayers.Endpoints))
+            .Select(static d => System.IO.Path.GetFileName(d.Path))
+            .ToList();
+        if (endpointDocuments.Count == 0)
+            return;
+
+        output.ReportDiagnostic(Diagnostic.Create(
+            Diagnostics.DiagnosticDescriptors.NativePublishingWithoutRequestDelegateGenerator,
+            Location.None,
+            string.Join("', '", endpointDocuments)));
     }
 
     /// <summary>
@@ -507,9 +545,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     /// <param name="PreCompilationAvailable">Whether the compiler provides pre-compilation source output.</param>
     /// <param name="TwoPhase">Whether the two-phase orchestration runs: available and not disabled with <c>MinimalOpenApiPreCompilation=false</c>.</param>
     /// <param name="RequestsRequestDelegateGenerator">
-    /// Whether the project sets <c>PublishAot</c> or <c>EnableRequestDelegateGenerator</c> itself. The Request Delegate
-    /// Generator that MinimalOpenAPI's build integration enables in an endpoint-generating library does not count.
+    /// Whether the project publishes with Native AOT or trimming, or sets <c>EnableRequestDelegateGenerator</c> to true.
+    /// MinimalOpenAPI never enables the Request Delegate Generator itself.
     /// </param>
+    /// <param name="OptsOutOfRequestDelegateGenerator">Whether the project sets <c>EnableRequestDelegateGenerator</c> to false.</param>
     /// <param name="RequestDelegateGeneratorEnabled">Whether the Request Delegate Generator runs in this compilation.</param>
     /// <param name="PublishesNatively">Whether the project sets <c>PublishAot</c> or <c>PublishTrimmed</c>.</param>
     /// <param name="IsDesignTimeBuild">Whether the options come from an IDE design-time build.</param>
@@ -517,6 +556,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool PreCompilationAvailable,
         bool TwoPhase,
         bool RequestsRequestDelegateGenerator,
+        bool OptsOutOfRequestDelegateGenerator,
         bool RequestDelegateGeneratorEnabled,
         bool PublishesNatively,
         bool IsDesignTimeBuild)
@@ -527,14 +567,13 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             options.TryGetValue(PublishAotKey, out var publishAot);
             options.TryGetValue(PublishTrimmedKey, out var publishTrimmed);
             options.TryGetValue(EnableRequestDelegateGeneratorKey, out var requestDelegateGenerator);
-            options.TryGetValue(LibraryRequestDelegateGeneratorKey, out var libraryRequestDelegateGenerator);
             options.TryGetValue(DesignTimeBuildKey, out var designTimeBuild);
             var disabled = string.Equals(preCompilation?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
-            var enabledForLibrary = !string.IsNullOrWhiteSpace(libraryRequestDelegateGenerator);
             return new Orchestration(
                 preCompilationAvailable,
                 preCompilationAvailable && !disabled,
-                IsTrue(publishAot) || (IsTrue(requestDelegateGenerator) && !enabledForLibrary),
+                IsTrue(publishAot) || IsTrue(publishTrimmed) || IsTrue(requestDelegateGenerator),
+                string.Equals(requestDelegateGenerator?.Trim(), "false", StringComparison.OrdinalIgnoreCase),
                 IsTrue(requestDelegateGenerator),
                 IsTrue(publishAot) || IsTrue(publishTrimmed),
                 IsTrue(designTimeBuild));
@@ -552,7 +591,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     ? "it was compiled with MinimalOpenApiPreCompilation set to false, so the Request Delegate Generator could not see its endpoints"
                     : "it was compiled by a compiler without pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later, is required), so the Request Delegate Generator could not see its endpoints"
                 : !RequestDelegateGeneratorEnabled
-                    ? "it was compiled with EnableRequestDelegateGenerator set to false, so its endpoints are built with reflection at run time"
+                    ? "it was compiled without the Request Delegate Generator (EnableRequestDelegateGenerator was not set to true in the library's project), so its endpoints are built with reflection at run time"
                     : null;
     }
 

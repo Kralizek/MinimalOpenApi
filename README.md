@@ -546,9 +546,17 @@ Pre-compilation source output is an **experimental Roslyn API** ([dotnet/roslyn#
 </PropertyGroup>
 ```
 
-A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generates in a single phase gets warning `MOA027`. Not reported in IDE design-time builds.
+Native compatibility problems fail early. A project that publishes with `PublishAot` or `PublishTrimmed` but generates in a single phase gets error `MOA027`; a JIT project that sets `EnableRequestDelegateGenerator` to `true` and generates in a single phase gets warning `MOA027` (its endpoints still run, built with reflection). A project that publishes with `PublishAot` or `PublishTrimmed` but sets `EnableRequestDelegateGenerator` to `false` gets error `MOA030`. Ordinary JIT builds get none of these, and none is reported in IDE design-time builds.
 
-Class libraries that generate endpoints enable the Request Delegate Generator for themselves, because it only intercepts `Map*` calls compiled in the same project and the SDK enables it only in the project that sets `PublishAot`. The host still only needs `<PublishAot>true</PublishAot>`; this works for full API libraries, several libraries, and `Generate="Endpoints"` libraries over a Contracts library. Set `<EnableRequestDelegateGenerator>false</EnableRequestDelegateGenerator>` in a library to opt out. A `PublishAot` or `PublishTrimmed` host that references a library whose endpoints were not intercepted (opted out, or built with a compiler without pre-compilation source output) gets warning `MOA028`. A library compiled by an earlier MinimalOpenAPI release records neither its limitation nor its compatibility, so such a host also reports `MOA028` for it, with unknown compatibility: rebuild the library with this release. An application that sets `<EnableRequestDelegateGenerator>false</EnableRequestDelegateGenerator>` while publishing with `PublishAot` or `PublishTrimmed` gets no MinimalOpenAPI diagnostic. Its generated `MapEndpoints` and `Map*` calls are reported by the trimming and AOT analyzers (`IL2026`/`IL3050`) when it publishes, and they need reflection at run time.
+MinimalOpenAPI never enables the Request Delegate Generator; it respects your settings and the SDK's defaults (the SDK enables it in a project that sets `PublishAot` or `PublishTrimmed`). The Request Delegate Generator only intercepts `Map*` calls compiled in the same project, and a host's `PublishAot` does not reach the libraries it references, so a class library that maps endpoints for a Native AOT host must opt in explicitly in its own project:
+
+```xml
+<PropertyGroup>
+  <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+</PropertyGroup>
+```
+
+This applies to full API libraries, to each of several libraries, and to a `Generate="Endpoints"` library over a Contracts library (the Contracts library needs nothing). `IsAotCompatible` does not enable it. Each library records in its assembly whether its endpoints were intercepted. A host that publishes with `PublishAot` or `PublishTrimmed` and references a library whose endpoints were not intercepted (no opt-in, or built in a single phase) fails with error `MOA028`, naming the document, the assembly, the reason and how to rebuild it; a library compiled by an earlier MinimalOpenAPI release records nothing, so it is reported too, with unknown compatibility. JIT hosts are not affected: without the opt-in, library endpoints are built at run time as before.
 
 Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
 
@@ -589,7 +597,7 @@ See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the d
 
 ## Diagnostics
 
-The generator reports stable `MOA001`–`MOA028` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, Native AOT builds whose generated code other source generators cannot see, and Native AOT or trimmed hosts referencing library endpoints that were not intercepted.
+The generator reports stable `MOA001`–`MOA030` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, Native AOT builds whose generated code other source generators cannot see, and Native AOT or trimmed hosts referencing library endpoints that were not intercepted.
 
 See [`docs/architecture.md`](docs/architecture.md) for the complete diagnostic table and internal design.
 
