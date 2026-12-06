@@ -23,6 +23,7 @@
   <ItemGroup>
     <OpenApi Include="filtered-responses.yaml" ExcludeStatusCodesFromHandlers="401" />
     <OpenApi Include="file-responses.yaml" />
+    <OpenApi Include="http-methods.yaml" />
     <OpenApi Include="named-aliases.yaml" />
     <OpenApi Include="type-mappings.yaml" />
     <MinimalOpenApiHandler Include="getFiltered" OpenApiFile="filtered-responses.yaml"

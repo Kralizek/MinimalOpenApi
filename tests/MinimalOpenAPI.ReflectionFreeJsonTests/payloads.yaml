@@ -68,7 +68,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Pet'
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/Pet'
   /money:
     get:
       operationId: getMoney
@@ -78,7 +80,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OptionalMoney'
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/OptionalMoney'
   /tag:
     get:
       operationId: getTag
@@ -88,7 +92,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OptionalTag'
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/OptionalTag'
   /day:
     get:
       operationId: getDay
@@ -128,6 +134,25 @@ paths:
                 properties:
                   conflictingId:
                     type: string
+  /required-nullable:
+    post:
+      operationId: acceptRequiredNullable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, detail]
+              properties:
+                label: { type: string, nullable: true }
+                detail: { $ref: '#/components/schemas/DirectionalDetail' }
+      responses:
+        "200":
+          description: Projected detail.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DirectionalDetail' }
   /builtin/id:
     get:
       operationId: getId
@@ -273,6 +298,13 @@ components:
       type: string
       format: date
       nullable: true
+    DirectionalDetail:
+      type: object
+      required: [input, output]
+      properties:
+        input: { $ref: '#/components/schemas/OptionalDay' }
+        output: { type: string, nullable: true, readOnly: true }
+        extra: { type: string, nullable: true }
     Order:
       type: object
       required: [id]

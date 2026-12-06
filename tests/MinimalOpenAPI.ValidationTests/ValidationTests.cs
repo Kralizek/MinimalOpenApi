@@ -65,8 +65,8 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
-        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
-        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&exact=9007199254740993&level=10&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
+        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"exact":9007199254740994,"level":"10","code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
     }
 
     public static IEnumerable<TestCaseData> InvalidRequests()
@@ -80,6 +80,8 @@ public sealed class ValidationTests
         // declared as a reference does not (reported separately in #151).
         yield return new TestCaseData(Request.PostForm("/constraints", "big=-1&code=xyz&numbers=1&numbers=2&numbers=3"), "SubmitConstraintsEndpoint", "400 errors:Big,Code,Numbers").SetName("Multipart constraints");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostForm("/constraints", "exact=9007199254740992&empty=0"), "SubmitConstraintsEndpoint", "400 errors:Empty,Exact").SetName("Multipart exact integer boundaries");
+        yield return new TestCaseData(Request.PostJson("/constrained", """{"exact":9007199254740995,"empty":1}"""), "CreateConstrainedEndpoint", "400 errors:Empty,Exact").SetName("JSON exact integer boundaries");
     }
 
     [TestCaseSource(nameof(ValidRequests))]

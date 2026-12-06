@@ -326,6 +326,226 @@ public class ParameterRefinementTests
 
     // ── #24: Default value tests (YAML) ──────────────────────────────────
 
+    [TestCase("3.0.3", "'2'", "Value10")]
+    [TestCase("3.1.0", "'2'", "Value2")]
+    [TestCase("3.0.3", "null", "Value10")]
+    [TestCase("3.0.3", "2", "Value10")]
+    [TestCase("3.1.0", "!!str 2", "Value2")]
+    [TestCase("3.1.0", "2", null, "authored number")]
+    [TestCase("3.1.0", "null", null, "null, array and object defaults")]
+    public void Referenced_enum_header_default_respects_schema_version(string version, string value, string? expected, string? error = null)
+    {
+        const string document = """
+            openapi: VERSION
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: X-Level
+                      in: header
+                      schema: { $ref: '#/components/schemas/Level', default: VALUE }
+                  responses:
+                    '204': { description: OK }
+            components:
+              schemas:
+                Level: { type: string, enum: ['2', '10'], default: '10' }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", document.Replace("VERSION", version).Replace("VALUE", value))]);
+
+        if (expected is null)
+        {
+            Assert.That(result.Diagnostics.Single(d => d.Id == "MOA034").GetMessage(), Does.Contain(error!));
+            return;
+        }
+
+        Assert.That(result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "SearchEndpointBase.g.cs"),
+            Does.Contain($"XLevel {{ get; init; }} = global::TestProject.Openapi.Contracts.Level.{expected};"));
+    }
+
+    [TestCase("\"10\"", null)]
+    [TestCase("\"Value10\"", "not an authored enum value")]
+    [TestCase("10", "authored number")]
+    [TestCase("null", "null, array and object defaults")]
+    [TestCase("[]", "null, array and object defaults")]
+    public void Referenced_enum_default_must_match_an_authored_value_in_JSON(string value, string? error)
+    {
+        const string document = """
+            {
+              "openapi": "3.1.0",
+              "paths": {"/search": {"get": {
+                "operationId": "search",
+                "parameters": [{"name": "level", "in": "query", "schema": {
+                  "$ref": "#/components/schemas/Level", "default": VALUE
+                }}],
+                "responses": {"204": {"description": "OK"}}
+              }}},
+              "components": {"schemas": {"Level": {"type": "string", "enum": ["2", "10"]}}}
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.json", document.Replace("VALUE", value))]);
+        var defaults = result.Diagnostics.Where(d => d.Id == "MOA034").ToArray();
+        if (error is not null)
+        {
+            Assert.That(defaults.Single().GetMessage(), Does.Contain("'level'").And.Contain(error));
+            return;
+        }
+
+        Assert.That(defaults, Is.Empty);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "SearchEndpointBase.g.cs"),
+            Does.Contain("Level { get; init; } = global::TestProject.Openapi.Contracts.Level.Value10;"));
+    }
+
+    [TestCase("number", "float", "1e20", "1E+20f")]
+    [TestCase("number", "float", "'1e20'", null)]
+    [TestCase("number", "float", "1e100", null)]
+    [TestCase("boolean", "ignored", "true", "true")]
+    [TestCase("boolean", "ignored", "'true'", null)]
+    [TestCase("string", "ignored", "false", null)]
+    [TestCase("string", "date-time", "'2026-01-01T00:00:00Z'", null)]
+    public void Referenced_scalar_default_must_fit_its_clr_type(string type, string format, string value, string? expected)
+    {
+        var document = $$"""
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: value
+                      in: query
+                      schema: { $ref: '#/components/schemas/Value' }
+                  responses:
+                    '204': { description: OK }
+            components:
+              schemas:
+                Value: { type: {{type}}, format: {{format}}, default: {{value}} }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", document)]);
+        if (expected is null)
+        {
+            Assert.That(result.Diagnostics.Any(d => d.Id == "MOA034"), Is.True);
+            return;
+        }
+
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "SearchEndpointBase.g.cs"),
+            Does.Contain($"Value {{ get; init; }} = {expected};"));
+    }
+
+    [TestCase("""
+        |-
+                  "quoted" \path
+                  second line
+        """, "\"\\\"quoted\\\" \\\\path\\nsecond line\"")]
+    [TestCase("\"line\\r\\t\\x01\"", "\"line\\r\\t\\u0001\"")]
+    public void A_referenced_string_default_generates_an_escaped_CSharp_literal(string yaml, string literal)
+    {
+        var contract = $$"""
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: text
+                      in: query
+                      schema: { $ref: '#/components/schemas/Text' }
+                  responses:
+                    '204': { description: OK }
+            components:
+              schemas:
+                Text:
+                  type: string
+                  default: {{yaml}}
+            """;
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", contract)]);
+
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "SearchEndpointBase.g.cs"),
+            Does.Contain($"Text {{ get; init; }} = {literal};"));
+    }
+
+    [Test]
+    public void Cookie_arrays_report_an_actionable_diagnostic()
+    {
+        const string document = """
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: item-ids
+                      in: cookie
+                      schema: { type: array, items: { type: integer } }
+                  responses:
+                    '204': { description: OK }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", document)]);
+
+        Assert.That(result.Diagnostics.Single(d => d.Id == "MOA035").GetMessage(),
+            Does.Contain("item-ids").And.Contain("scalar schema"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Mapped_cookie_without_the_supported_parser_reports_a_diagnostic(bool split)
+    {
+        const string document = """
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: item-id
+                      in: cookie
+                      schema: { $ref: '#/components/schemas/ItemId' }
+                  responses:
+                    '204': { description: OK }
+            components:
+              schemas:
+                ItemId: { type: string }
+            """;
+        const string domainType = """
+            namespace Domain;
+            public struct Id
+            {
+                public static bool TryParse(string raw, out Id value)
+                {
+                    value = default;
+                    return false;
+                }
+            }
+            """;
+        var files = new[] { ("openapi.yaml", document) };
+        var library = new Dictionary<string, string> { ["OutputType"] = "Library" };
+        var (result, compilation) = GeneratorTestHelper.RunGenerator(domainType, files,
+            rootNamespace: "Dto", globalProperties: library,
+            itemMetadata: split ? new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Contracts" } : null,
+            typeMappings: [(null, "ItemId", "Domain.Id")]);
+
+        if (split)
+        {
+            Assert.That(result.Diagnostics.Any(d => d.Id == "MOA035"), Is.False);
+            var contractsReference = GeneratorTestHelper.WithFrameworkReferences(compilation).ToMetadataReference();
+            (result, _) = GeneratorTestHelper.RunGenerator("", files,
+                rootNamespace: "Api", globalProperties: library, additionalReferences: [contractsReference],
+                itemMetadata: new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Endpoints" });
+        }
+
+        Assert.That(result.Diagnostics.Single(d => d.Id == "MOA035").GetMessage(),
+            Does.Contain("item-id").And.Contain("TryParse(string, IFormatProvider, out T)"));
+    }
+
     [Test]
     public void IntegerQueryParameter_WithDefault_EmitsInitializer()
     {
