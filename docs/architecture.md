@@ -892,6 +892,18 @@ single-phase generation.
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
 
+The JSON and YAML parsers retain authored numeric literals alongside the existing double accessors, and
+schema cloning preserves both. `allOf` compares bounds before converting them to CLR ranges: integer
+properties compare permitted integral bounds, while number properties compare exact decimal values.
+For `int32` and `int64`, the generator rounds fractional bounds inward and intersects them with the
+corresponding CLR range. It uses `Int64RangeAttribute` for `int64` and for an empty intersection, which
+rejects supplied values without treating `null` as required. `number` properties still use
+floating-point validation in the generated `Range` attribute.
+
+Generated strings use `StringLength`; array and multipart file counts use `CollectionLengthAttribute`
+without reflective `Count` lookup. Optional missing multipart collections still skip count validation.
+ASP.NET Core continues to own validation ordering and error serialization.
+
 ## 8. Diagnostics
 
 | Code | Severity | Trigger |
