@@ -39,5 +39,5 @@ Use this skill when a project references `MinimalOpenAPI`, asks to implement a c
 - Do not suppress diagnostics, replace generated models with guesses, or add parallel manual routes to bypass a build problem.
 - Do not filter a status merely to shorten a result union: only filter statuses truly produced outside the handler.
 - Do not claim compilation or runtime behavior was verified until the relevant build and tests have completed.
-- Native AOT certification is still in progress. Do not equate generated JSON contexts or an intercepted endpoint with complete Native AOT support; consult the feature-support reference and exercise the published native binary.
+- Native AOT and trimming are verified only for the configurations in the feature-support reference (SDK 10.0.400+ or .NET 11 SDK; `MOA027`/`MOA028`/`MOA029` mark unsupported ones). Do not equate generated JSON contexts or an intercepted endpoint with Native AOT support; exercise the published binary.
 - Preserve exact authored `integer`/`int64` bounds; generated validation does not require approximate double ranges or an application-written validator.
