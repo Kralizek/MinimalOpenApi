@@ -15,14 +15,11 @@ internal static class EmptyEnumParameterGuardEmitter
         sb.AppendLine();
         sb.AppendLine($"        ((IEndpointConventionBuilder){endpointVariable}).Finally(static endpoint => RejectEmptyEnumParameters(endpoint, static request =>");
         sb.AppendLine("        {");
-        foreach (var (parameter, isArray) in parameters)
+        foreach (var parameter in parameters)
         {
             var name = CSharpStringLiteral.Quote(parameter.Name);
             var values = parameter.Location == ParameterLocation.Query ? $"request.Query[{name}]" : $"request.Headers[{name}]";
-            var condition = isArray
-                ? $"global::System.Linq.Enumerable.Any({values}, string.IsNullOrEmpty)"
-                : $"{values} is {{ Count: 1 }} && string.IsNullOrEmpty((string?){values})";
-            sb.AppendLine($"            if ({condition})");
+            sb.AppendLine($"            if (global::System.Linq.Enumerable.Any({values}, string.IsNullOrEmpty))");
             sb.AppendLine($"                return {name};");
         }
         sb.AppendLine("            return null;");

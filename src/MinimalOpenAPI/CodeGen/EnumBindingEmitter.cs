@@ -182,7 +182,7 @@ internal sealed class OperationBinding
     /// <summary>Whether the <c>[AsParameters]</c> record is bound through a binding model.</summary>
     public bool BindsParameters => _parameters is not null;
 
-    internal IEnumerable<(OpenApiParameter Parameter, bool IsArray)> EnumParametersRejectingEmpty()
+    internal IEnumerable<OpenApiParameter> EnumParametersRejectingEmpty()
     {
         if (_parameters is null)
             yield break;
@@ -191,9 +191,8 @@ internal sealed class OperationBinding
         {
             if (entry.Parameter.Location is ParameterLocation.Query or ParameterLocation.Header
                 && entry.Binding is { AcceptsEmpty: false } binding
-                && (!binding.IsArray || entry.Parameter.Location == ParameterLocation.Query)
-                && (binding.IsArray || !entry.Parameter.Required || binding.Type.EndsWith("?", StringComparison.Ordinal)))
-                yield return (entry.Parameter, binding.IsArray);
+                && (!binding.IsArray || entry.Parameter.Location == ParameterLocation.Query))
+                yield return entry.Parameter;
         }
     }
 

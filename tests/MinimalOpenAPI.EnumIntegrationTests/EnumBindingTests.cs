@@ -61,6 +61,9 @@ public sealed class EnumBindingTests
     [TestCase("q=0")]
     [TestCase("q=1")]
     [TestCase("q=")]
+    [TestCase("q=&q=")]
+    [TestCase("q=delivered&q=")]
+    [TestCase("q=&q=delivered")]
     [TestCase("q=unknown")]
     [TestCase("q=Delivered,InTransit")]
     [TestCase("qs=delivered&qs=0")]
@@ -103,6 +106,17 @@ public sealed class EnumBindingTests
 
         using var response = await _host.Client.SendAsync(request);
 
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("", "")]
+    [TestCase("delivered", "")]
+    [TestCase("", "delivered")]
+    public async Task Repeated_scalar_headers_with_empty_values_are_rejected(string first, string second)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
+        request.Headers.Add("X-State", [first, second]);
+        using var response = await _host.Client.SendAsync(request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
@@ -337,14 +351,15 @@ public sealed class EnumBindingErrorHandlingTests
         }
     }
 
-    [Test]
-    public async Task ThrowOnBadRequest_raises_BadHttpRequestException_for_an_explicit_empty_enum()
+    [TestCase("q=")]
+    [TestCase("q=&q=")]
+    public async Task ThrowOnBadRequest_raises_BadHttpRequestException_for_an_explicit_empty_enum(string query)
     {
         await using var host = await TestHost.StartAsync(
             configureBuilder: builder => builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true),
             configureApp: TestHost.ExceptionCapture);
 
-        using var response = await host.Client.GetAsync("/binding/delivered?q=");
+        using var response = await host.Client.GetAsync($"/binding/delivered?{query}");
         Assert.That((int)response.StatusCode, Is.EqualTo(599));
         Assert.That(response.Headers.GetValues(TestHost.ExceptionHeader).Single(), Is.EqualTo(nameof(BadHttpRequestException)));
     }
