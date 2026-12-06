@@ -6,8 +6,8 @@
 # package. A host built with the repository's SDK references the compiled assembly (not the project), so the
 # library keeps its legacy generated code. The script checks that:
 #   - the JIT host serves the legacy library's endpoint (legacy behaviour is retained);
-#   - publishing the host with PublishAot=true reports MOA028 naming the library and the reason, so the
-#     unavailable Native AOT capability is reported instead of failing at run time.
+#   - publishing the host with PublishAot=true fails with error MOA028 naming the library and the reason, so the
+#     unavailable Native AOT capability fails the build instead of the published application at run time.
 #
 # Usage: scripts/smoke-test-legacy-library.sh [new-output-directory] [port] [legacy-sdk] [package-feed]
 set -euo pipefail
@@ -90,7 +90,7 @@ dotnet build -c Release -p:RestoreAdditionalProjectSources="$feed" > "$out/host-
   cat "$out/host-build.log" >&2
   exit 1
 }
-if grep -q 'warning MOA028' "$out/host-build.log"; then
+if grep -qE '(warning|error) MOA028' "$out/host-build.log"; then
   echo "A JIT host build reported MOA028" >&2
   exit 1
 fi
@@ -110,12 +110,15 @@ wait "$pid" || true
 pid=""
 echo "JIT host serves the legacy library: $response"
 
-# Publishing the host natively reports the library's limitation. The publish itself is not expected to be
-# Native AOT-compatible, so it runs without --warnaserror and only the diagnostic is checked.
-dotnet publish -c Release -r "$(dotnet --info | sed -n 's/^[[:space:]]*RID:[[:space:]]*//p' | tr -d '\r')" \
-  -p:PublishAot=true -p:RestoreAdditionalProjectSources="$feed" -o "$out/publish" > "$out/host-publish.log" 2>&1 || true
-moa028="$(grep -m1 -oE 'warning MOA028: [^[]*' "$out/host-publish.log" || true)"
-[[ -n "$moa028" ]] || { echo "PublishAot did not report MOA028" >&2; tail -40 "$out/host-publish.log" >&2; exit 1; }
+# Publishing the host natively fails with the library's limitation (MOA028 is an error when publishing with
+# Native AOT or trimming), without --warnaserror.
+if dotnet publish -c Release -r "$(dotnet --info | sed -n 's/^[[:space:]]*RID:[[:space:]]*//p' | tr -d '\r')" \
+  -p:PublishAot=true -p:RestoreAdditionalProjectSources="$feed" -o "$out/publish" > "$out/host-publish.log" 2>&1; then
+  echo "PublishAot succeeded with a legacy-compiled library" >&2
+  exit 1
+fi
+moa028="$(grep -m1 -oE 'error MOA028: [^[]*' "$out/host-publish.log" || true)"
+[[ -n "$moa028" ]] || { echo "PublishAot did not fail with error MOA028" >&2; tail -40 "$out/host-publish.log" >&2; exit 1; }
 [[ "$moa028" == *Billing* ]] || { echo "MOA028 does not name the library: $moa028" >&2; exit 1; }
 # The reason is the library's recorded single-phase limitation, not an unknown or another compatibility problem.
 legacy_reason='it was compiled by a compiler without pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later, is required), so the Request Delegate Generator could not see its endpoints'

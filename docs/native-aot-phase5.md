@@ -561,16 +561,17 @@ code of unsupported configurations (MOA027/028/029).
 
 ## Work package F: certification matrix
 
-All results below were reproduced in this environment (linux-x64, clang). They use package
-`0.0.0-phase5.d2` packed from f985648 plus the certification fixture, and CI repeats them on every PR.
+All results below were reproduced in this environment (linux-x64, clang). They were first recorded with package
+`0.0.0-phase5.d2` (f985648) and repeated with `1.2.0-preview.54` packed from the reconciled stack after the
+maintainer decisions on #167–#169 (rows marked *updated*); CI repeats them on every PR.
 
 | Configuration | Command | Result |
 |---|---|---|
-| Native AOT net10.0 / net11.0, SDK 11.0.100 | `scripts/smoke-test-native.sh <tfm> <dir> <port> <feed> native` | passed: 11/11 generated mappings intercepted (+1 handwritten), HTTP with validation on and off |
+| Native AOT net10.0 / net11.0, SDK 11.0.100 | `scripts/smoke-test-native.sh <tfm> <dir> <port> <feed> native` | passed (*updated*): 14/14 generated mappings intercepted on SDK 11 (13 without unions, +1 handwritten); HTTP with and without an explicit `AddValidation()` call (net11.0 validates in both runs) |
 | Trimmed CoreCLR net10.0 / net11.0, SDK 11.0.100 | `... trimmed` | passed: framework trimmed (CoreLib smaller than the runtime pack's), same HTTP checks |
-| Native AOT net10.0, SDK 10.0.404 (Roslyn 5.9) | `MINIMALOPENAPI_SMOKE_SDK=10.0.404 ... native` | passed: 10/10 (no unions: C# 15 needs the .NET 11 SDK) |
-| SDK 10.0.100 (Roslyn 5.0), PublishAot | manual | MOA027 plus framework IL2026/IL3050 on the unintercepted mappings; `--warnaserror` fails. The SDK's ILCompiler 10.0.0 also fails NuGet audit (NU1903) |
-| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | `scripts/smoke-test-legacy-library.sh` | passed: JIT host serves it; `PublishAot` host reports MOA028 naming the library |
+| Native AOT net10.0, SDK 10.0.404 (Roslyn 5.9) | `MINIMALOPENAPI_SMOKE_SDK=10.0.404 ... native` | passed: 13/13 (no unions: C# 15 needs the .NET 11 SDK) |
+| SDK 10.0.100 (Roslyn 5.0), PublishAot | manual | *updated*: the build fails with error MOA027 (single-phase generation cannot be intercepted); before the decision it was a warning plus framework IL2026/IL3050 on the unintercepted mappings. The SDK's ILCompiler 10.0.0 also fails NuGet audit (NU1903) |
+| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | `scripts/smoke-test-legacy-library.sh` | passed (*updated*): JIT host serves it; `PublishAot` of the host fails with error MOA028 naming the library and the legacy reason |
 | Class-library layouts native (two full API libraries, Contracts/Endpoints split, host document) | `scripts/smoke-test-class-library.sh <dir> <port> native <tfm>` | passed (d2, net10.0; CI both TFMs) |
 | Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100, default / opt-out / reflection-free | `scripts/generator-orchestration-probe.sh` | passed: interception and reflection-free JSON on 5.9+ only, MOA027 elsewhere |
 | JIT, RDG on/off, two-phase and single phase, reflection-free | `dotnet test` (FormBindingTests(.Rdg), ValidationTests(.Rdg), ReflectionFreeJsonTests, ...) | passed |
@@ -579,13 +580,20 @@ All results below were reproduced in this environment (linux-x64, clang). They u
 - **Parameters:** route, query (repeated array values) and required header binding.
 - **Enums:** authored enum wire values in query, JSON and form.
 - **JSON:** request and response bodies, inline and nested types, typed and untyped problems (`application/problem+json`).
+- **Schema shapes:** `allOf` composition (with its base's validation constraint), `readOnly`/`writeOnly` projections in
+  nested objects and in dictionary values (read-only members ignored in requests, write-only members omitted from
+  responses), dictionary request members and a dictionary response.
+- **Typed results:** seven result types, so a tail-nested `Results<…>`: a handler-returned `OkFile` (content type and
+  download name checked), `Created`/`Accepted`/`Conflict` values, `NoContent`, and two typed problems.
 - **Unions:** native union with discriminator (SDK 11).
 - **Mapped CLR types:** with an application `JsonConverter`, with conventional construction, and with an explicit `IMinimalOpenApiFactory`.
 - **Multipart:** nested form object, file collection, primitive array, repeated strings joined, malformed values rejected, required fields.
 - **Antiforgery:** a token from a handwritten endpoint, and rejection without it.
 - **Filters:** a route-group filter and an operation `Configure` filter.
 - **Application JSON configuration:** a context inserted before `AddMinimalOpenApi()` and a resolver modifier after it.
-- **Validation:** enabled and disabled (exact int64/int32 ranges, string and collection lengths, domain validation of mapped types).
+- **Validation:** with and without an explicit `AddValidation()` call (exact int64/int32 ranges, string and collection
+  lengths, `allOf` constraints, domain validation of mapped types); on net11.0 the generated registration validates
+  both runs, on net10.0 only the run with the call.
 - **Schema publishing.**
 
 **Known, documented limitation (phase 4 behaviour, unchanged):** framework validation keys of nested multipart
