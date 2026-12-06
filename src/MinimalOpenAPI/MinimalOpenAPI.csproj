@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!--
-      Multi-targeted intentionally:
+      Each target framework compiles a different part of this project:
         netstandard2.0  — builds the Roslyn generator and its bundled parser assemblies
                           for the compiler host; this TFM is packed under analyzers/dotnet/cs.
         net10.0/net11.0 — ASP.NET Core runtime services, packed under each lib/ TFM.
@@ -15,8 +15,6 @@
     <IsPackable>true</IsPackable>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>openapi;swagger;aspnetcore;source-generator;contract-first;roslyn</PackageTags>
-    <IsRoslynComponent>true</IsRoslynComponent>
-    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <LangVersion>15.0</LangVersion>
     <Description>Contract-first OpenAPI framework for ASP.NET Core. Includes the Roslyn source generator and runtime services (AddMinimalOpenApi, MapMinimalOpenApiEndpoints).</Description>
     <!-- Suppress NU5128: expected for Roslyn analyzer packages with no netstandard2.0 lib/ entry -->
@@ -34,8 +32,13 @@
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
-  <!-- ── Dependencies for ALL target frameworks ───────────────────────── -->
-  <ItemGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <Compile Remove="Runtime/**" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
     <PackageReference Include="PolySharp" PrivateAssets="all" />
@@ -47,7 +50,7 @@
     <PackageReference Include="YamlDotNet" GeneratePathProperty="true" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
     <!--
       PrivateAssets="all": these DLLs are bundled under analyzers/dotnet/cs/ and loaded
       by Roslyn in its isolated AssemblyLoadContext. They are not needed by consumers
@@ -61,16 +64,8 @@
   <!-- ── ASP.NET Core for both runtime assemblies ───────────────────────── -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'">
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Remove="Engine/**;CodeGen/**;Diagnostics/**;MinimalOpenApiGenerator.cs" />
   </ItemGroup>
-
-  <!--
-    RS1035 (banned File/Directory I/O in analyzers) is enforced by EnforceExtendedAnalyzerRules
-    across all TFMs. The runtime code under lib/ is not an analyzer, so the restriction
-    does not apply there.
-  -->
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'">
-    <NoWarn>$(NoWarn);RS1035</NoWarn>
-  </PropertyGroup>
 
   <!-- ── Pack analyzer DLLs — always from the netstandard2.0 output ────── -->
   <!--
