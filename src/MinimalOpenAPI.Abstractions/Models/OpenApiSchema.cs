@@ -112,6 +112,20 @@ public sealed class OpenApiSchema
     /// </summary>
     public string? Default { get; init; }
 
+    /// <summary>The authored type of a scalar default, when available from the parser.</summary>
+    public SchemaDefaultKind? DefaultKind { get; init; }
+
     /// <summary>Whether an explicit default is null or a non-scalar value.</summary>
     public bool HasNonScalarDefault { get; init; }
+}
+
+/// <summary>The authored type of an OpenAPI scalar default.</summary>
+public enum SchemaDefaultKind
+{
+    /// <summary>A string scalar.</summary>
+    String,
+    /// <summary>A numeric scalar.</summary>
+    Number,
+    /// <summary>A Boolean scalar.</summary>
+    Boolean
 }

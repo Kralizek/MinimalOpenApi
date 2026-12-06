@@ -923,7 +923,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
-| **MOA034** | Error | An optional query or header parameter has a referenced default that is invalid or cannot be represented as its CLR type. Generated enum defaults must name an exact authored wire value, not a C# enum member spelling. Mapped CLR defaults are not supported. |
+| **MOA034** | Error | An optional query or header parameter has a referenced default that is invalid or cannot be represented as its CLR type. Match the schema's scalar type; for example, an enum wire value of `"10"` needs a string default, not the number `10` or a C# enum member name. Mapped CLR defaults are not supported. |
 
 ---
 

@@ -329,8 +329,11 @@ public class ParameterRefinementTests
     [TestCase("3.0.3", "'2'", "Value10")]
     [TestCase("3.1.0", "'2'", "Value2")]
     [TestCase("3.0.3", "null", "Value10")]
-    [TestCase("3.1.0", "null", null)]
-    public void Referenced_enum_header_default_respects_schema_version(string version, string value, string? expected)
+    [TestCase("3.0.3", "2", "Value10")]
+    [TestCase("3.1.0", "!!str 2", "Value2")]
+    [TestCase("3.1.0", "2", null, "authored number")]
+    [TestCase("3.1.0", "null", null, "null, array and object defaults")]
+    public void Referenced_enum_header_default_respects_schema_version(string version, string value, string? expected, string? error = null)
     {
         const string document = """
             openapi: VERSION
@@ -353,7 +356,7 @@ public class ParameterRefinementTests
 
         if (expected is null)
         {
-            Assert.That(result.Diagnostics.Single(d => d.Id == "MOA034").GetMessage(), Does.Contain("null, array and object defaults"));
+            Assert.That(result.Diagnostics.Single(d => d.Id == "MOA034").GetMessage(), Does.Contain(error!));
             return;
         }
 
@@ -365,6 +368,7 @@ public class ParameterRefinementTests
 
     [TestCase("\"10\"", null)]
     [TestCase("\"Value10\"", "not an authored enum value")]
+    [TestCase("10", "authored number")]
     [TestCase("null", "null, array and object defaults")]
     [TestCase("[]", "null, array and object defaults")]
     public void Referenced_enum_default_must_match_an_authored_value_in_JSON(string value, string? error)
@@ -398,7 +402,11 @@ public class ParameterRefinementTests
     }
 
     [TestCase("number", "float", "1e20", "1E+20f")]
+    [TestCase("number", "float", "'1e20'", null)]
     [TestCase("number", "float", "1e100", null)]
+    [TestCase("boolean", "ignored", "true", "true")]
+    [TestCase("boolean", "ignored", "'true'", null)]
+    [TestCase("string", "ignored", "false", null)]
     [TestCase("string", "date-time", "'2026-01-01T00:00:00Z'", null)]
     public void Referenced_scalar_default_must_fit_its_clr_type(string type, string format, string value, string? expected)
     {

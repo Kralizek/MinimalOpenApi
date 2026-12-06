@@ -532,6 +532,16 @@ internal static class HandlerBaseGenerator
         if (mapped)
             return (null, "defaults for mapped CLR types are not supported");
 
+        var expectedKind = schema.Type?.ToLowerInvariant() switch
+        {
+            "string" => SchemaDefaultKind.String,
+            "integer" or "number" => SchemaDefaultKind.Number,
+            "boolean" => SchemaDefaultKind.Boolean,
+            _ => (SchemaDefaultKind?)null
+        };
+        if (authoredDefault.DefaultKind is { } kind && expectedKind is { } expected && kind != expected)
+            return (null, $"the authored {kind.ToString().ToLowerInvariant()} value does not match schema type '{schema.Type}'");
+
         if (schema.Enum is { } values)
         {
             if (!typeName.TrimEnd('?').EndsWith("." + references.ResolveTypeName(terminalReference), StringComparison.Ordinal))

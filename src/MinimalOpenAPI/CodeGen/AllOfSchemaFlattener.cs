@@ -70,6 +70,7 @@ internal static class AllOfSchemaFlattener
                 AdditionalProperties = resolvedAdditionalProperties,
                 AdditionalPropertiesAllowed = schema.AdditionalPropertiesAllowed,
                 Default = schema.Default,
+                DefaultKind = schema.DefaultKind,
                 HasNonScalarDefault = schema.HasNonScalarDefault
             };
         }
@@ -143,6 +144,7 @@ internal static class AllOfSchemaFlattener
             AdditionalProperties = mergedAdditionalProperties,
             AdditionalPropertiesAllowed = mergedAdditionalPropertiesAllowed,
             Default = schema.Default,
+            DefaultKind = schema.DefaultKind,
             HasNonScalarDefault = schema.HasNonScalarDefault
         };
     }

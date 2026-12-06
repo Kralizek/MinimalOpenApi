@@ -87,6 +87,7 @@ public sealed class JsonOpenApiParser : IOpenApiParser
                 Reference = ResolveRef(refValue),
                 RawReference = refValue,
                 Default = AllowsSchemaReferenceSiblings(node) ? GetDefaultAsString(node) : null,
+                DefaultKind = AllowsSchemaReferenceSiblings(node) ? GetDefaultKind(node) : null,
                 HasNonScalarDefault = AllowsSchemaReferenceSiblings(node) && HasNonScalarDefault(node),
                 OneOf = ExtractCompositionSchemas(node, "oneOf"),
                 AnyOf = ExtractCompositionSchemas(node, "anyOf")
@@ -156,6 +157,7 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node),
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
             Default = GetDefaultAsString(node),
+            DefaultKind = GetDefaultKind(node),
             HasNonScalarDefault = HasNonScalarDefault(node)
         };
     }
@@ -637,6 +639,14 @@ public sealed class JsonOpenApiParser : IOpenApiParser
 
     private static bool HasNonScalarDefault(JsonObject node)
         => node.TryGetPropertyValue("default", out var value) && value is null or JsonArray or JsonObject;
+
+    private static SchemaDefaultKind? GetDefaultKind(JsonObject node) => node["default"]?.GetValueKind() switch
+    {
+        JsonValueKind.String => SchemaDefaultKind.String,
+        JsonValueKind.Number => SchemaDefaultKind.Number,
+        JsonValueKind.True or JsonValueKind.False => SchemaDefaultKind.Boolean,
+        _ => null
+    };
 
     private static string? GetDefaultAsString(JsonObject node)
     {
