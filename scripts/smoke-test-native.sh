@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Packed-package native certification gate (#128): publishes tests/MinimalOpenAPI.NativeAotSmoke against the
 # freshly packed package, with warnings (including ILLink/ILC) as errors, verifies the Request Delegate Generator
-# intercepted every generated mapping, then runs the published application with validation enabled and disabled
-# and checks it over HTTP.
+# intercepted every generated mapping, then runs the published application with and without an explicit
+# AddValidation() call (on .NET 11 the generated registration validates either way) and checks it over HTTP.
 #
 # Usage: scripts/smoke-test-native.sh [net10.0|net11.0] [new-output-directory] [port] [package-feed] [native|trimmed]
 #
@@ -75,9 +75,9 @@ count="$(grep -c 'InterceptsLocationAttribute(1,' "$rdg")"
 # Native unions (/cert/shapes) are compiled only by the .NET 11 SDK (C# 15).
 unions=false
 [[ -z "$(find "$generated" -name 'Unions.EndpointMapping.g.cs')" ]] || unions=true
-# The generated mappings (10, plus the union operation) and the handwritten /cert/antiforgery endpoint.
-expected=11
-[[ "$unions" != true ]] || expected=12
+# The generated mappings (13, plus the union operation) and the handwritten /cert/antiforgery endpoint.
+expected=14
+[[ "$unions" != true ]] || expected=15
 [[ "$count" == "$expected" ]] || { echo "Expected $expected RDG interceptions, got $count" >&2; exit 1; }
 echo "RDG interceptions: $count"
 python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$generated"
@@ -120,6 +120,9 @@ expect() {
 }
 
 for validation in false true; do
+  # On .NET 11 the generated registration validates without an explicit AddValidation() call (#168).
+  validates="$validation"
+  [[ "$tfm" != net11.0 ]] || validates=true
   if (: > "/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     echo "Port $port is already in use; choose another port" >&2
     exit 1
@@ -165,7 +168,9 @@ for validation in false true; do
   # A mapped type created by its IMinimalOpenApiFactory implementation from the generated input.
   expect POST /forms/contacts 200 '.text == "Ann/-1//abc:anonymous"' -F contact.name=Ann -F pass.code=abc
   expect POST /forms/contacts 400 '.errors["pass.code"] | length > 0' -F contact.name=Ann -F pass.holder=Bo
-  if [[ "$validation" == true ]]; then
+  # On .NET 11 the generated assembly-local registration run by AddMinimalOpenApi() validates without an explicit
+  # AddValidation() call (#168); on .NET 10 only the explicit call does.
+  if [[ "$validates" == true ]]; then
     expect POST /forms/contacts 400 '.errors["Contact.Name"] | length > 0' -F contact.name=Annabel
     expect POST /forms/contacts 400 '.errors["Pass.Code"] | length > 0' -F contact.name=Ann -F pass.code=toolong
   else
@@ -182,6 +187,31 @@ for validation in false true; do
   expect GET '/cert/items/7?color=dark-red' 400 ''
   expect POST /cert/readings 201 '. == {"temperature":21.3,"label":"lab"}' -H 'content-type: application/json' \
     --data '{"temperature":21.26,"label":"lab"}'
+  # allOf with read-only and write-only members in nested objects and dictionary values, and dictionaries: the
+  # request ignores read-only members, the response omits write-only ones.
+  expect POST /cert/pets 201 '. == {"id":"p1","name":"Rex","owner":{"name":"Ann:pin","since":"2024"},"labels":{"a":"b"},"notes":{"n1":{"text":"hi","editedBy":"handler"}}}' \
+    -H 'content-type: application/json' \
+    --data '{"id":"client","name":"Rex","owner":{"name":"Ann","pin":"1234","since":"client"},"labels":{"a":"b"},"notes":{"n1":{"text":"hi","editedBy":"client"}}}'
+  # The constraint comes from the allOf base (PetBase.name: maxLength 12).
+  if [[ "$validates" == true ]]; then
+    expect POST /cert/pets 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"Waytoolongpetname"}'
+  else
+    expect POST /cert/pets 201 '.name == "Waytoolongpetname" and .id == "p1"' -H 'content-type: application/json' --data '{"name":"Waytoolongpetname"}'
+  fi
+  expect GET /cert/inventory 200 '. == {"apples":3,"pears":0}'
+  # Seven result types (tail-nested Results<>): a handler-returned file, typed values and typed problems.
+  expect GET /cert/outcomes/200 200 ''
+  grep -qi '^content-type: application/octet-stream' "$headers"
+  grep -qi '^content-disposition: attachment; filename=report.bin' "$headers"
+  [[ "$(cat "$body")" == report-200 ]] || { echo "Unexpected file content" >&2; exit 1; }
+  expect GET /cert/outcomes/201 201 '. == {"code":201}'
+  expect GET /cert/outcomes/202 202 '. == {"code":202}'
+  expect GET /cert/outcomes/204 204 ''
+  expect GET /cert/outcomes/404 404 '. == {"itemId":404}'
+  grep -qi '^content-type: application/problem+json' "$headers"
+  expect GET /cert/outcomes/409 409 '. == {"code":409}'
+  expect GET /cert/outcomes/422 422 '. == {"itemId":422}'
+  grep -qi '^content-type: application/problem+json' "$headers"
   if [[ "$unions" == true ]]; then
     expect POST /cert/shapes 200 '. == {"area":9,"shape":{"kind":"square","side":3}}' -H 'content-type: application/json' \
       --data '{"kind":"square","side":3}'
@@ -203,7 +233,7 @@ for validation in false true; do
   expect POST /cert/uploads 400 '.errors.files | length > 0' --cookie "$jar" --form-string "__RequestVerificationToken=$token" -F meta.title=Doc
   expect POST /cert/uploads 400 '' --cookie "$jar" --form-string "__RequestVerificationToken=$token" -F meta.title=Doc \
     -F "files=@$out/a.txt" -F scores=x
-  if [[ "$validation" == true ]]; then
+  if [[ "$validates" == true ]]; then
     expect POST /cert/readings 400 '.errors.Label | length > 0' -H 'content-type: application/json' \
       --data '{"temperature":1,"label":"waytoolonglabel"}'
     expect POST /cert/uploads 400 '.errors.Meta_Title | length > 0' --cookie "$jar" \
@@ -214,7 +244,7 @@ for validation in false true; do
     expect POST /cert/uploads 200 '.text | startswith("Waytoolongtitle:-|a.txt=3")' --cookie "$jar" \
       --form-string "__RequestVerificationToken=$token" -F meta.title=Waytoolongtitle -F "files=@$out/a.txt"
   fi
-  if [[ "$validation" == true ]]; then
+  if [[ "$validates" == true ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \
       -H 'content-type: application/json' --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
@@ -234,4 +264,4 @@ for validation in false true; do
   wait "$pid" || true
   pid=""
 done
-echo "Native HTTP smoke passed ($tfm, $mode, unions $unions, validation enabled and disabled)"
+echo "Native HTTP smoke passed ($tfm, $mode, unions $unions, with and without an explicit AddValidation() call)"

@@ -6,12 +6,22 @@
 # two declared in referenced full API class libraries, one split into a Contracts and an Endpoints
 # library whose handler and endpoint configuration live in the host, and one declared by the host itself.
 #
-# Usage: scripts/smoke-test-class-library.sh [publish-dir] [port] [jit|native] [net10.0|net11.0]
+# Usage: scripts/smoke-test-class-library.sh [publish-dir] [port] [mode] [net10.0|net11.0]
 #
-# native publishes the host with PublishAot=true only (no other consumer configuration), treating
-# build, trim and native compiler warnings as errors; checks that the resolved package is byte-for-byte
-# the packed artifact and that the Request Delegate Generator intercepted every generated mapping in
-# every compilation that contains one (each library and the host); then runs the native binary.
+# Modes:
+#   jit      builds and publishes the host for JIT.
+#   native   publishes the host with PublishAot=true in the host only; the endpoint-generating libraries opt into
+#            the Request Delegate Generator explicitly in their own projects (MinimalOpenAPI never enables it).
+#            Treats build, trim and native compiler warnings as errors; checks that the resolved package is
+#            byte-for-byte the packed artifact and that the Request Delegate Generator intercepted every generated
+#            mapping in every compilation that contains one (each library and the host); then runs the native binary.
+#   native-prebuilt
+#            as native, but the libraries are built first, on their own, and the host is published against those
+#            prebuilt outputs (BuildProjectReferences=false): their interception comes from their own compilation.
+#   native-without-library-rdg
+#            negative control: the libraries are built without the Request Delegate Generator
+#            (SmokeLibraryRequestDelegateGenerator=false). The native publish must fail with error MOA028 for each
+#            of their documents; nothing is run.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,7 +32,7 @@ port="${2:-5187}"
 mode="${3:-jit}"
 tfm="${4:-net10.0}"
 base_url="http://127.0.0.1:$port"
-case "$mode" in jit|native) ;; *) echo "Unsupported mode: $mode" >&2; exit 1 ;; esac
+case "$mode" in jit|native|native-prebuilt|native-without-library-rdg) ;; *) echo "Unsupported mode: $mode" >&2; exit 1 ;; esac
 case "$tfm" in net10.0|net11.0) ;; *) echo "Unsupported TFM: $tfm" >&2; exit 1 ;; esac
 framework=(-p:SmokeTargetFramework="$tfm")
 
@@ -48,18 +58,45 @@ else
   # Interceptions are read from each project's generated files; stale outputs of other builds must not count.
   for project in "$sample_root"/*/; do rm -rf "$project/obj" "$project/bin"; done
   dotnet --info > "$publish_dir.sdk.txt"
-  echo "::group::Native AOT publish ($tfm, MinimalOpenAPI $version)"
-  dotnet publish "$host_project" --configuration Release --output "$publish_dir" "${framework[@]}" \
-    -p:MinimalOpenAPIVersion="$version" -p:SmokePublishAot=true -p:EmitCompilerGeneratedFiles=true \
-    -p:TrimmerSingleWarn=false -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true \
-    --warnaserror > "$publish_dir.publish.log" 2>&1 || { cat "$publish_dir.publish.log" >&2; exit 1; }
+  common=("${framework[@]}" -p:MinimalOpenAPIVersion="$version" -p:EmitCompilerGeneratedFiles=true)
+  [[ "$mode" == native-without-library-rdg ]] && common+=(-p:SmokeLibraryRequestDelegateGenerator=false)
+  publish_args=(-p:SmokePublishAot=true -p:TrimmerSingleWarn=false -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true)
+  if [[ "$mode" == native-prebuilt ]]; then
+    echo "::group::Build the libraries on their own ($tfm, MinimalOpenAPI $version)"
+    for project in Catalog Billing Inventory.Api; do
+      dotnet build "$sample_root/$project/$project.csproj" --configuration Release --warnaserror "${common[@]}"
+    done
+    echo "::endgroup::"
+    publish_args+=(-p:BuildProjectReferences=false)
+  fi
+  echo "::group::Native AOT publish ($mode, $tfm, MinimalOpenAPI $version)"
+  status=0
+  dotnet publish "$host_project" --configuration Release --output "$publish_dir" "${common[@]}" "${publish_args[@]}" \
+    --warnaserror > "$publish_dir.publish.log" 2>&1 || status=$?
   echo "::endgroup::"
+  if [[ "$mode" == native-without-library-rdg ]]; then
+    # The host must refuse to publish: one MOA028 error per document of the three libraries, naming the reason.
+    [[ $status -ne 0 ]] || { cat "$publish_dir.publish.log" >&2; echo "The native publish succeeded without the libraries' Request Delegate Generator" >&2; exit 1; }
+    for expected in "Catalog.CatalogMinimalOpenApi' in referenced assembly 'Catalog'" \
+      "Billing.BillingMinimalOpenApi' in referenced assembly 'Billing'" \
+      "Stock.StockMinimalOpenApi' in referenced assembly 'Inventory.Api'"; do
+      grep -F "error MOA028: The endpoints of OpenAPI document '" "$publish_dir.publish.log" | grep -F "$expected" \
+        | grep -q "compiled without the Request Delegate Generator" || {
+        cat "$publish_dir.publish.log" >&2
+        echo "Expected error MOA028 for $expected" >&2
+        exit 1
+      }
+    done
+    echo "Class-library smoke test passed ($mode, $tfm): the native publish failed with MOA028 for every library."
+    exit 0
+  fi
+  [[ $status -eq 0 ]] || { cat "$publish_dir.publish.log" >&2; exit 1; }
   if ! cmp -s "${packages[0]}" "$NUGET_PACKAGES/minimalopenapi/${version,,}/minimalopenapi.${version,,}.nupkg"; then
     echo "The resolved MinimalOpenAPI package does not match the packed artifact" >&2
     exit 1
   fi
   # PublishAot is set in Host.csproj only (SmokePublishAot), not as a global property that would reach the libraries:
-  # their interception must come from MinimalOpenAPI's library build integration. Every endpoint-generating
+  # their interception must come from their own explicit EnableRequestDelegateGenerator. Every endpoint-generating
   # compilation must supply its own evidence: a root without any fails the verifier.
   for project in Catalog Billing Inventory.Api Host; do
     python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$sample_root/$project/obj"

@@ -67,7 +67,6 @@
     <CompilerVisibleProperty Include="PublishAot" />
     <CompilerVisibleProperty Include="PublishTrimmed" />
     <CompilerVisibleProperty Include="EnableRequestDelegateGenerator" />
-    <CompilerVisibleProperty Include="_MinimalOpenApiRequestDelegateGenerator" />
     <CompilerVisibleProperty Include="DesignTimeBuild" />
   </ItemGroup>
 
@@ -157,35 +156,14 @@
                       Condition="'@(_MinimalOpenApiTypeFile)' != ''" />
   </Target>
 
-  <!-- ── Request Delegate Generator in endpoint-generating class libraries ── -->
+  <!-- ── Request Delegate Generator ─────────────────────────────────────── -->
   <!--
-    The ASP.NET Core Request Delegate Generator (RDG) builds the generated endpoints at compile time, which
-    Native AOT and trimming need. It can only intercept MapX calls in the compilation that contains them, so
-    for a class library that generates endpoints (Generate empty, or including Endpoints) it must run when the
-    library is compiled. The executable's PublishAot / PublishTrimmed are not visible there, so a library that
-    generates endpoints enables RDG itself, unless EnableRequestDelegateGenerator is set explicitly (for example
-    to false, to opt out). Applications are left to the SDK, which enables RDG for PublishAot / PublishTrimmed.
-
-    The SDK removes the off-by-default RDG analyzer in ResolveOffByDefaultAnalyzers (after
-    ResolveTargetingPackAssets) and passes InterceptorsPreviewNamespaces to the compiler in CoreCompile; both
-    read the properties when they run, so setting them in a target before then is sufficient. The analyzer
-    itself comes from the Microsoft.AspNetCore.App framework reference that every endpoint-generating project has.
-    _MinimalOpenApiRequestDelegateGenerator tells the source generator that RDG was enabled here rather than
-    requested by the project, so MOA027 is not reported for it.
+    MinimalOpenAPI does not enable the ASP.NET Core Request Delegate Generator (RDG). It can only intercept MapX calls
+    in the compilation that contains them, so a class library whose generated endpoints a Native AOT or trimmed host
+    should run sets EnableRequestDelegateGenerator to true in its own project; the SDK enables it for PublishAot and
+    PublishTrimmed projects. The library records whether its endpoints were intercepted, and a native or trimmed
+    host reports MOA028 (an error) for each library whose endpoints were not.
   -->
-  <Target Name="EnableMinimalOpenApiRequestDelegateGenerator"
-          BeforeTargets="ResolveOffByDefaultAnalyzers;GenerateMSBuildEditorConfigFileCore;CoreCompile"
-          Condition="'$(EnableRequestDelegateGenerator)' == '' and '$(OutputType)' == 'Library' and '@(OpenApi)' != ''">
-    <ItemGroup>
-      <_MinimalOpenApiEndpointDocument Include="@(OpenApi)"
-                                       Condition="'%(OpenApi.Generate)' == '' or $([System.String]::Copy('%(OpenApi.Generate)').ToLowerInvariant().Contains('endpoints'))" />
-    </ItemGroup>
-    <PropertyGroup Condition="'@(_MinimalOpenApiEndpointDocument)' != ''">
-      <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-      <_MinimalOpenApiRequestDelegateGenerator>enabled-for-library</_MinimalOpenApiRequestDelegateGenerator>
-      <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);Microsoft.AspNetCore.Http.Generated</InterceptorsPreviewNamespaces>
-    </PropertyGroup>
-  </Target>
 
   <!-- ── PublishAs validation ─────────────────────────────────────────── -->
   <!--
