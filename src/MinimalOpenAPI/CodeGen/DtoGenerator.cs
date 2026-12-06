@@ -30,6 +30,8 @@ internal static class DtoGenerator
         var current = resolvedSchema;
         while (current.Reference is not null && current.Properties.Count == 0 && current.Type is null)
         {
+            if (current.Nullable)
+                return false;
             if (!visited.Add(current.Reference) || !schemas.TryGetValue(current.Reference, out var target))
                 return true; // unresolved or cyclic references keep their previous behaviour
             if (target.Enum is not null)

@@ -262,6 +262,13 @@ internal sealed class SchemaUnionAnalysis
         if (alternatives.Count < 2)
             return Fail("at least two alternatives are required", out reason);
 
+        if (schema.OneOf is not null && alternatives.Count == 2
+            && alternatives.Any(static item => item.Type == "null")
+            && alternatives.Any(static item => item.Reference is not null))
+        {
+            return Fail("a oneOf with a reference and a null alternative is not supported; use OpenAPI 3.1 anyOf if the intended schema accepts both null and the referenced type", out reason);
+        }
+
         var cases = new List<UnionCaseDefinition>(alternatives.Count);
         var objectSchemas = new List<OpenApiSchema>();
 

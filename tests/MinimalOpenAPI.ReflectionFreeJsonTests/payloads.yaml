@@ -68,7 +68,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Pet'
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/Pet'
   /money:
     get:
       operationId: getMoney
@@ -78,7 +80,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OptionalMoney'
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/OptionalMoney'
   /tag:
     get:
       operationId: getTag
@@ -88,7 +92,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OptionalTag'
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/OptionalTag'
   /day:
     get:
       operationId: getDay

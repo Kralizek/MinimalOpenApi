@@ -29,17 +29,17 @@ public sealed class GetStatusHandler : GetStatusEndpointBase
 
 public sealed class SetPetHandler : SetPetEndpointBase
 {
-    public override Task<Ok<Pet>> HandleAsync(Pet request, CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(request));
+    public override Task<Ok<Pet?>> HandleAsync(Pet request, CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<Pet?>(request));
 }
 
 public sealed class GetMoneyHandler : GetMoneyEndpointBase
 {
-    public override Task<Ok<Money>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(new Money(12.5m)));
+    public override Task<Ok<Money?>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<Money?>(new Money(12.5m)));
 }
 
 public sealed class GetTagHandler : GetTagEndpointBase
 {
-    public override Task<Ok<Tag>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(new Tag { Name = "red" }));
+    public override Task<Ok<Tag?>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<Tag?>(new Tag { Name = "red" }));
 }
 
 public sealed class GetDayHandler : GetDayEndpointBase

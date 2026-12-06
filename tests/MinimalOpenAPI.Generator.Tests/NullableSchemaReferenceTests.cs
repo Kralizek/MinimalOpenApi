@@ -88,6 +88,70 @@ public class NullableSchemaReferenceTests
         Assert.That(Contract31, Does.Contain("type: [object, \"null\"]").And.Contain("type: [string, \"null\"]"));
     }
 
+    [TestCase("3.0.3", "{ nullable: true, allOf: [{ $ref: '#/components/schemas/FailureKind' }] }")]
+    [TestCase("3.1.0", "{ anyOf: [{ $ref: '#/components/schemas/FailureKind' }, { type: 'null' }] }")]
+    public void Nullable_reference_wrapper_uses_the_referenced_CLR_type(string version, string schema)
+    {
+        var contract = Contract30.ReplaceLineEndings("\n").Replace("3.0.3", version)
+            .Replace("requiredNullableKind: { $ref: '#/components/schemas/FailureKind' }", $"requiredNullableKind: {schema}")
+            .Replace("      nullable: true\n      enum:", "      enum:");
+        var status = StatusRecord(Dtos(contract));
+
+        Assert.That(status, Does.Contain("public FailureKind? RequiredNullableKind { get; init; }"));
+    }
+
+    [Test]
+    public void OneOf_with_nullable_target_does_not_accept_null_from_two_branches()
+    {
+        var contract = Contract31.Replace(
+            "requiredNullableKind: { $ref: '#/components/schemas/FailureKind' }",
+            "requiredNullableKind: { oneOf: [{ $ref: '#/components/schemas/FailureKind' }, { type: 'null' }] }");
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", contract)], includeJsonUnionReference: true);
+
+        Assert.That(result.Diagnostics.Any(d => d.Id == "MOA025" && d.GetMessage().Contains("oneOf with a reference and a null alternative")), Is.True);
+    }
+
+    [Test]
+    public void Json_nullable_reference_uses_the_target_type_without_flattening_other_allOf_schemas()
+    {
+        const string contract = """
+            {
+              "openapi": "3.1.0",
+              "components": {"schemas": {
+                "Detail": {"type": "object", "properties": {"message": {"type": "string"}}},
+                "MaybeDetail": {"description": "Uses the target CLR type.", "anyOf": [
+                  {"type": "null"}, {"$ref": "#/components/schemas/Detail"}
+                ]},
+                "ExtendedDetail": {
+                  "allOf": [{"$ref": "#/components/schemas/Detail"}],
+                  "properties": {"code": {"type": "integer"}}
+                },
+                "Envelope": {
+                  "type": "object",
+                  "required": ["detail", "extended"],
+                  "properties": {
+                    "detail": {"$ref": "#/components/schemas/MaybeDetail"},
+                    "extended": {"$ref": "#/components/schemas/ExtendedDetail"}
+                  }
+                }
+              }}
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.json", contract)]);
+        Assert.That(result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        var dtos = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(dtos, Does.Contain("public Detail? Detail { get; init; }"));
+            Assert.That(dtos, Does.Contain("public required ExtendedDetail Extended { get; init; }"));
+            Assert.That(dtos, Does.Contain("public int? Code { get; init; }"));
+            Assert.That(dtos, Does.Not.Contain("record MaybeDetail"));
+        });
+    }
+
     [TestCase("3.0")]
     [TestCase("3.1")]
     public void OptionalReferenceToNullableComponent_IsNullableAndNotRequired(string version)
