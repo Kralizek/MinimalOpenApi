@@ -588,7 +588,7 @@ internal static class HandlerBaseGenerator
                 return $"new global::System.DateOnly({dt.Year}, {dt.Month}, {dt.Day})";
             }
 
-            return $"\"{EscapeStringLiteral(raw)}\"";
+            return CSharpStringLiteral.Quote(raw);
         }
 
         if (type == "integer")

@@ -439,6 +439,39 @@ public class ParameterRefinementTests
             Does.Contain($"Value {{ get; init; }} = {expected};"));
     }
 
+    [TestCase("""
+        |-
+                  "quoted" \path
+                  second line
+        """, "\"\\\"quoted\\\" \\\\path\\nsecond line\"")]
+    [TestCase("\"line\\r\\t\\x01\"", "\"line\\r\\t\\u0001\"")]
+    public void A_referenced_string_default_generates_an_escaped_CSharp_literal(string yaml, string literal)
+    {
+        var contract = $$"""
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: text
+                      in: query
+                      schema: { $ref: '#/components/schemas/Text' }
+                  responses:
+                    '204': { description: OK }
+            components:
+              schemas:
+                Text:
+                  type: string
+                  default: {{yaml}}
+            """;
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", contract)]);
+
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "SearchEndpointBase.g.cs"),
+            Does.Contain($"Text {{ get; init; }} = {literal};"));
+    }
+
     [Test]
     public void IntegerQueryParameter_WithDefault_EmitsInitializer()
     {
