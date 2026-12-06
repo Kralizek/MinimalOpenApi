@@ -348,7 +348,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
-                nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null);
+                nativeAotLimitation: isLibrary ? mode.LibraryNativeAotLimitation : null,
+                publishesNatively: mode.PublishesNatively && !mode.IsDesignTimeBuild,
+                mapRuntimeFormsEarly: mode.MapsRuntimeFormsEarly,
+                reportsLostValidation: mode.HidesRuntimeFormsFromValidation && !mode.IsDesignTimeBuild);
 
             ReportNativePublishingWithoutRequestDelegateGenerator(output, mode, documents);
             if (!mode.TwoPhase)
@@ -394,17 +397,17 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
             .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions.Combine(hasJsonSerializerContext)))
-            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.ValidationRegistration)))
+            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.MapsRuntimeFormsEarly, mode.ValidationRegistration)))
             .Combine(rootNamespace);
 
         PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
         {
-            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, validationRegistration)), _) = pair;
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, mapRuntimeFormsEarly, validationRegistration)), _) = pair;
             if (!twoPhase)
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
-                includeRegistration: false, emitJsonContexts: hasJsonContexts);
+                includeRegistration: false, emitJsonContexts: hasJsonContexts, mapRuntimeFormsEarly: mapRuntimeFormsEarly);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
             // Only where endpoint mappings were generated (a document whose generation failed maps nothing), and
             // unless the project opts out with MinimalOpenApiValidationRegistration=false.
@@ -429,17 +432,39 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool supportsJsonUnions,
         bool includeRegistration,
         bool emitJsonContexts,
-        string? nativeAotLimitation = null)
+        string? nativeAotLimitation = null,
+        bool publishesNatively = false,
+        bool reportsLostValidation = false,
+        bool mapRuntimeFormsEarly = true)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
         var mappedTypes = DocumentGenerationEngine.ResolveTypeMappings(output, documents, typeMappings);
+
+        // The CLR types of mapped components, inspected in the regular phase (with registration) only.
+        Dictionary<string, ClrConstructionShape>? shapes = null;
+        if (includeRegistration)
+        {
+            shapes = new Dictionary<string, ClrConstructionShape>(StringComparer.Ordinal);
+            foreach (var mapping in typeMappings.Items)
+            {
+                if (mapping is { Type: { } type, Construction: { } construction } && !shapes.ContainsKey(type.TypeName))
+                    shapes[type.TypeName] = construction;
+            }
+
+            foreach (var shape in referenced.MappedShapes)
+            {
+                if (!shapes.ContainsKey(shape.TypeName))
+                    shapes[shape.TypeName] = shape;
+            }
+        }
+
         var needsUnionPolyfills = false;
         foreach (var document in documents)
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, nativeAotLimitation, shapes, publishesNatively, mapRuntimeFormsEarly, reportsLostValidation);
         }
 
         if (needsUnionPolyfills)
@@ -592,7 +617,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool supportsJsonUnions,
         bool includeRegistration,
         bool emitJsonContexts,
-        string? nativeAotLimitation)
+        string? nativeAotLimitation,
+        IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
+        bool publishesNatively,
+        bool mapRuntimeFormsEarly,
+        bool reportsLostValidation = false)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -606,14 +635,44 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             return false;
 
         var hasUnionTypes = DocumentGenerationEngine.EmitContracts(output, plan);
+        if (shapes is not null && input.Layers.HasFlag(GenerationLayers.Contracts))
+            DocumentGenerationEngine.EmitFactoryInputs(output, plan, shapes);
         if (!input.Layers.HasFlag(GenerationLayers.Endpoints))
             return hasUnionTypes;
 
         var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
+        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes, mapRuntimeFormsEarly);
+        var runtimeBindings = mapping.RuntimeBindings;
+        if (runtimeBindings.Count > 0)
+        {
+            // MOA029: operations bound with reflection at run time cannot run under Native AOT or trimming. Libraries
+            // record it for the application that publishes them (MOA028). In a JIT build in which the Request
+            // Delegate Generator runs, they run, but are mapped where the validation generator does not see them, so
+            // AddValidation() does not validate them: MOA029 says so instead. Without the Request Delegate Generator
+            // they are mapped with the other endpoints and validated, and nothing is reported.
+            var descriptor = publishesNatively
+                ? Diagnostics.DiagnosticDescriptors.MultipartRuntimeBinding
+                : reportsLostValidation
+                    ? Diagnostics.DiagnosticDescriptors.MultipartRuntimeBindingNotValidated
+                    : null;
+            if (descriptor is not null)
+            {
+                foreach (var (operationId, reason) in runtimeBindings)
+                    output.ReportDiagnostic(Diagnostic.Create(descriptor, Location.None, operationId, reason));
+            }
+
+            if (isLibrary)
+            {
+                var operations = string.Join("', '", runtimeBindings.Select(static binding => binding.OperationId));
+                var formLimitation = $"the multipart form(s) of operation(s) '{operations}' are bound by the framework's complex form mapper (MOA029)";
+                nativeAotLimitation = nativeAotLimitation is null ? formLimitation : nativeAotLimitation + "; " + formLimitation;
+            }
+        }
+
         if (includeRegistration)
             HandlerRegistration.Emit(output, plan, classes, isLibrary, jsonContext, nativeAotLimitation);
-        DocumentGenerationEngine.EmitEndpointMapping(output, plan);
+        DocumentGenerationEngine.EmitEndpointMapping(output, plan, mapping);
         if (jsonContext is not null)
             DocumentGenerationEngine.EmitJsonContext(output, plan, jsonContext);
         return hasUnionTypes;
@@ -716,6 +775,21 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
             static bool IsTrue(string? value) => string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// Whether forms bound by the framework's complex form mapper are mapped with the other endpoints, before
+        /// compilation, where the validation generator sees them (as it sees every generated endpoint), so that
+        /// <c>AddValidation()</c> validates them. Only when the Request Delegate Generator does not run: it cannot
+        /// build them (RDG003), so they are then mapped in the regular phase, hidden from it and from validation.
+        /// </summary>
+        public bool MapsRuntimeFormsEarly => !RequestDelegateGeneratorEnabled && !RequestsRequestDelegateGenerator;
+
+        /// <summary>
+        /// Whether forms bound by the framework's complex form mapper are mapped in the regular phase, after the
+        /// validation generator has run, so that <c>AddValidation()</c> does not validate them (MOA029 under JIT).
+        /// A single-phase build hides every generated endpoint from other generators instead (MOA027).
+        /// </summary>
+        public bool HidesRuntimeFormsFromValidation => TwoPhase && !MapsRuntimeFormsEarly;
 
         /// <summary>
         /// Why the endpoints of a library compiled with these settings cannot run under Native AOT or trimming, for

@@ -66,6 +66,10 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
         yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&level=10&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&profile.age=30"), "200 profile=Ann/30").SetName("Mapped multipart component");
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=abc"), "200 profile=Ann/0;pass=abc").SetName("Mapped multipart component with a factory");
+        yield return new TestCaseData(Request.PostForm("/orders", "reference=abc&lines[0].name=Ann"), "200 reference=abc;lines=[Ann]").SetName("Multipart body bound by the complex form mapper");
+        yield return new TestCaseData(Request.PostForm("/badges", "note=abc&badge.label=gold"), "200 note=abc;badge=gold").SetName("Mapped multipart component bound by the complex form mapper");
         yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"level":"10","code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
     }
 
@@ -79,7 +83,36 @@ public sealed class ValidationTests
         // The multipart binding model takes the constraints of a referenced component (Numbers); a JSON body property
         // declared as a reference does not (reported separately in #151).
         yield return new TestCaseData(Request.PostForm("/constraints", "big=-1&code=xyz&numbers=1&numbers=2&numbers=3"), "SubmitConstraintsEndpoint", "400 errors:Big,Code,Numbers").SetName("Multipart constraints");
+        // The constructed value is validated with the mapped type's annotations (StringLength(5), Range(0, 150)).
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=toolong&profile.age=200"), "SubmitProfileEndpoint", "400 errors:Profile.Age,Profile.Name").SetName("Mapped multipart component");
+        // A value created by IMinimalOpenApiFactory is validated the same way, including IValidatableObject.
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=toolong"), "SubmitProfileEndpoint", "400 errors:Pass.Code").SetName("Mapped multipart component with a factory");
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&pass.code=bad"), "SubmitProfileEndpoint", "400 errors:Pass.Code").SetName("Mapped multipart component with a factory");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code").SetName("JSON constraints");
+    }
+
+    // Forms bound by the framework's complex form mapper (#128): mapped with the other endpoints when the Request
+    // Delegate Generator does not run, so the validation generator sees and validates them, as before field-by-field
+    // construction. When it runs, they are mapped in the regular phase, hidden from it (it cannot build them, RDG003)
+    // and from the validation generator: AddValidation() does not validate them.
+    [TestCase("/orders", "reference=toolong&lines[0].name=Ann", "SubmitOrderEndpoint", "400 errors:Reference", TestName = "Multipart body bound by the complex form mapper")]
+    [TestCase("/badges", "note=toolong&badge.label=gold", "SubmitBadgeEndpoint", "400 errors:Note", TestName = "Mapped multipart component bound by the complex form mapper")]
+    public async Task Forms_bound_by_the_complex_form_mapper_are_validated_when_the_Request_Delegate_Generator_does_not_run(
+        string path, string form, string handler, string expected)
+    {
+        var calls = HandlerCalls.Count(handler);
+        var actual = await SendAsync(_validated, Request.PostForm(path, form));
+
+#if MOA_RDG || MOA_SINGLE_PHASE
+        _ = expected;
+        Assert.That(actual, Does.StartWith("200 "), "not validated");
+#else
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual, Is.EqualTo(expected));
+            Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls), "the handler must not run");
+        });
+#endif
     }
 
     [TestCaseSource(nameof(ValidRequests))]

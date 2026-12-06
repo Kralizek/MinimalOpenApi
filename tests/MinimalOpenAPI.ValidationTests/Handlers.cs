@@ -75,6 +75,52 @@ public sealed class UploadEndpointConfiguration : UploadEndpointConfigurationBas
     public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
 }
 
+/// <summary>
+/// A mapped multipart component (#128): constructed field by field, then validated by ASP.NET Core validation with its
+/// own annotations, not the schema's.
+/// </summary>
+public sealed class ProfileCard
+{
+    [System.ComponentModel.DataAnnotations.StringLength(5)]
+    public string? Name { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Range(0, 150)]
+    public int Age { get; set; }
+}
+
+/// <summary>
+/// A mapped multipart component created by its factory (#128), validated by ASP.NET Core validation with its own
+/// annotations and <see cref="System.ComponentModel.DataAnnotations.IValidatableObject"/>.
+/// </summary>
+public sealed class PassCard
+    : IMinimalOpenApiFactory<PassCard, MinimalOpenAPI.ValidationTests.Validation.Contracts.PassFactoryInput>,
+      System.ComponentModel.DataAnnotations.IValidatableObject
+{
+    private PassCard(string code) => Code = code;
+
+    [System.ComponentModel.DataAnnotations.StringLength(3)]
+    public string Code { get; }
+
+    public static PassCard Create(MinimalOpenAPI.ValidationTests.Validation.Contracts.PassFactoryInput input) => new(input.Code);
+
+    public IEnumerable<System.ComponentModel.DataAnnotations.ValidationResult> Validate(System.ComponentModel.DataAnnotations.ValidationContext validationContext)
+    {
+        if (Code == "bad")
+            yield return new System.ComponentModel.DataAnnotations.ValidationResult("The code is revoked.", [nameof(Code)]);
+    }
+}
+
+public sealed class SubmitProfileEndpoint : SubmitProfileEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(SubmitProfileEndpoint), $"profile={request.Profile.Name}/{request.Profile.Age}{(request.Pass is null ? string.Empty : ";pass=" + request.Pass.Code)}");
+}
+
+public sealed class SubmitProfileEndpointConfiguration : SubmitProfileEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
+}
+
 public sealed class SubmitConstraintsEndpoint : SubmitConstraintsEndpointBase
 {
     public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
@@ -92,4 +138,37 @@ public sealed class CreateConstrainedEndpoint : CreateConstrainedEndpointBase
     public override Task<Ok<Echo>> HandleAsync(Constrained body, CancellationToken cancellationToken)
         => CreateItemEndpoint.Echo(nameof(CreateConstrainedEndpoint),
             $"big={CreateItemEndpoint.Show(body.Big)};code={CreateItemEndpoint.Show(body.Code)};id={CreateItemEndpoint.Show(body.Id)};numbers={CreateItemEndpoint.List(body.Numbers)}");
+}
+/// <summary>Mapped to the Line schema; an array of it makes the form bind through the complex form mapper (#128).</summary>
+public sealed class LineCard
+{
+    public string? Name { get; set; }
+}
+
+public sealed class SubmitOrderEndpoint : SubmitOrderEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(SubmitOrderEndpoint), $"reference={CreateItemEndpoint.Show(request.Reference)};lines={CreateItemEndpoint.List(request.Lines?.Select(static l => l.Name))}");
+}
+
+public sealed class SubmitOrderEndpointConfiguration : SubmitOrderEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
+}
+
+/// <summary>Mapped to the Badge schema: its optional init-only member cannot be assigned conditionally (MOA029).</summary>
+public sealed class BadgeCard
+{
+    public string? Label { get; init; } = "none";
+}
+
+public sealed class SubmitBadgeEndpoint : SubmitBadgeEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(SubmitBadgeEndpoint), $"note={CreateItemEndpoint.Show(request.Note)};badge={CreateItemEndpoint.Show(request.Badge?.Label)}");
+}
+
+public sealed class SubmitBadgeEndpointConfiguration : SubmitBadgeEndpointConfigurationBase
+{
+    public override void Configure(RouteHandlerBuilder endpoint) => endpoint.DisableAntiforgery();
 }

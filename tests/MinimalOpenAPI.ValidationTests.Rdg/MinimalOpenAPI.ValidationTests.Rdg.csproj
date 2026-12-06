@@ -14,6 +14,10 @@
     <RootNamespace>MinimalOpenAPI.ValidationTests</RootNamespace>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
+    <!-- submitBadge and submitOrder intentionally fall back to the complex form mapper with the Request Delegate Generator on,
+         where AddValidation() does not validate them: MOA029 reports exactly that (the tests assert the behaviour)
+         and is expected in this fixture only. -->
+    <NoWarn>$(NoWarn);MOA029</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
@@ -55,6 +59,10 @@
 
   <ItemGroup>
     <OpenApi Include="..\MinimalOpenAPI.ValidationTests\validation.yaml" Namespace="Validation" />
+    <MinimalOpenApiType Include="Profile" ClrType="MinimalOpenAPI.ValidationTests.ProfileCard" />
+    <MinimalOpenApiType Include="Pass" ClrType="MinimalOpenAPI.ValidationTests.PassCard" />
+    <MinimalOpenApiType Include="Line" ClrType="MinimalOpenAPI.ValidationTests.LineCard" />
+    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.ValidationTests.BadgeCard" />
   </ItemGroup>
 
 </Project>

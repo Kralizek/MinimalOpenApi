@@ -117,6 +117,63 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /profiles:
+    post:
+      operationId: submitProfile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [profile]
+              properties:
+                profile: { $ref: '#/components/schemas/Profile' }
+                pass: { $ref: '#/components/schemas/Pass' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  # Forms bound by the framework's complex form mapper (#128): an array of mapped objects, and a mapped type that
+  # cannot be constructed field by field (an optional init-only member). Their constraints are validated as before.
+  /orders:
+    post:
+      operationId: submitOrder
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                reference: { type: string, maxLength: 5 }
+                lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /badges:
+    post:
+      operationId: submitBadge
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 5 }
+                badge: { $ref: '#/components/schemas/Badge' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /constrained:
     post:
       operationId: createConstrained
@@ -144,6 +201,28 @@ components:
         id: { type: string, format: uuid, maxLength: 36 }
         numbers: { $ref: '#/components/schemas/Numbers' }
     Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
+    # Mapped to PassCard, created by its IMinimalOpenApiFactory implementation and validated with its own annotations.
+    Pass:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+    # Mapped to ProfileCard, whose own data annotations validate the constructed value.
+    Profile:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        age: { type: integer, format: int32 }
+    # Mapped to LineCard; an array of it is bound by the complex form mapper.
+    Line:
+      type: object
+      properties:
+        name: { type: string }
+    # Mapped to BadgeCard, whose optional init-only member makes the form fall back to the complex form mapper.
+    Badge:
+      type: object
+      properties:
+        label: { type: string }
     Item:
       type: object
       required: [name]

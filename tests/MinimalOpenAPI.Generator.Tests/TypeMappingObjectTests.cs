@@ -241,6 +241,7 @@ public class TypeMappingObjectTests
         var (result, _) = Run();
         var upload = GeneratorTestHelper.GetGeneratedSource(result, "Objects.UploadLabelEndpointBase.g.cs");
         var mapping = GeneratorTestHelper.GetGeneratedSource(result, "Objects.EndpointMapping.g.cs");
+        var runtime = GeneratorTestHelper.GetGeneratedSource(result, "Objects.MappedForms.g.cs");
 
         Assert.Multiple(() =>
         {
@@ -248,7 +249,13 @@ public class TypeMappingObjectTests
             Assert.That(upload, Does.Contain("public global::Domain.PostalAddress[]? Copies { get; init; }"), "not an unsupported shape (MOA011)");
             Assert.That(upload, Does.Not.Contain("record RequestTo"), "no nested form record built from the component's properties");
             Assert.That(result.Diagnostics.Where(d => d.Id == "MOA011"), Is.Empty);
+            // An array of objects cannot be bound field by field: the whole form uses the complex form mapper. Without the
+            // Request Delegate Generator it is mapped with the other endpoints (otherwise in the regular phase, where that
+            // generator does not see it; MOA029 under Native AOT).
+            Assert.That(mapping, Does.Contain("var uploadLabelEndpointBase = group.MapPost("));
             Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request request"));
+            Assert.That(runtime, Does.Contain("because the form field(s) 'to', 'copies' cannot be bound field by field"),
+                "Address has an inline nested object (geo), so it needs the mapper as well");
             Assert.That(mapping, Does.Contain("if (argument is MinimalOpenApiEndpointBindings.UploadLabelEndpointBinding.Request candidate)"));
             Assert.That(mapping, Does.Contain("if (bound?.To is null)"), "a required mapped object is present when the complex mapper created it");
             Assert.That(mapping, Does.Not.Contain("Form.ContainsKey(\"copies\")"), "complex arrays use indexed keys and are not scalar-array projections");
@@ -256,7 +263,7 @@ public class TypeMappingObjectTests
     }
 
     [Test]
-    public void MultipartFields_OfAMappedScalarCollection_UseTheComplexFormMapper()
+    public void MultipartFields_OfAMappedScalarCollection_AreConstructedFromTheirElements()
     {
         const string contract = """
             openapi: "3.0.0"
@@ -284,12 +291,16 @@ public class TypeMappingObjectTests
             [("openapi.yaml", contract)], rootNamespace: "Test", specNameOverride: "Scores",
             typeMappings: [(null, "ScoreList", "Domain.ScoreList")]);
         var mapping = GeneratorTestHelper.GetGeneratedSource(result, "Scores.EndpointMapping.g.cs");
+        var construction = GeneratorTestHelper.GetGeneratedSource(result, "Scores.MappedForms.g.cs");
 
         Assert.Multiple(() =>
         {
             Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
-            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadScoresEndpointBinding.Request request"),
-                "a mapped collection is not a scalar array the binder can parse inside [AsParameters]");
+            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm(Name = \"scores\")]"),
+                "the elements are bound as a scalar array inside [AsParameters]");
+            Assert.That(construction, Does.Contain("uploadScores: bound field by field."), "and added to a new ScoreList");
+            Assert.That(construction, Does.Contain(".Add("));
+            Assert.That(mapping, Does.Contain("var uploadScoresEndpointBase = UseRuntimeBindingUploadScoresEndpointBinding()"));
         });
     }
 

@@ -24,6 +24,106 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /forms/constructed:
+    post:
+      operationId: submitConstructed
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { $ref: '#/components/schemas/Address' }
+                contact: { $ref: '#/components/schemas/Contact' }
+                numbers: { $ref: '#/components/schemas/NumberList' }
+                details:
+                  type: object
+                  properties:
+                    contact: { $ref: '#/components/schemas/Contact' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/factory:
+    post:
+      operationId: submitFactory
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [place]
+              properties:
+                place: { $ref: '#/components/schemas/Place' }
+                tally: { $ref: '#/components/schemas/Tally' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  # A conventionally constructed mapped type whose schema requires properties, one of them a nested mapped object.
+  /forms/members:
+    post:
+      operationId: submitMember
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note: { type: string }
+                member: { $ref: '#/components/schemas/Member' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  # A mapped type created by its factory, with a required scalar and an optional nested mapped object that has a
+  # required property of its own: the factory is never called with a value the required-field filter rejects.
+  /forms/visits:
+    post:
+      operationId: submitVisit
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [visit]
+              properties:
+                visit: { $ref: '#/components/schemas/Visit' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /forms/fallback:
+    post:
+      operationId: submitFallback
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [badge]
+              properties:
+                badge: { $ref: '#/components/schemas/Badge' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /forms/parties:
     post:
       operationId: submitParties
@@ -130,6 +230,47 @@ components:
         street: { type: string }
         city: { type: string }
     NumberList: { type: array, items: { type: integer, format: int32 } }
+    Place:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        city: { type: string }
+        visits: { type: integer, format: int32 }
+        state: { $ref: '#/components/schemas/ShipmentState' }
+    Tally: { type: array, items: { type: integer, format: int32 } }
+    Visit:
+      type: object
+      required: [id]
+      properties:
+        id: { type: integer, format: int32 }
+        venue: { $ref: '#/components/schemas/Venue' }
+    Venue:
+      type: object
+      required: [street]
+      properties:
+        street: { type: string }
+        zip: { type: integer, format: int32 }
+    Member:
+      type: object
+      required: [id, home]
+      properties:
+        id: { type: integer, format: int32 }
+        nickname: { type: string }
+        home: { $ref: '#/components/schemas/Address' }
+    Contact:
+      type: object
+      properties:
+        name: { type: string }
+        country: { type: string }
+        age: { type: integer, format: int32 }
+        state: { $ref: '#/components/schemas/ShipmentState' }
+        tags: { type: array, items: { type: string } }
+        home: { $ref: '#/components/schemas/Address' }
+    Badge:
+      type: object
+      properties:
+        label: { type: string }
     Party:
       type: object
       required: [address]

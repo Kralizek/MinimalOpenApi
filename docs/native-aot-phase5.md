@@ -216,7 +216,8 @@ description, is not a call site. `scripts/test-verify-rdg-interceptions.py` chec
 fixtures (CRLF, strings and comments, a consistent but incorrect checksum, missing, duplicate and unknown
 interceptors); CI runs it. The verifier needs the Python `xxhash` package. Every supplied root must
 contain an endpoint-generating compilation, so the class-library smoke test passes one root per project. Negative check: on
-`FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reports 4/5 and fails.
+`FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reported 4/5 and failed; since work
+package D it reports 8/10 and fails (the two forms that fall back to the complex form mapper, MOA029).
 
 ### Native class-library evidence
 
@@ -287,6 +288,125 @@ parameter (`probe`, `maxLength: 8`) and the library's multipart field (`caption`
 In the native mode of the smoke, both are rejected with a 400 naming the field and accepted at the
 limit, on net10.0 and net11.0 (SDK 11.0.100, linux-x64, package `0.0.0-phase5.c1`), with no publish
 warnings and every mapping intercepted.
+
+## Mapped multipart construction (work package D)
+
+Implements the work package A proposal: conventional construction (strategy steps 1, 3 and 4) and the
+approved factory escape hatch (step 2, `IMinimalOpenApiFactory<TSelf, TInput>`, below).
+
+**Early (contract) phase.** A form field referencing a mapped component whose schema can be bound
+field by field (an object of scalars, enums, strings, files, arrays of those or nested such mapped
+components; or a primitive collection) becomes a node of the `[AsParameters]` binding model: its leaves
+are `[FromForm(Name = "<authored dotted path>")]` properties, and the node gets a cached
+`internal T ConstructX()` calling an `internal static partial` construction method. The mapping is
+`UseRuntimeBinding{Op}() ? MapWithRuntimeBinding{Op}(group) : group.MapPost(...)`. Only the second
+branch is visible to the Request Delegate Generator.
+
+**Regular phase.** `ClrConstructionShape` inspects each mapped type from the generated assembly's point
+of view (accessible constructors without copy constructors, inherited members and how they can be
+written, `required`, `SetsRequiredMembers`, `Add` methods, array element), for local mappings and for
+those of referenced Contracts layers. `MappedFormConstruction` then emits `*.MappedForms.g.cs`:
+
+- objects: the parameterless constructor, or the single constructor whose parameters all match fields
+  by name; required and `init`-only members in the initializer; settable optional members assigned only
+  when their field (or nested node) is present, so initializers keep their values (one construction,
+  no branching over field subsets);
+- collections: an array, or a parameterless constructor plus `Add(T)`;
+- nullable fields into non-nullable members: `(value ?? default!)`, as the framework's mapper leaves them.
+
+It falls back, for the whole form, when a constructor parameter or required member has no field, an
+optional field targets an `init`-only member (assigning it would discard its initial value), a member
+type is incompatible, or the form contains an array of objects, a dictionary or `allOf`. The fallback
+is the previous complex `[FromForm]` binding model (prefixed `Runtime`), mapped in the regular phase:
+JIT behaviour is unchanged and there is no `RDG003`. `PublishAot`/`PublishTrimmed` projects report
+**MOA029** with the reason (an error since the maintainer's fail-early decision); a library appends the operations to its `NativeAotLimitation`
+(MOA028 in the host). The required-field filter checks whichever model the endpoint uses.
+
+Without pre-compilation output, a generated type used by the consumer type (for example a generated
+enum) is not in the compilation during inspection; such error types are matched by simple name, and a
+wrong match fails to compile rather than binding silently.
+
+**Factory.** A mapped type implementing `MinimalOpenAPI.IMinimalOpenApiFactory<TSelf, TInput>`
+(`static abstract TSelf Create(TInput input)`, .NET 10+) is created by it. The input `{Schema}FactoryInput`
+is generated (registration kind, Contracts namespace) only when the type implements the interface, in the
+project that declares the mapping; an Endpoints layer uses its Contracts layer's input. Discovery works
+when the input is still an error type (single phase: matched by simple name) and when it is resolved
+(two-phase: matched by qualified name); a mismatched input or a collision with a generated schema type
+(`MOA014`) falls back to the complex form mapper with the reason. A private generic helper calls `Create`,
+so explicit static implementations work. `Create` runs at most once per request and form path, only when
+the node and all required inputs are present (`CanConstruct…`, also checked by
+`ToHandlerArgument()`, so a route-group filter reading the argument first cannot trigger it). Of several
+implementations, the one with the generated input (object) or the item array (collection; exact array
+first) is used; none or several fall back. There is no `TryCreate` and no consumer-owned input.
+
+**Review fixes (#169).** Required properties of every mapped node (not only factory inputs) are enforced
+by the early-phase filter when the node is present, recursively; `CheckMapped…` is gone. Construction
+falls back instead of emitting uncompilable code for by-reference constructor parameters, generic or
+by-reference `Add`, collections with `required` members, optional fields of C# `required` members and
+mapped file arrays; keyword member names are escaped; constructor defaults are emitted as valid
+literals; node member names are reserved together; MOA014 counts only schemas that generate a type
+(`DtoGenerator.GeneratesType`); absent optional file lists are `null` in factory inputs. Each was
+reproduced on `f985648` (CS1620, CS0411, CS1021/`NaN`, CS9035, keyword parse errors, CS0102,
+`IReadOnlyList<IFormFile>` sliced into `IFormFil`; the HTTP tests returned 200 without required fields
+and called the factory from a route-group filter) and passes after the fix.
+
+**JIT validation of fallback forms.** Moving the complex-form mapping into the regular phase hid it from
+the validation generator: on `feat/128-aot-library-validation` (before) a form with an array of mapped
+objects and a mapped type that falls back (optional `init`-only member) were both rejected with `400`
+for an overlong field under `AddValidation()`; on `f985648` (after) both returned `200`
+(`ValidationTests`, two-phase; single phase validates neither, before or after). With the Request
+Delegate Generator enabled (`ValidationTests.Rdg`), before: validated, with two `RDG003` build warnings;
+after: not validated, no warnings.
+
+Fix: when the Request Delegate Generator does not run, the complex mapping is emitted in the early phase
+again (inline, as before work package D), so the validation generator sees it: `400` restored on net10.0
+and net11.0, both binders' suites green, no suppression and no new API. When it runs, the mapping stays in
+the regular phase (no `RDG003`) and `AddValidation()` does not validate fallback forms; this is pinned by a
+test. Rejected alternative: marking the `Runtime` binding models `[ValidatableType]` restores validation
+everywhere (verified net10.0/net11.0 without RDG), but the attribute is experimental in .NET 10
+(`ASP0029`) and the .NET 11 analyzer reports `ASP0037` ("no effect in generated code", untrue for
+pre-compilation output), so it needs two local suppressions in generated code. **Maintainer decision
+(review of #169):** keep the framework fallback, do not add the experimental `[ValidatableType]`
+suppressions, and widen MOA029 to two-phase JIT builds in which the Request Delegate Generator runs
+(`EnableRequestDelegateGenerator=true`, also in a class library that sets it) with a message distinct from the
+native one: the operation runs, but `AddValidation()` does not validate it. JIT builds without the
+Request Delegate Generator validate the fallback and report nothing (`MultipartRuntimeBindingTests`
+covers RDG on, off, library and design-time cases). The `.Rdg` test fixtures, which test that gap on
+purpose, expect MOA029 in their project files.
+
+**Validation.** Top-level constructed values are public get-only properties of the binding model, so
+with two-phase generation `AddValidation()` validates the consumer type's own attributes (keys such as
+`Contact.Name`); verified on JIT (ValidationTests, with and without RDG) and natively. Contract
+constraints of a mapped component are not generated, as before (the CLR type owns them).
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| `Generator.Tests` (Roslyn 4.11, single phase) / `Generator.PreCompilationTests` (two-phase), net10 + net11 | passed, including `MultipartRuntimeBindingTests`: construction, fallback reasons, MOA029 under PublishAot/PublishTrimmed (not design-time) and, with a validation-loss message, under two-phase JIT builds with the Request Delegate Generator (not without it), library limitation, Endpoints layer constructing types mapped in its Contracts layer, generated-enum members without pre-compilation |
+| `FormBindingTests` / `.Rdg`, net10 + net11, two-phase and `-p:MinimalOpenApiPreCompilation=false` | passed: constructed objects, nested nodes, collections, initializer preservation, construct-once, malformed/empty/repeated values, required nodes, fallback forms; `/forms/constructed` intercepted |
+| `ValidationTests` / `.Rdg`, net10 + net11, both orchestrations | passed: `[StringLength]`/`[Range]` of `ProfileCard` reported as `Profile.Name`/`Profile.Age`; factory-created `PassCard` validated by `[StringLength]` and `IValidatableObject` (`Pass.Code`) |
+| `MappedFactoryTests` (both generator suites), net10 + net11 | passed: input generated and factory called, no input without the interface, input mismatch fallback, MOA014 collision fallback, Endpoints layer using the Contracts input, incremental run picking up a newly added interface |
+| `FormBindingTests` / `.Rdg` factory cases, both orchestrations | passed: explicit static `Create`, defaults applied by the factory, collection factory (`Tally` from `int[]`), missing required input rejected without calling `Create`, constructed once per request with an application route-group filter calling `GetHandlerArgument`; `/forms/factory` intercepted (7/9 at the time) |
+| `scripts/verify-rdg-interceptions.py` | now also counts `*.MappedForms.g.cs` mappings, which are never intercepted: `FormBindingTests.Rdg` reported 7/9 and failed (two runtime-bound fixture forms; 8/10 after the #169 review added `/forms/members`); native smoke 7/7 |
+| `scripts/smoke-test-native.sh` (package `0.0.0-phase5.d2`), net10 + net11 | passed with `--warnaserror` and ILLink/ILC warnings as errors: `POST /forms/contacts` constructs `ContactCard` (initializer kept), fills a `List<int>` subclass, creates `PassCard` through its explicit factory, rejects malformed and missing required values (including `pass.code`) with 400, and with `AddValidation()` rejects `Contact.Name` longer than 5 and a factory-created `Pass.Code` longer than 3 |
+| `dotnet build --warnaserror` | passed; the two `RDG003` warnings of the mapped multipart fixture are gone |
+
+The fallback's JIT behaviour is the framework's: no initializer values, and a model the mapper could
+not fully bind is dropped, so its required check reports the mapped field (`errors:to`) rather than
+the malformed member. That is unchanged from earlier versions; it is why constructible types are preferred.
+
+### Decisions for the maintainer
+
+1. **Factory scope.** The factory is implemented as approved in the handover. Open points: the factory
+   applies to multipart forms only (JSON bodies of mapped types keep System.Text.Json); `Create`
+   exceptions surface as 500; the interface is available on .NET 10+ only (static abstract members).
+2. **MOA029 severity.** Decided (fail early): an error under `PublishAot`/`PublishTrimmed`, like MOA027 and
+   MOA028; the JIT warning about lost validation when the Request Delegate Generator runs stays a warning.
+3. **Missing values.** Implemented as "optional settable members are assigned only when posted";
+   optional `init`-only members are not supported conventionally (fallback). This avoids both
+   exponential generation and double construction.
+4. **Indexed object arrays.** Kept JIT-only through the fallback (MOA029), with no custom indexed binder.
 
 ## Warning inventory and remaining correctness work
 
@@ -538,11 +658,11 @@ Keep mapped construction in a dedicated PR after its design is approved. No main
 available at the requested checkpoint; that is not approval of the factory proposal. Independent
 validation/warning fixes can proceed without finalizing that API. Still required:
 
-- Factory and convention implementation, failure caching, diagnostics and all requested construction cases.
+- Factory escape hatch (convention, fallback and MOA029 are implemented by work package D).
 - Full-matrix validation certification beyond the focused exact-int64/string/array gate.
 - Native Contracts/Endpoints, `Generate="Both"` library and multiple-library host certification;
   RDG must run in the projects compiling mappings, independently of the host's property values.
-- Native enums/unions, mapped multipart/file/array behavior, antiforgery, filters, custom JSON options,
+- Native enums/unions, file/array behavior (constructed mapped multipart is covered by work package D), antiforgery, filters, custom JSON options,
   all supported compiler hosts and trimmed execution.
 - Resolve/report package/framework blockers above, then green CI on the latest production PR heads.
 
