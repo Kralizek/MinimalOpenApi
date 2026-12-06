@@ -40,6 +40,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private const string OutputTypeKey = "build_property.OutputType";
     private const string IsTestProjectKey = "build_property.IsTestProject";
     private const string PreCompilationKey = "build_property.MinimalOpenApiPreCompilation";
+    private const string EmitUnionPolyfillsKey = "build_property.MinimalOpenApiEmitUnionPolyfills";
     private const string PublishAotKey = "build_property.PublishAot";
     private const string EnableRequestDelegateGeneratorKey = "build_property.EnableRequestDelegateGenerator";
     private const string DesignTimeBuildKey = "build_property.DesignTimeBuild";
@@ -261,7 +262,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             var duplicates = pipeline.Left.Right;
 
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
-                supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts);
+                supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
+                emitUnionPolyfills: mode.EmitUnionPolyfills);
 
             if (!mode.TwoPhase)
             {
@@ -306,17 +308,17 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
             .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions.Combine(hasJsonSerializerContext)))
-            .Combine(orchestration.Select(static (mode, _) => mode.TwoPhase))
+            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.EmitUnionPolyfills)))
             .Combine(rootNamespace);
 
         PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
         {
-            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), twoPhase), _) = pair;
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, emitUnionPolyfills)), _) = pair;
             if (!twoPhase)
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
-                includeRegistration: false, emitJsonContexts: hasJsonContexts);
+                includeRegistration: false, emitJsonContexts: hasJsonContexts, emitUnionPolyfills: emitUnionPolyfills);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
         });
     }
@@ -336,7 +338,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         ResolvedTypeMappings typeMappings,
         bool supportsJsonUnions,
         bool includeRegistration,
-        bool emitJsonContexts)
+        bool emitJsonContexts,
+        bool emitUnionPolyfills)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
@@ -349,7 +352,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 supportsJsonUnions, includeRegistration, emitJsonContexts);
         }
 
-        if (needsUnionPolyfills)
+        if (emitUnionPolyfills && needsUnionPolyfills)
             output.AddSource(UnionPolyfillsHintName, UnionPolyfillsSource);
 
         return output;
@@ -476,22 +479,25 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     /// <param name="TwoPhase">Whether the two-phase orchestration runs: available and not disabled with <c>MinimalOpenApiPreCompilation=false</c>.</param>
     /// <param name="RequestsRequestDelegateGenerator">Whether the project sets <c>PublishAot</c> or <c>EnableRequestDelegateGenerator</c>.</param>
     /// <param name="IsDesignTimeBuild">Whether the options come from an IDE design-time build.</param>
-    private sealed record Orchestration(bool PreCompilationAvailable, bool TwoPhase, bool RequestsRequestDelegateGenerator, bool IsDesignTimeBuild)
+    /// <param name="EmitUnionPolyfills">Whether to supply the .NET 10 compiler marker types when generating unions.</param>
+    private sealed record Orchestration(bool PreCompilationAvailable, bool TwoPhase, bool RequestsRequestDelegateGenerator, bool IsDesignTimeBuild, bool EmitUnionPolyfills)
     {
         public static Orchestration From(bool preCompilationAvailable, AnalyzerConfigOptions options)
         {
             options.TryGetValue(PreCompilationKey, out var preCompilation);
+            options.TryGetValue(EmitUnionPolyfillsKey, out var emitUnionPolyfills);
             options.TryGetValue(PublishAotKey, out var publishAot);
             options.TryGetValue(EnableRequestDelegateGeneratorKey, out var requestDelegateGenerator);
             options.TryGetValue(DesignTimeBuildKey, out var designTimeBuild);
-            var disabled = string.Equals(preCompilation?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
             return new Orchestration(
                 preCompilationAvailable,
-                preCompilationAvailable && !disabled,
+                preCompilationAvailable && !IsFalse(preCompilation),
                 IsTrue(publishAot) || IsTrue(requestDelegateGenerator),
-                IsTrue(designTimeBuild));
+                IsTrue(designTimeBuild),
+                !IsFalse(emitUnionPolyfills));
 
             static bool IsTrue(string? value) => string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            static bool IsFalse(string? value) => string.Equals(value?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
         }
     }
 
