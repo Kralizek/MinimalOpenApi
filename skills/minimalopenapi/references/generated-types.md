@@ -57,7 +57,7 @@ Generated names are scoped and deterministic, but **inspect generated C# before 
 This recommendation concerns **JSON** request/response schemas. Multipart form arrays of objects and dictionaries remain unsupported (MOA011), even though JSON inline arrays of objects work.
 
 Typical mappings:
-- Path parameters become direct handler parameters; query, header, and cookie parameters appear in nested `Parameters` records. Cookie binding needs application-specific access.
+- Path parameters become direct handler parameters; query, header, and cookie parameters appear in nested `Parameters` records. Scalar cookie parameters bind only from the authored HTTP cookie name.
 - Inline body objects become nested `Request` records; component object schemas become contracts; string enums become C# enums that read and write the authored values (also reading C# names), including in route, query, header and form inputs; `allOf` object branches flatten.
 - `readOnly` / `writeOnly` may yield separate `*Request` and `*Response` contracts.
 - JSON and `application/problem+json` responses yield status-specific result types. A single distinct effective type yields one result, multiple yield `Results<...>`.
@@ -75,4 +75,4 @@ One concrete handler per operation, and at most one concrete `<OperationId>Endpo
 
 To inspect emitted files, enable Roslyn emission using `EmitCompilerGeneratedFiles` and `CompilerGeneratedFilesOutputPath` as described in [the upstream README](https://github.com/Kralizek/MinimalOpenApi/blob/master/README.md#inspecting-generated-source). Exclude emitted files from `Compile` to avoid compiling duplicates.
 
-ASP.NET Core does not automatically execute generated `DataAnnotations` validation; an application opts in with `builder.Services.AddValidation()` (see [feature support](feature-support.md)). Configure antiforgery, request limits, authentication, and storage policies in application code.
+Generated `DataAnnotations` are enforced by ASP.NET Core when validation is registered and the generator uses two phases (see [feature support](feature-support.md) for framework-specific registration). Configure antiforgery, request limits, authentication, and storage policies in application code.

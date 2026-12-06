@@ -1,0 +1,17 @@
+openapi: "3.0.3"
+info: { title: Reflection-free validation problems, version: "1" }
+paths:
+  /validated:
+    post:
+      operationId: validateName
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 20 }
+      responses:
+        "204": { description: Accepted. }

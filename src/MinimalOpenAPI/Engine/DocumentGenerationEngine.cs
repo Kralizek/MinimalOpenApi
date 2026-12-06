@@ -502,11 +502,24 @@ internal static class DocumentGenerationEngine
                     DiagnosticDescriptors.UnresolvedSchemaReference,
                     CreateOpenApiLocation(openApiFilePath),
                     reference,
-                    openApiFilePath));
+                    openApiFilePath,
+                    "MinimalOpenAPI supports only references to schemas declared in the same document under components/schemas; external and remote schema references are not supported"));
             }
 
             return false;
         }
+
+        var aliasCycles = SchemaReferenceValidator.FindAliasCycles(doc.Schemas);
+        foreach (var cycle in aliasCycles)
+            output.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnresolvedSchemaReference,
+                CreateOpenApiLocation(openApiFilePath),
+                cycle,
+                openApiFilePath,
+                "This alias chain is cyclic. End the chain with a concrete schema"));
+
+        if (aliasCycles.Count > 0)
+            return false;
 
         var unresolvedResponseReferences = doc.Operations
             .SelectMany(op => op.Responses
@@ -615,6 +628,50 @@ internal static class DocumentGenerationEngine
                 DiagnosticDescriptors.MissingJsonUnionSupport,
                 CreateOpenApiLocation(openApiFilePath)));
             return false;
+        }
+
+        if (input.Layers.HasFlag(GenerationLayers.Endpoints))
+        {
+            var references = directionality.References(SchemaGenerationScope.Neutral);
+            var cookieBinding = operations.Any(op => op.Parameters.Any(p => p.Location == ParameterLocation.Cookie))
+                ? EnumBindingEmitter.Create(doc.Schemas, directionality, contractsNamespace)
+                : null;
+            var hasInvalidParameters = false;
+            foreach (var operation in operations)
+            {
+                foreach (var parameter in operation.Parameters)
+                {
+                    if (parameter.Location == ParameterLocation.Cookie)
+                    {
+                        if (cookieBinding is not null && !cookieBinding.CanBindCookie(parameter.Schema, references))
+                        {
+                            hasInvalidParameters = true;
+                            output.ReportDiagnostic(Diagnostic.Create(
+                                DiagnosticDescriptors.UnsupportedCookieParameter, CreateOpenApiLocation(openApiFilePath),
+                                parameter.Name, operation.OperationId));
+                        }
+                        continue;
+                    }
+
+                    if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header)
+                        || parameter.Schema.Reference is null)
+                        continue;
+
+                    var typeName = TypeMapper.MapSchema(parameter.Schema, nullable: true,
+                        contractsNamespace: contractsNamespace, resolveReference: references);
+                    if (HandlerBaseGenerator.GetReferencedParameterDefault(parameter, typeName, references).Error is not { } error)
+                        continue;
+
+                    hasInvalidParameters = true;
+                    output.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.UnsupportedReferencedParameterDefault,
+                        CreateOpenApiLocation(openApiFilePath),
+                        parameter.Name, operation.OperationId, openApiFilePath, error));
+                }
+            }
+
+            if (hasInvalidParameters)
+                return false;
         }
 
         plan = new DocumentPlan(input, operations, contractsNamespace, schemaNameMap, directionality, unionAnalysis, handlerResponses, mappedTypes);

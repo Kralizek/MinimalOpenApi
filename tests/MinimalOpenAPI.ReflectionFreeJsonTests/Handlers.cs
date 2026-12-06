@@ -29,17 +29,17 @@ public sealed class GetStatusHandler : GetStatusEndpointBase
 
 public sealed class SetPetHandler : SetPetEndpointBase
 {
-    public override Task<Ok<Pet>> HandleAsync(Pet request, CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(request));
+    public override Task<Ok<Pet?>> HandleAsync(Pet request, CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<Pet?>(request));
 }
 
 public sealed class GetMoneyHandler : GetMoneyEndpointBase
 {
-    public override Task<Ok<Money>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(new Money(12.5m)));
+    public override Task<Ok<Money?>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<Money?>(new Money(12.5m)));
 }
 
 public sealed class GetTagHandler : GetTagEndpointBase
 {
-    public override Task<Ok<Tag>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(new Tag { Name = "red" }));
+    public override Task<Ok<Tag?>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<Tag?>(new Tag { Name = "red" }));
 }
 
 public sealed class GetDayHandler : GetDayEndpointBase
@@ -56,6 +56,12 @@ public sealed class CreateOrderHandler : CreateOrderEndpointBase
             "taken" => new ConflictProblem(new ConflictResponse { ConflictingId = "taken" }),
             _ => TypedResults.Created($"/orders/{request.Id}", request),
         });
+}
+
+public sealed class AcceptRequiredNullableHandler : AcceptRequiredNullableEndpointBase
+{
+    public override Task<Ok<DirectionalDetailResponse>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(new DirectionalDetailResponse { Input = request.Detail.Input, Output = request.Label }));
 }
 
 public sealed class GetIdHandler : GetIdEndpointBase

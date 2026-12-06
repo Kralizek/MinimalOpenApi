@@ -4,6 +4,35 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 
 internal static class SchemaReferenceValidator
 {
+    public static IReadOnlyList<string> FindAliasCycles(IReadOnlyDictionary<string, OpenApiSchema> components)
+    {
+        var completed = new HashSet<string>(StringComparer.Ordinal);
+        var cycles = new List<string>();
+        foreach (var component in components.Keys.OrderBy(static name => name, StringComparer.Ordinal))
+        {
+            var path = new List<string>();
+            var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+            var current = component;
+            while (!completed.Contains(current) && components.TryGetValue(current, out var schema)
+                   && schema.Reference is { } target)
+            {
+                if (positions.TryGetValue(current, out var start))
+                {
+                    cycles.Add(string.Join(" -> ", path.Skip(start).Concat([current])));
+                    break;
+                }
+
+                positions.Add(current, path.Count);
+                path.Add(current);
+                current = target;
+            }
+
+            completed.UnionWith(path);
+        }
+
+        return cycles;
+    }
+
     public static IReadOnlyList<string> FindUnresolvedReferences(OpenApiDocument document)
     {
         var unresolved = new HashSet<string>(StringComparer.Ordinal);

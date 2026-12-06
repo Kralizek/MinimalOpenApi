@@ -19,9 +19,40 @@ internal sealed record MappedClrType(string TypeName, bool IsValueType, bool IsS
     private const string JsonConverterAttributeName = "System.Text.Json.Serialization.JsonConverterAttribute";
     private const string JsonStringEnumConverterName = "System.Text.Json.Serialization.JsonStringEnumConverter";
 
+    /// <summary>Whether the cookie binder can parse this type; unknown until its symbol is available.</summary>
+    public bool? SupportsCookieBinding { get; init; }
+
     /// <summary>Describes <paramref name="type"/> as a mapped CLR type.</summary>
     public static MappedClrType FromSymbol(ITypeSymbol type)
-        => new(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.IsValueType, IsStringEnumType(type));
+        => new(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.IsValueType, IsStringEnumType(type))
+        {
+            SupportsCookieBinding = type is INamedTypeSymbol named && SupportsCookieParser(named),
+        };
+
+    private static bool SupportsCookieParser(INamedTypeSymbol type)
+    {
+        if (type.SpecialType is SpecialType.System_String or SpecialType.System_Boolean)
+            return true;
+
+        for (var declaring = type; declaring is not null; declaring = declaring.BaseType)
+        {
+            foreach (var method in declaring.GetMembers("TryParse").OfType<IMethodSymbol>())
+            {
+                if (!method.IsStatic || method.IsAbstract || method.IsGenericMethod
+                    || method.DeclaredAccessibility != Accessibility.Public || method.ReturnType.SpecialType != SpecialType.System_Boolean
+                    || method.Parameters is not [var raw, var provider, var result])
+                    continue;
+
+                if (raw is { RefKind: RefKind.None, Type.SpecialType: SpecialType.System_String }
+                    && provider.RefKind == RefKind.None
+                    && provider.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.IFormatProvider"
+                    && result.RefKind == RefKind.Out && SymbolEqualityComparer.Default.Equals(result.Type, type))
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsStringEnumType(ITypeSymbol type)
         => type.TypeKind == TypeKind.Enum

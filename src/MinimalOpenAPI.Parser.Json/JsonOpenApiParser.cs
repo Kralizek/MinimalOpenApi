@@ -80,12 +80,31 @@ public sealed class JsonOpenApiParser : IOpenApiParser
 
     private static OpenApiSchema ExtractSchema(JsonObject node)
     {
+        if (node.Root is JsonObject root
+            && GetNullableReference(node, ParseVersion(GetString(root, "openapi"))) is { } nullableReference)
+        {
+            return new OpenApiSchema
+            {
+                Reference = ResolveRef(nullableReference),
+                RawReference = nullableReference,
+                Nullable = true,
+                ReadOnly = GetBool(node, "readOnly"),
+                WriteOnly = GetBool(node, "writeOnly"),
+                Default = GetDefaultAsString(node),
+                DefaultKind = GetDefaultKind(node),
+                HasNonScalarDefault = HasNonScalarDefault(node)
+            };
+        }
+
         var refValue = GetString(node, "$ref");
         if (refValue is not null)
             return new OpenApiSchema
             {
                 Reference = ResolveRef(refValue),
                 RawReference = refValue,
+                Default = AllowsSchemaReferenceSiblings(node) ? GetDefaultAsString(node) : null,
+                DefaultKind = AllowsSchemaReferenceSiblings(node) ? GetDefaultKind(node) : null,
+                HasNonScalarDefault = AllowsSchemaReferenceSiblings(node) && HasNonScalarDefault(node),
                 OneOf = ExtractCompositionSchemas(node, "oneOf"),
                 AnyOf = ExtractCompositionSchemas(node, "anyOf")
             };
@@ -149,12 +168,45 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             Pattern = GetString(node, "pattern"),
             Minimum = GetNullableDouble(node, "minimum"),
             Maximum = GetNullableDouble(node, "maximum"),
+            MinimumLiteral = GetNumericLiteral(node, "minimum"),
+            MaximumLiteral = GetNumericLiteral(node, "maximum"),
             MinItems = GetNullableInt(node, "minItems"),
             MaxItems = GetNullableInt(node, "maxItems"),
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node),
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
-            Default = GetDefaultAsString(node)
+            Default = GetDefaultAsString(node),
+            DefaultKind = GetDefaultKind(node),
+            HasNonScalarDefault = HasNonScalarDefault(node)
         };
+    }
+
+    private static string? GetNullableReference(JsonObject node, Version? version)
+    {
+        if (version is not { Major: 3, Minor: 0 or 1 })
+            return null;
+
+        var composition = version.Minor == 0 ? "allOf" : "anyOf";
+        if (GetArray(node, composition) is not { } alternatives)
+            return null;
+
+        foreach (var entry in node)
+        {
+            if (entry.Key != composition && entry.Key is not
+                ("title" or "description" or "readOnly" or "writeOnly" or "default" or "example" or "examples" or "deprecated")
+                && !(version.Minor == 0 && entry.Key == "nullable")
+                && !entry.Key.StartsWith("x-", StringComparison.Ordinal))
+                return null;
+        }
+
+        if (version.Minor == 0)
+            return GetBool(node, "nullable") && alternatives.Count == 1 && alternatives[0] is JsonObject { Count: 1 } target
+                ? GetString(target, "$ref") : null;
+
+        return alternatives.Count == 2 && alternatives[0] is JsonObject { Count: 1 } first
+            && alternatives[1] is JsonObject { Count: 1 } second
+            ? (GetString(first, "type") == "null" ? GetString(second, "$ref")
+                : GetString(second, "type") == "null" ? GetString(first, "$ref") : null)
+            : null;
     }
 
     private static List<OpenApiSchema> ExtractAllOfSchemas(JsonObject node)
@@ -611,6 +663,11 @@ public sealed class JsonOpenApiParser : IOpenApiParser
         return value.GetValueKind() == JsonValueKind.Number ? value.GetValue<double>() : null;
     }
 
+    private static string? GetNumericLiteral(JsonObject node, string key)
+        => node.TryGetPropertyValue(key, out var value) && value?.GetValueKind() == JsonValueKind.Number
+            ? value.ToJsonString()
+            : null;
+
     private static JsonObject? GetObject(JsonObject node, params string[] path)
     {
         JsonNode? current = node;
@@ -627,6 +684,21 @@ public sealed class JsonOpenApiParser : IOpenApiParser
         if (!node.TryGetPropertyValue(key, out var value)) return null;
         return value as JsonArray;
     }
+
+    private static bool AllowsSchemaReferenceSiblings(JsonObject node)
+        => node.ContainsKey("default") && node.Root is JsonObject root
+            && ParseVersion(GetString(root, "openapi")) is { Major: 3, Minor: 1 };
+
+    private static bool HasNonScalarDefault(JsonObject node)
+        => node.TryGetPropertyValue("default", out var value) && value is null or JsonArray or JsonObject;
+
+    private static SchemaDefaultKind? GetDefaultKind(JsonObject node) => node["default"]?.GetValueKind() switch
+    {
+        JsonValueKind.String => SchemaDefaultKind.String,
+        JsonValueKind.Number => SchemaDefaultKind.Number,
+        JsonValueKind.True or JsonValueKind.False => SchemaDefaultKind.Boolean,
+        _ => null
+    };
 
     private static string? GetDefaultAsString(JsonObject node)
     {

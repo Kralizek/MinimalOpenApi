@@ -10,8 +10,17 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <RootNamespace>MinimalOpenAPI.ValidationTests</RootNamespace>
+    <!--
+      On .NET 10 this library deliberately does not call AddValidation(): it is the negative control for endpoints
+      mapped in a class library (MOA031 reports exactly that). On .NET 11 its generated registration validates them.
+    -->
+    <NoWarn>$(NoWarn);MOA031</NoWarn>
   </PropertyGroup>
 
+  <!-- The library-only opt-out variant of MinimalOpenAPI.ValidationTests (see its project file). -->
+  <PropertyGroup Condition="'$(ValidationTestsLibraryRegistration)' == 'false'">
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
+  </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

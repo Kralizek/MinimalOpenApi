@@ -391,7 +391,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 
 ## Other runtime limitations
 
-- Runtime `DataAnnotations` validation is not automatically executed by ASP.NET Core Minimal APIs. With `builder.Services.AddValidation()` and two-phase generation, ASP.NET Core enforces the generated constraints on JSON bodies, query/header parameters and multipart fields before the handler runs, on .NET 10 and .NET 11. Not validated: single-phase generation, endpoints mapped in a referenced class library (an ASP.NET Core limitation), and path parameters. Error keys are C# property names (`Details_Name` for the multipart field `details.name`). Do not add a custom validation framework to work around these; document the gap instead.
+- With two-phase generation, ASP.NET Core validates JSON bodies, query/header parameters and multipart fields before the handler runs. On .NET 10, call `AddValidation()` exactly once in each endpoint-owning project (and invoke that registration from the host). On .NET 11, each endpoint-generating project registers automatically through `AddMinimalOpenApi()` unless it sets `MinimalOpenApiValidationRegistration=false`. This does not disable explicit calls or another project's registration. Single-phase generated endpoints and path constraints are not validated. Framework error keys use CLR names (`Details_Name` for `details.name`); document limitations rather than adding a custom validation framework.
 - Cookie parameters require application-specific binding or `HttpContext` access.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.

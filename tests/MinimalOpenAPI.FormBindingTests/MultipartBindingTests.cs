@@ -130,7 +130,11 @@ public sealed class MultipartBindingTests
     [TestCase(Form.Valid + "&tags=a&tags=", "tags=['a','']")]
     [TestCase(Form.Valid + "&state=", "state=null")]
     [TestCase(Form.Valid + "&details.kind=", "details=n/null/null")]
+#if !NET11_0_OR_GREATER
+    // A present empty required string passes the required-field check; on .NET 11 the generated validation
+    // registration then rejects it for minLength (see RejectedForms_NeverReachTheHandler).
     [TestCase("title=&count=3&@document=d.bin&details.name=n", "title=;display-name=null")]
+#endif
     [TestCase("title=Hi&count=3&@document=d.bin&details.name=", "details=/null/null")]
     public async Task AcceptedForms_ReachTheHandlerWithTheBoundValues(string form, string expected)
     {
@@ -178,6 +182,11 @@ public sealed class MultipartBindingTests
     [TestCase(Form.Valid + "&details.level=1&details.level=2", "400 errors:details.level")]
     [TestCase(Form.Valid + "&state=delivered&state=in-transit", "400 errors:state")]
     [TestCase("", "400")]
+#if NET11_0_OR_GREATER
+    // Automatic validation registration on .NET 11 (#168): an empty title is present but violates minLength: 2.
+    // ASP.NET Core validation keys the error by the CLR property name.
+    [TestCase("title=&count=3&@document=d.bin&details.name=n", "400 errors:Title")]
+#endif
     public async Task RejectedForms_NeverReachTheHandler(string form, string expected)
     {
         var calls = HandlerCalls.Count(nameof(SubmitAllEndpoint));
