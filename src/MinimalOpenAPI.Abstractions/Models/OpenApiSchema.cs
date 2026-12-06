@@ -24,7 +24,7 @@ public sealed class OpenApiSchema
 
     /// <summary>
     /// The name of a component schema referenced via <c>$ref</c> (e.g. <c>TodoItem</c>).
-    /// When set, all other fields are ignored.
+    /// A normalized nullable reference can also carry nullability and annotations from its wrapper.
     /// </summary>
     public string? Reference { get; init; }
 
@@ -78,8 +78,14 @@ public sealed class OpenApiSchema
     /// <summary>Inclusive lower bound for an <c>integer</c> or <c>number</c>-typed schema (<c>minimum</c> keyword).</summary>
     public double? Minimum { get; init; }
 
+    /// <summary>The authored numeric text of <c>minimum</c>, retained for exact integral validation.</summary>
+    public string? MinimumLiteral { get; init; }
+
     /// <summary>Inclusive upper bound for an <c>integer</c> or <c>number</c>-typed schema (<c>maximum</c> keyword).</summary>
     public double? Maximum { get; init; }
+
+    /// <summary>The authored numeric text of <c>maximum</c>, retained for exact integral validation.</summary>
+    public string? MaximumLiteral { get; init; }
 
     /// <summary>Minimum number of items for an <c>array</c>-typed schema (<c>minItems</c> keyword).</summary>
     public int? MinItems { get; init; }

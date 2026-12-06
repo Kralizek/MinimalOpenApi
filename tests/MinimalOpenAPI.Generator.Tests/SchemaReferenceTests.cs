@@ -9,6 +9,75 @@ public sealed class SchemaReferenceTests
     private const string LocalType = "global::TestProject.Openapi.Contracts.Item";
 
     [Test]
+    public void Enum_alias_chain_uses_the_canonical_enum_inside_a_union()
+    {
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                State: { type: string, enum: [in-transit, delivered] }
+                StateAlias: { $ref: '#/components/schemas/State' }
+                PublicState: { $ref: '#/components/schemas/StateAlias' }
+                Outcome:
+                  oneOf:
+                    - $ref: '#/components/schemas/PublicState'
+                    - type: boolean
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", spec)], includeJsonUnionReference: true);
+
+        Assert.That(result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Is.Empty);
+        var dtos = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        Assert.That(dtos, Does.Contain("union Outcome(State, bool)")
+            .And.Not.Contain("record StateAlias").And.Not.Contain("record PublicState"));
+    }
+
+    [Test]
+    public void Enum_alias_chain_uses_the_canonical_enum_in_a_JSON_DTO()
+    {
+        const string spec = """
+            {
+              "openapi": "3.1.0",
+              "components": {"schemas": {
+                "State": {"type": "string", "enum": ["in-transit", "delivered"]},
+                "StateAlias": {"$ref": "#/components/schemas/State"},
+                "PublicState": {"$ref": "#/components/schemas/StateAlias"},
+                "Parcel": {
+                  "type": "object",
+                  "required": ["state"],
+                  "properties": {"state": {"$ref": "#/components/schemas/PublicState"}}
+                }
+              }}
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.json", spec)]);
+
+        Assert.That(result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        var dtos = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        Assert.That(dtos, Does.Contain("public required State State { get; init; }")
+            .And.Not.Contain("record StateAlias").And.Not.Contain("record PublicState"));
+    }
+
+    [Test]
+    public void Cyclic_schema_aliases_report_an_actionable_MOA017()
+    {
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                First: { $ref: '#/components/schemas/Second' }
+                Second: { $ref: '#/components/schemas/First' }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", spec)]);
+
+        Assert.That(result.Diagnostics.Single(d => d.Id == "MOA017").GetMessage(),
+            Does.Contain("First -> Second -> First").And.Contain("concrete schema"));
+    }
+
+    [Test]
     public async Task Json_external_schema_reference_is_preserved_and_reported()
     {
         const string reference = "other.yaml#/components/schemas/Item";

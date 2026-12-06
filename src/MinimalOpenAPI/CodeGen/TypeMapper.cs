@@ -283,6 +283,8 @@ internal static class TypeMapper
 
         if (schema.Reference is not null)
         {
+            nullable |= schema.Nullable;
+
             // A component mapped to an existing CLR type (<MinimalOpenApiType>) is that type, in every
             // scope; usage-site nullability still applies (Nullable<T> for value types).
             if (resolveReference?.ResolveMapped(schema.Reference) is { } mapped)

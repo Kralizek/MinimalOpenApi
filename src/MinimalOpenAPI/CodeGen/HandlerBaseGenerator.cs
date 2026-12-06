@@ -334,6 +334,8 @@ internal static class HandlerBaseGenerator
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"        [global::System.Text.Json.Serialization.JsonPropertyName(\"{propName}\")]");
+            if (isRequired && nullable)
+                sb.AppendLine("        [global::System.Text.Json.Serialization.JsonRequired]");
 
             foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "        "))
                 sb.AppendLine(attr);
@@ -698,12 +700,22 @@ internal static class HandlerBaseGenerator
         sb.AppendLine("        {");
         sb.AppendLine($"            httpContext.Response.StatusCode = {statusCodeExpression};");
         sb.AppendLine();
+        sb.AppendLine("            var options = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions");
+        sb.AppendLine("                .GetService<global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>>(httpContext.RequestServices)");
+        sb.AppendLine("                ?.Value.SerializerOptions ?? new global::Microsoft.AspNetCore.Http.Json.JsonOptions().SerializerOptions;");
+        sb.AppendLine($"            var jsonTypeInfo = GetJsonTypeInfo<{payloadType}>(options);");
+        sb.AppendLine();
         sb.AppendLine("            return global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync(");
         sb.AppendLine("                httpContext.Response,");
         sb.AppendLine("                Value,");
-        sb.AppendLine("                options: null,");
+        sb.AppendLine("                jsonTypeInfo,");
         sb.AppendLine("                contentType: \"application/problem+json\");");
         sb.AppendLine("        }");
+        sb.AppendLine();
+        // typeof(T) in a generic method: a nullable reference annotation (Dictionary<string, string>?) cannot appear in a
+        // typeof expression (CS8639), while Nullable<T> of a value-type payload keeps its own metadata.
+        sb.AppendLine("        private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetJsonTypeInfo<T>(global::System.Text.Json.JsonSerializerOptions options)");
+        sb.AppendLine("            => (global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));");
         sb.AppendLine("    }");
     }
 

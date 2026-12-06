@@ -502,11 +502,24 @@ internal static class DocumentGenerationEngine
                     DiagnosticDescriptors.UnresolvedSchemaReference,
                     CreateOpenApiLocation(openApiFilePath),
                     reference,
-                    openApiFilePath));
+                    openApiFilePath,
+                    "MinimalOpenAPI supports only references to schemas declared in the same document under components/schemas; external and remote schema references are not supported"));
             }
 
             return false;
         }
+
+        var aliasCycles = SchemaReferenceValidator.FindAliasCycles(doc.Schemas);
+        foreach (var cycle in aliasCycles)
+            output.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.UnresolvedSchemaReference,
+                CreateOpenApiLocation(openApiFilePath),
+                cycle,
+                openApiFilePath,
+                "This alias chain is cyclic. End the chain with a concrete schema"));
+
+        if (aliasCycles.Count > 0)
+            return false;
 
         var unresolvedResponseReferences = doc.Operations
             .SelectMany(op => op.Responses
