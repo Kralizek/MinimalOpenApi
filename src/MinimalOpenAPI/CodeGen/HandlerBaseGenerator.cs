@@ -337,7 +337,7 @@ internal static class HandlerBaseGenerator
             if (isRequired && nullable)
                 sb.AppendLine("        [global::System.Text.Json.Serialization.JsonRequired]");
 
-            foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "        "))
+            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), "        "))
                 sb.AppendLine(attr);
 
             if (nullable)

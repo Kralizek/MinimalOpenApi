@@ -204,7 +204,8 @@ components:
         level: { type: integer, format: int64, enum: [5, 10], minimum: 5, maximum: 10 }
         code: { type: string, pattern: 'b' }
         id: { type: string, format: uuid, maxLength: 36 }
-        numbers: { $ref: '#/components/schemas/Numbers' }
+        numbers: { $ref: '#/components/schemas/NumbersAlias' }
+    NumbersAlias: { $ref: '#/components/schemas/Numbers' }
     Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
     # Mapped to ProfileCard, whose own data annotations validate the constructed value.
     Profile:

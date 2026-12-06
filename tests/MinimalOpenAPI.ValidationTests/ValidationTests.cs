@@ -79,8 +79,6 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/filter?status=in-progress&term=ab&limit=99", "too-long"), "FilterEndpoint", "400 errors:Limit,Term,XTrace").SetName("Enum-bound grouped parameters");
         yield return new TestCaseData(Request.Get("/states/in-progress?term=ab"), "GetByStatusEndpoint", "400 errors:Term").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", InvalidUpload), "UploadEndpoint", "400 errors:Attachments,Count,Details_Name,Scores,Tags,Title").SetName("Multipart body");
-        // The multipart binding model takes the constraints of a referenced component (Numbers); a JSON body property
-        // declared as a reference does not (reported separately in #151).
         yield return new TestCaseData(Request.PostForm("/constraints", "big=-1&code=xyz&numbers=1&numbers=2&numbers=3"), "SubmitConstraintsEndpoint", "400 errors:Big,Code,Numbers").SetName("Multipart constraints");
         // The constructed value is validated with the mapped type's annotations (StringLength(5), Range(0, 150)).
         yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=toolong&profile.age=200"), "SubmitProfileEndpoint", "400 errors:Profile.Age,Profile.Name").SetName("Mapped multipart component");
@@ -88,7 +86,7 @@ public sealed class ValidationTests
             "SubmitOrderEndpoint", "400 errors:Reference,ReferenceCode").SetName("Complex multipart body and grouped query parameters");
         yield return new TestCaseData(Request.PostForm("/badges", "note=toolong&badge.label=toolong"),
             "SubmitBadgeEndpoint", "400 errors:Badge.Label,Note").SetName("Mapped multipart component bound by the complex form mapper");
-        yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code,Numbers").SetName("JSON constraints");
         yield return new TestCaseData(Request.PostForm("/constraints", "exact=9007199254740992&empty=0"), "SubmitConstraintsEndpoint", "400 errors:Empty,Exact").SetName("Multipart exact integer boundaries");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"exact":9007199254740995,"empty":1}"""), "CreateConstrainedEndpoint", "400 errors:Empty,Exact").SetName("JSON exact integer boundaries");
     }

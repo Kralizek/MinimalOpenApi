@@ -21,6 +21,24 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// </remarks>
 internal static class ValidationAttributeEmitter
 {
+    public static IEnumerable<string> GetPropertyAttributes(OpenApiSchema schema, SchemaReferenceResolver references, string indent)
+    {
+        if (schema.Reference is null || schema.Type is not null)
+            return GetAttributes(schema, indent);
+
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (schema.Reference is { } reference)
+        {
+            if (!visited.Add(reference) || references.ResolveMapped(reference) is not null
+                || references.ResolveAlias(reference) is not { } target)
+                return [];
+
+            schema = target;
+        }
+
+        return GetAttributes(schema, indent);
+    }
+
     public static void MarkValidatableType(StringBuilder sb)
     {
         // ASP0029: experimental in .NET 10. ASP0037: these generated models are emitted before validation generation.
