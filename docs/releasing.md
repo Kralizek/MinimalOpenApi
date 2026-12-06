@@ -73,7 +73,9 @@ Every workflow-driven release, including a dry run, performs the important relea
 4. run `scripts/validate-package.sh` against the produced package;
 5. run `bash scripts/test-packed-unions.sh` to test generated union endpoints against the exact package on .NET 10 and .NET 11;
 6. run `bash scripts/test-packed-smoke.sh "$EXPECTED_VERSION"`, also used by the package-consumption workflow. It restores the exact local package into a fresh NuGet cache, builds and publishes the non-union consumer, checks that its published schema is byte-identical and that it has no System.Text.Json 11 dependency, then builds, publishes and exercises the class-library host;
-7. run `bash scripts/test-packed-compatibility.sh` to compile the same v1.1.0 sample sources and contracts against the published 1.1.0 baseline and the exact release package, each in a fresh NuGet cache.
+7. fetch the `v1.1.0` tag and run `bash scripts/test-packed-compatibility.sh` to compile the same v1.1.0 sample sources and contracts against the published 1.1.0 baseline and the exact release package, each in a fresh NuGet cache. A pinned runtime API comparison allows only the removal of the accidentally exposed generator implementation type.
+
+The validation job records SHA-256 checksums for the package and symbol package before testing them. The publishing job downloads the specific validated workflow artifact and verifies both package hashes against that job's checksum manifest before publishing. It does not pack again.
 
 The package-layout and downstream-consumption checks are MOA-specific release gates. They intentionally remain in this repository rather than in the shared GitHub Actions.
 
