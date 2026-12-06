@@ -33,14 +33,17 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  packages: write
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
-  release:
-    name: Validate, pack, and publish
+  validate:
+    name: Pack and validate the release artifact
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      release-notes-start-tag: ${{ steps.version.outputs['release-notes-start-tag'] }}
+      artifact-id: ${{ steps.packages.outputs.artifact-id }}
+      checksums-sha256: ${{ steps.checksums.outputs.sha256 }}
 
     steps:
       - name: Validate release source
@@ -53,6 +56,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Fetch and verify the compatibility baseline tag
+        run: |
+          git fetch --no-tags origin refs/tags/v1.1.0:refs/tags/v1.1.0
+          git rev-parse --verify 'refs/tags/v1.1.0^{commit}'
 
       - name: Calculate release version
         id: version
@@ -86,10 +94,14 @@ jobs:
           CHANGELOG_NOTES: ${{ steps.changelog.outputs['notes-file'] }}
         run: bash .github/workflows/scripts/compose-release-notes.sh "$VERSION" "$CHANGELOG_NOTES" "$RUNNER_TEMP/release-notes.md"
 
-      - name: Setup .NET 10 runtime
+      - name: Setup .NET 10 runtime and compiler probes
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.100
+            10.0.404
+            10.0.x
+            11.0.100
 
       - name: Build and test
         uses: Kralizek/github-actions/actions/dotnet-build@v0.8
@@ -112,6 +124,14 @@ jobs:
             --configuration Release \
             --output ./artifacts
 
+      - name: Record staged package hashes
+        id: checksums
+        working-directory: artifacts
+        run: |
+          sha256sum -- *.nupkg *.snupkg > SHA256SUMS
+          cat SHA256SUMS
+          echo "sha256=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Validate package contents
         run: bash scripts/validate-package.sh ./artifacts
 
@@ -121,48 +141,57 @@ jobs:
       - name: Test reflection-free JSON endpoints against the packed package
         run: bash scripts/test-packed-reflection-free-json.sh
 
-      - name: Restore package-consumption smoke test
-        run: >-
-          dotnet restore sample/SmokeTest/SmokeTest.csproj
-          --force
-          --no-cache
-          --configfile sample/SmokeTest/nuget.config
-          -p:MinimalOpenAPIVersion=${{ steps.version.outputs.version }}
+      - name: Certify the packed JIT consumer matrix
+        id: jit
+        env:
+          MINIMALOPENAPI_JIT_EVIDENCE_DIR: ${{ runner.temp }}/jit-certification
+        run: bash scripts/test-packed-jit.sh
 
-      - name: Verify smoke test package version
+      - name: Upload failing JIT certification evidence
+        if: failure() && steps.jit.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: jit-certification-failure
+          path: ${{ runner.temp }}/jit-certification
+          if-no-files-found: warn
+
+      - name: Verify packed generator orchestration across SDKs
         env:
           EXPECTED_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          set -euo pipefail
-          jq -e --arg package "MinimalOpenAPI/$EXPECTED_VERSION" '.libraries[$package] != null' \
-            sample/SmokeTest/obj/project.assets.json >/dev/null
+          export MINIMALOPENAPI_PROBE_PACKAGE="artifacts/MinimalOpenAPI.$EXPECTED_VERSION.nupkg"
+          bash scripts/generator-orchestration-probe.sh "$RUNNER_TEMP/compiler-probe" 10.0.100 10.0.404 11.0.100
 
-      - name: Build package-consumption smoke test
+      - name: Test packed smoke consumers and published schema
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/test-packed-smoke.sh "$EXPECTED_VERSION"
+
+      - name: Compile unchanged v1.1.0 consumers against the packed package
+        run: bash scripts/test-packed-compatibility.sh
+
+      - name: Validation registration opt-out (host, library and both)
+        run: bash scripts/test-validation-registration.sh Release
+
+      - name: Verify staged package hashes after validation
+        working-directory: artifacts
+        env:
+          CHECKSUMS_SHA256: ${{ steps.checksums.outputs.sha256 }}
         run: |
-          dotnet build sample/SmokeTest/SmokeTest.csproj \
-            --no-restore \
-            --configuration Release \
-            --warnaserror
+          printf '%s  SHA256SUMS\n' "$CHECKSUMS_SHA256" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+          cp "$RUNNER_TEMP/release-notes.md" release-notes.md
 
-      - name: Publish package-consumption smoke test
-        run: |
-          dotnet publish sample/SmokeTest/SmokeTest.csproj \
-            --no-restore \
-            --configuration Release \
-            --output /tmp/minimalopenapi-smoke
-
-      - name: Verify authored schema in publish output
-        run: |
-          find /tmp/minimalopenapi-smoke/openapi/schemas -name 'openapi.yaml' \
-            | grep -q .
-
-      - name: Upload packages as workflow artifact
+      - name: Upload validated packages and release notes
+        id: packages
         uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
           path: |
             ./artifacts/*.nupkg
             ./artifacts/*.snupkg
+            ./artifacts/SHA256SUMS
+            ./artifacts/release-notes.md
           if-no-files-found: error
 
       - name: Dry-run release summary
@@ -176,19 +205,56 @@ jobs:
           echo "Changelog notes: ${{ steps.changelog.outputs.found == 'true' && steps.changelog.outputs.heading || 'none' }}"
           echo "Release notes intro: ${{ steps.notes.outputs.intro == 'true' && format('.github/release-notes/{0}.md', steps.version.outputs.version) || 'none' }}"
 
+  publish:
+    name: Publish the validated release artifact
+    if: ${{ !inputs.dry_run }}
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Download the validated artifact from this run
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.validate.outputs.artifact-id }}
+          path: artifacts
+          merge-multiple: true
+
+      - name: Verify the downloaded packages
+        id: verified
+        working-directory: artifacts
+        env:
+          CHECKSUMS_SHA256: ${{ needs.validate.outputs.checksums-sha256 }}
+        run: |
+          printf '%s  SHA256SUMS\n' "$CHECKSUMS_SHA256" | sha256sum --check --strict
+          sha256sum --check --strict SHA256SUMS
+          test -f release-notes.md
+          if [[ -s release-notes.md ]]; then
+            echo "notes-file=$PWD/release-notes.md" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub release
-        if: ${{ !inputs.dry_run }}
         uses: Kralizek/github-actions/actions/ensure-github-release@v0.8
         with:
-          tag: ${{ steps.version.outputs.tag }}
+          tag: ${{ needs.validate.outputs.tag }}
           target: ${{ github.sha }}
           prerelease: ${{ inputs.release_channel != 'stable' }}
-          body-file: ${{ steps.notes.outputs.file }}
+          body-file: ${{ steps.verified.outputs.notes-file }}
           generate-notes: 'true'
-          release-notes-start-tag: ${{ steps.version.outputs['release-notes-start-tag'] }}
+          release-notes-start-tag: ${{ needs.validate.outputs.release-notes-start-tag }}
 
       - name: Configure GitHub Packages source
-        if: ${{ !inputs.dry_run }}
         run: >-
           dotnet nuget add source
           "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
@@ -198,7 +264,6 @@ jobs:
           --store-password-in-clear-text
 
       - name: Push to GitHub Packages
-        if: ${{ !inputs.dry_run }}
         run: |
           dotnet nuget push "./artifacts/*.nupkg" \
             --source github \
@@ -206,24 +271,21 @@ jobs:
             --skip-duplicate
 
       - name: Upload packages to GitHub Release
-        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${{ steps.version.outputs.tag }}" \
+          gh release upload "${{ needs.validate.outputs.tag }}" \
             ./artifacts/*.nupkg \
             ./artifacts/*.snupkg \
             --repo "${{ github.repository }}"
 
       - name: NuGet login
-        if: ${{ !inputs.dry_run }}
         id: nuget-login
         uses: nuget/login@v1
         with:
           user: Kralizek
 
       - name: Push to NuGet.org
-        if: ${{ !inputs.dry_run }}
         run: |
           dotnet nuget push "./artifacts/*.nupkg" \
             --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
