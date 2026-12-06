@@ -826,6 +826,8 @@ internal static class DtoGenerator
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"    [JsonPropertyName(\"{propName}\")]");
+            if (isRequired && nullable)
+                sb.AppendLine("    [JsonRequired]");
 
             foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "    "))
                 sb.AppendLine(attr);

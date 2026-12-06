@@ -58,6 +58,12 @@ public sealed class CreateOrderHandler : CreateOrderEndpointBase
         });
 }
 
+public sealed class AcceptRequiredNullableHandler : AcceptRequiredNullableEndpointBase
+{
+    public override Task<Ok<DirectionalDetailResponse>> HandleAsync(Request request, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(new DirectionalDetailResponse { Input = request.Detail.Input, Output = request.Label }));
+}
+
 public sealed class GetIdHandler : GetIdEndpointBase
 {
     public override Task<Ok<Guid>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok(Guid.Empty));

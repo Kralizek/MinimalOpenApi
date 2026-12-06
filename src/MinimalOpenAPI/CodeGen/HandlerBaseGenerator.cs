@@ -334,6 +334,8 @@ internal static class HandlerBaseGenerator
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"        [global::System.Text.Json.Serialization.JsonPropertyName(\"{propName}\")]");
+            if (isRequired && nullable)
+                sb.AppendLine("        [global::System.Text.Json.Serialization.JsonRequired]");
 
             foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "        "))
                 sb.AppendLine(attr);

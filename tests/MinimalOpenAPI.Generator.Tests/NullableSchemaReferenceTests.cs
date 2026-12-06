@@ -217,6 +217,18 @@ public class NullableSchemaReferenceTests
     }
 
     [Test]
+    public void Required_nullable_members_cannot_be_omitted_from_json()
+    {
+        var (_, outputCompilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", Contract30)]);
+        var statusType = LoadGeneratedType(outputCompilation, "TestProject.Openapi.Contracts.Status");
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+        Assert.That(() => JsonSerializer.Deserialize(
+            """{"requiredNullableKind":null,"requiredPlain":{"message":"m"}}""", statusType, options),
+            Throws.TypeOf<JsonException>().With.Message.Contains("requiredNullable"));
+    }
+
+    [Test]
     public void Serialization_RoundTripsMissingNullAndPresentValues()
     {
         var (_, outputCompilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", Contract30)]);
