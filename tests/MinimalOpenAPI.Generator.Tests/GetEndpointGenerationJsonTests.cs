@@ -85,6 +85,35 @@ public class GetEndpointGenerationJsonTests
         Assert.That(source, Does.Contain("WithName(\"getClient\")"));
     }
 
+    [TestCase("head", "HEAD")]
+    [TestCase("options", "OPTIONS")]
+    [TestCase("trace", "TRACE")]
+    public void GeneratesCompilableMappingsForMethodsWithoutDedicatedExtensions(string operation, string verb)
+    {
+        var document = $$"""
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Method mapping", "version": "1.0.0" },
+              "paths": {
+                "/resource": {
+                  "{{operation}}": {
+                    "operationId": "handleResource",
+                    "responses": { "204": { "description": "Handled" } }
+                  }
+                }
+              }
+            }
+            """;
+
+        var (result, compilation) = GeneratorTestHelper.RunGenerator(
+            userSource: "",
+            additionalFiles: [("openapi.json", document)]);
+
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+        Assert.That(source, Does.Contain("group.MapMethods(").And.Contain($"new[] {{ \"{verb}\" }}"));
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+    }
+
     [Test]
     public void GeneratesEndpointMappingWithSummaryDescriptionAndTags()
     {

@@ -86,11 +86,15 @@ internal static class EndpointMappingGenerator
         var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, enumBinding, ResolverFor(SchemaGenerationScope.Request));
         var handlerInvocation = BuildHandlerInvocation(operation, enumBinding);
         var httpMethod = TypeMapper.ToPascalCase(operation.HttpMethod.ToLowerInvariant());
+        var useMapMethods = httpMethod is "Head" or "Options" or "Trace";
+        var mappingMethod = useMapMethods ? "MapMethods" : $"Map{httpMethod}";
         var varName = TypeMapper.ToCamelCase(TypeMapper.HandlerClassName(operation.OperationId));
 
         sb.AppendLine($"        // {operation.OperationId}");
-        sb.AppendLine($"        var {varName} = group.Map{httpMethod}(");
+        sb.AppendLine($"        var {varName} = group.{mappingMethod}(");
         sb.AppendLine($"            \"{constrainedRoute}\",");
+        if (useMapMethods)
+            sb.AppendLine($"            new[] {{ \"{httpMethod.ToUpperInvariant()}\" }},");
         sb.AppendLine($"            static ({lambdaParams})");
         sb.AppendLine($"                => handler.HandleAsync({handlerInvocation}));");
         sb.AppendLine();
