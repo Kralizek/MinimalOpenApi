@@ -12,5 +12,8 @@ MOA024 | MinimalOpenAPI | Error | Unresolved CLR type
 MOA025 | MinimalOpenAPI | Error | Unsupported schema union
 MOA026 | MinimalOpenAPI | Error | Schema unions require System.Text.Json 11
 MOA027 | MinimalOpenAPI | Warning | Generated endpoints are not visible to other source generators
+MOA031 | MinimalOpenAPI | Warning | Generated endpoints are not registered for validation
+MOA032 | MinimalOpenAPI | Warning | Several AddValidation() call sites in one project
+MOA033 | MinimalOpenAPI | Warning | Generated endpoints are not validated in single-phase generation
 MOA034 | MinimalOpenAPI | Error | Unsupported referenced parameter default
 MOA035 | MinimalOpenAPI | Error | Unsupported cookie parameter schema

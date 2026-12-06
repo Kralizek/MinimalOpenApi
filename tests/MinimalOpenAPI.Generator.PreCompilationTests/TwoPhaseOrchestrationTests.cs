@@ -298,14 +298,15 @@ public class TwoPhaseOrchestrationTests
     }
 
     /// <summary>
-    /// The generated sources, without what only the two-phase orchestration adds: the JSON context of each
-    /// document and its registration in the DI source (<see cref="JsonContextTests"/> covers both).
+    /// The generated sources, excluding JSON context infrastructure and assembly-local validation registration,
+    /// which intentionally differ and have dedicated tests.
     /// </summary>
     private static List<string> Sources(GeneratorDriverRunResult result)
         => result.Results
             .Where(r => r.Generator.GetGeneratorType() == typeof(MinimalOpenApiGenerator))
             .SelectMany(r => r.GeneratedSources)
-            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal))
+            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal)
+                && s.HintName != "MinimalOpenApi/ValidationRegistration.g.cs")
             .Select(s => s.HintName + "\n" + string.Join("\n", s.SourceText.ToString().Split('\n')
                 .Where(line => !line.Contains("AddGeneratedJsonTypeInfoResolver", StringComparison.Ordinal))))
             .Order(StringComparer.Ordinal)

@@ -116,7 +116,11 @@ public sealed record MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Contracts.H
 
 public class MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointBase
   public .ctor()
-  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Contracts.Health>> HandleAsync(System.Threading.CancellationToken cancellationToken)
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Contracts.Health>> HandleAsync(MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointBase.Parameters parameters, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointBase.Parameters : System.IEquatable<MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointBase.Parameters>
+  public .ctor()
+  public string? Probe { get; init; }
 
 public abstract class MinimalOpenAPI.Samples.ClassLibrary.Host.Health.Endpoints.GetHealthEndpointConfigurationBase
   protected .ctor()

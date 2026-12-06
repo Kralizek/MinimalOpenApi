@@ -74,4 +74,4 @@ One concrete handler per operation, and at most one concrete `<OperationId>Endpo
 
 To inspect emitted files, enable Roslyn emission using `EmitCompilerGeneratedFiles` and `CompilerGeneratedFilesOutputPath` as described in [the upstream README](https://github.com/Kralizek/MinimalOpenApi/blob/master/README.md#inspecting-generated-source). Exclude emitted files from `Compile` to avoid compiling duplicates.
 
-ASP.NET Core does not automatically execute generated `DataAnnotations` validation; an application opts in with `builder.Services.AddValidation()` (see [feature support](feature-support.md)). Configure antiforgery, request limits, authentication, and storage policies in application code.
+Generated `DataAnnotations` are enforced by ASP.NET Core when validation is registered and the generator uses two phases (see [feature support](feature-support.md) for framework-specific registration). Configure antiforgery, request limits, authentication, and storage policies in application code.
