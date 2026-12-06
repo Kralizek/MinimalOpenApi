@@ -242,7 +242,7 @@ public sealed class JsonOpenApiParser : IOpenApiParser
     // ── Operations ────────────────────────────────────────────────────────
 
     private static readonly string[] HttpMethods =
-        { "get", "post", "put", "patch", "delete", "head", "options" };
+        { "get", "post", "put", "patch", "delete", "head", "options", "trace" };
 
     private static List<OpenApiOperation> ExtractOperations(JsonObject root)
     {

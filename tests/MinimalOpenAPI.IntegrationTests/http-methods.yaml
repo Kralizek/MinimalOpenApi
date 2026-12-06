@@ -1,0 +1,21 @@
+openapi: "3.1.0"
+info:
+  title: HTTP method mapping
+  version: "1.0.0"
+paths:
+  /http-method-test:
+    head:
+      operationId: headResource
+      responses:
+        "200":
+          description: Resource exists
+    options:
+      operationId: optionsResource
+      responses:
+        "204":
+          description: Options handled
+    trace:
+      operationId: traceResource
+      responses:
+        "202":
+          description: Trace routed without reflecting request content
