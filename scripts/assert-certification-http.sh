@@ -80,6 +80,10 @@ grep -qi '^x-group-filter: on' "$headers"
 expect POST /cert/uploads 400 '' -F meta.title=Doc -F "files=@$out/a.txt"
 expect POST /cert/uploads 400 '.errors.files | length > 0' "${form_auth[@]}" -F meta.title=Doc
 expect POST /cert/uploads 400 '' "${form_auth[@]}" -F meta.title=Doc -F "files=@$out/a.txt" -F scores=x
+expect POST /cert/uploads 200 '.text | endswith("|Alice:unspecified")' "${form_auth[@]}" \
+  -F meta.title=Doc -F "files=@$out/a.txt" -F profile.display-name=Alice
+expect POST /cert/uploads 400 '.errors["profile.display-name"] | length > 0' "${form_auth[@]}" \
+  -F meta.title=Doc -F "files=@$out/a.txt" -F profile.region=EU
 
 pet='{"name":"Waytoolongpetname"}'
 reading='{"temperature":1,"label":"waytoolonglabel"}'
@@ -88,9 +92,13 @@ if [[ "$validates" == true ]]; then
   expect POST /cert/readings 400 '.errors.Label | length > 0' -H 'content-type: application/json' --data "$reading"
   expect POST /cert/uploads 400 '.errors.Meta_Title | length > 0' "${form_auth[@]}" \
     -F meta.title=Waytoolongtitle -F "files=@$out/a.txt"
+  expect POST /cert/uploads 400 '.errors["Profile.DisplayName"] | length > 0' "${form_auth[@]}" \
+    -F meta.title=Doc -F "files=@$out/a.txt" -F profile.display-name=TooLong
 else
   expect POST /cert/pets 201 '.name == "Waytoolongpetname" and .id == "p1"' -H 'content-type: application/json' --data "$pet"
   expect POST /cert/readings 201 '.label == "waytoolonglabel"' -H 'content-type: application/json' --data "$reading"
   expect POST /cert/uploads 200 '.text | startswith("Waytoolongtitle:-|a.txt=3")' "${form_auth[@]}" \
     -F meta.title=Waytoolongtitle -F "files=@$out/a.txt"
+  expect POST /cert/uploads 200 '.text | endswith("|TooLong:unspecified")' "${form_auth[@]}" \
+    -F meta.title=Doc -F "files=@$out/a.txt" -F profile.display-name=TooLong
 fi

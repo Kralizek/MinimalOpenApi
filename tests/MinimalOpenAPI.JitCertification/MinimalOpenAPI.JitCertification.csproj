@@ -17,6 +17,7 @@
                            IncludeStatusCodes="401;403" ExcludeStatusCodes="401" />
     <OpenApi Include="certification.yaml" />
     <MinimalOpenApiType Include="Temperature" ClrType="MinimalOpenAPI.Samples.SmokeTest.Celsius" OpenApiFile="certification.yaml" />
+    <MinimalOpenApiType Include="UploadProfile" ClrType="MinimalOpenAPI.Samples.SmokeTest.UploadProfile" OpenApiFile="certification.yaml" />
     <OpenApi Include="unions.yaml" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">

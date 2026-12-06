@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -46,8 +47,17 @@ public sealed class UploadCertFilesHandler : UploadCertFilesEndpointBase
                 string.Join(',', request.Files.Select(f => $"{f.FileName}={f.Length}")),
                 string.Join(',', request.Scores ?? []),
                 request.Labels ?? "-",
-                request.Color?.ToString() ?? "-"),
+                request.Color?.ToString() ?? "-")
+                + (request.Profile is { } profile ? $"|{profile.DisplayName}:{profile.Region}" : string.Empty),
         }));
+}
+
+public sealed class UploadProfile(string displayName)
+{
+    [StringLength(5)]
+    public string DisplayName { get; } = displayName;
+
+    public string Region { get; set; } = "unspecified";
 }
 
 /// <summary>allOf, read-only and write-only members in nested objects and dictionary values, and dictionaries.</summary>

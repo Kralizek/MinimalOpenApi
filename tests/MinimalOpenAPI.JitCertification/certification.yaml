@@ -67,6 +67,7 @@ paths:
                 scores: { type: array, items: { type: integer, format: int32 } }
                 labels: { type: string }
                 color: { $ref: "#/components/schemas/Color" }
+                profile: { $ref: "#/components/schemas/UploadProfile" }
       responses:
         "200":
           description: The bound form, summarised.
@@ -144,6 +145,12 @@ components:
   schemas:
     Color: { type: string, enum: [dark-red, light-blue] }
     Temperature: { type: number, format: double }
+    UploadProfile:
+      type: object
+      required: [display-name]
+      properties:
+        display-name: { type: string }
+        region: { type: string }
     ItemProblem:
       type: object
       required: [itemId]
