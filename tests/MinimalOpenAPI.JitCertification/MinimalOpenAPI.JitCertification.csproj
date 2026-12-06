@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MinimalOpenAPI.Samples.SmokeTest</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MinimalOpenAPI" Version="$(PackedMinimalOpenApiVersion)" />
+    <Compile Include="..\..\sample\SmokeTest\*.cs" Exclude="..\..\sample\SmokeTest\Program.cs" />
+    <OpenApi Include="..\..\sample\SmokeTest\openapi.yaml"
+             ExcludeStatusCodesFromHandlers="401;403" PublishAs="/openapi/schema.yaml" />
+    <MinimalOpenApiHandler Include="ping" OpenApiFile="..\..\sample\SmokeTest\openapi.yaml"
+                           IncludeStatusCodes="401;403" ExcludeStatusCodes="401" />
+    <OpenApi Include="certification.yaml" />
+    <MinimalOpenApiType Include="Temperature" ClrType="MinimalOpenAPI.Samples.SmokeTest.Celsius" OpenApiFile="certification.yaml" />
+    <MinimalOpenApiType Include="UploadProfile" ClrType="MinimalOpenAPI.Samples.SmokeTest.UploadProfile" OpenApiFile="certification.yaml" />
+    <OpenApi Include="unions.yaml" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Text.Json" Version="11.0.0" />
+  </ItemGroup>
+</Project>
