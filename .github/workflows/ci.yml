@@ -20,7 +20,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build and test
-        uses: Kralizek/github-actions/actions/dotnet-build@v0.4
+        uses: Kralizek/github-actions/actions/dotnet-build@v0.8
         with:
           global_json_file: ''
           dotnet_version: '11.0.x'

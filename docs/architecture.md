@@ -34,6 +34,13 @@ Contract-first is useful when the API is designed independently (e.g. with
 Stoplight or Swagger Editor), shared with clients before implementation, or
 versioned separately from the server code.
 
+Four principles govern changes to generation and binding (see [#141](https://github.com/Kralizek/MinimalOpenApi/issues/141) and [#145](https://github.com/Kralizek/MinimalOpenApi/pull/145)):
+
+- **P1: Contract authority.** The authored OpenAPI document remains authoritative; generator metadata does not rewrite it.
+- **P2: Handler compatibility.** Framework binding adapters do not appear in handler signatures. The same contract gives a handler the same types across supported pipelines.
+- **P3: CLR congruence.** Generated types represent the authored schema, including its identity and nullability. Unsupported shapes should be diagnosed rather than silently generated with incompatible semantics.
+- **P4: Runtime congruence.** Requests and responses follow the authored wire semantics. If a supported binding or validation mode cannot enforce a constraint, document the limitation rather than implying enforcement.
+
 ---
 
 ## 2. Repository layout
@@ -861,8 +868,9 @@ reading `GetHandlerArgument<T>()` before the required-field filter does not cons
 When this plan is unavailable, the operation keeps complex `[FromForm]` binding of a recursive
 binding model, preserving indexed arrays and enum projection without placing complex leaves in
 `[AsParameters]`. This fallback binds by CLR member name. Without RDG its mapping remains visible to
-the validation generator. With RDG it moves to regular generation; the early binding models are
-explicitly marked with ASP.NET Core's `ValidatableType` so the framework can still validate them.
+the validation generator. With RDG the mapping moves to regular generation, but its early binding
+model explicitly opts into the framework's validation generator via `ValidatableType`. This
+preserves framework validation without asking RDG to generate a binder for the unsupported shape.
 
 Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
 (the inline object of a component referenced under two names), and each occurrence binds its own values.
@@ -1064,7 +1072,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.IntegrationTests` | `WebApplicationFactory` tests that boot the sample Todo API end-to-end and make HTTP requests, verifying status codes and JSON payloads. |
 | `MinimalOpenAPI.ConsumerTests` | Consumer-side unit tests on `net10.0` and `net11.0`: the samples' handlers are tested from a separate assembly through ordinary project references, without a host, using only public generated types (request and `Parameters` records, multipart files, enums, unions, typed results, problem and file wrappers, handler-base test doubles). Also the handler-facing API baseline: `HandlerFacingApi` describes, from metadata, every generated type reachable from the handler and configuration bases, and the listing must equal `ApiBaseline/handler-facing-api.txt` on every target framework. The same baseline applies to any future generator pipeline; infrastructure (codecs, classifiers, entry points, runtime binding adapters) is excluded and must not be reachable from handler signatures. |
 | `MinimalOpenAPI.EnumIntegrationTests` | Generated enums end to end on `net10.0` and `net11.0` with System.Text.Json 11: JSON in every location, schema unions, route/query/header/cookie/form binding, error handling, endpoint filters and metadata, and scalar JSON request bodies. |
-| `MinimalOpenAPI.ValidationTests` / `.Rdg` (+ `.Library`) | `AddValidation()` on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: invalid JSON bodies, parameter groups, operations with generated enum inputs and multipart fields are rejected before the handler, like equivalent handwritten endpoints, and are accepted without `AddValidation()`; path parameters and endpoints mapped in a class library (generated or handwritten) are not validated. With `-p:MinimalOpenApiPreCompilation=false` the generated endpoints are expected not to be validated. |
+| `MinimalOpenAPI.ValidationTests` / `.Rdg` (+ `.Library`) | JSON, grouped parameters and multipart validation on `net10.0` and `net11.0`, with the runtime binder and the Request Delegate Generator. Covers explicit .NET 10 and automatic .NET 11 registration, including host and library endpoints, handwritten endpoints and assembly-local opt-outs. Path constraints and single-phase generated endpoints are not validated. |
 | `MinimalOpenAPI.FormBindingTests` / `.Rdg` | Multipart binding on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: accepted and rejected forms (required, optional, empty, repeated and malformed fields, nested objects, files, file lists, enums, arrays), that rejected requests never reach the handler, antiforgery enforcement compared with a handwritten endpoint, and that the generator intercepts the generated mappings under two-phase generation. Build with `-p:MinimalOpenApiPreCompilation=false` to run them against single-phase generation. |
 
 The CI pipeline (`ci.yml`) builds with `--warnaserror` so no warning can be

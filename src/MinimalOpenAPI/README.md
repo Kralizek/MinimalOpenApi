@@ -6,8 +6,9 @@ You author an OpenAPI 3.0 or 3.1 document in YAML or JSON. At build time, Minima
 
 ## Requirements
 
-- .NET 10
-- ASP.NET Core
+- Target ASP.NET Core on .NET 10 or .NET 11.
+- Use the .NET SDK 10.0.400 or later (Roslyn 5.9+) for two-phase generation, generated JSON contexts and framework request validation. Earlier .NET 10 SDKs use single-phase generation.
+- Use the .NET 11 SDK and C# 15 for schema unions. Native AOT and trimming are not supported in 1.2.
 
 ## Minimal setup
 
@@ -55,19 +56,19 @@ Parser and abstraction assemblies are bundled as implementation details. For sch
 - enums, dictionaries, validation metadata, and `allOf` flattening
 - native C# 15 unions for supported JSON `oneOf` and `anyOf` schemas
 - `readOnly` and `writeOnly` request/response contract splitting
-- path, query, header, reusable, and path-level parameters
+- path, query, header, scalar cookie, reusable, and path-level parameters
 - parameter default values
 - typed results, `application/problem+json` wrappers, and binary/file response wrappers
 - handler response filtering through `ExcludeStatusCodesFromHandlers` and per-operation `MinimalOpenApiHandler` include/exclude overrides
 - recursively nested ASP.NET Core `Results<>` unions for more than six distinct effective handler result types
-- diagnostics MOA015–MOA026 for invalid handler responses, duplicate operation IDs, unsupported references, unsupported response media types, unsupported schema unions, and missing System.Text.Json union support
+- [Generator diagnostics](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md#8-diagnostics) for invalid contracts, unsupported shapes and incompatible configurations
 - `multipart/form-data`, `IFormFile`, multiple files, and nested form objects
 - deterministic schema-name normalization with compile-time collision diagnostics
 - explicit schema publication through `PublishAs` and `MapOpenApiSchemas()`
 
 ## Schema unions
 
-Use the .NET 11 SDK and C# 15 for union contracts. Supported unions select one scalar or object case without changing the JSON payload or authored OpenAPI document. Cases must be distinguishable by token type, distinct required object properties, or an explicit string discriminator mapping to referenced object cases. This is classification, not validation of composition match counts. See the [schema union guide](https://github.com/Kralizek/MinimalOpenApi#schema-unions) for supported shapes and limitations, including reflection-based JSON metadata and the lack of verified trimming or Native AOT support.
+Use the .NET 11 SDK and C# 15 for union contracts. Supported unions select one scalar or object case without changing the JSON payload or authored OpenAPI document. Cases must be distinguishable by token type, distinct required object properties, or an explicit string discriminator mapping to referenced object cases. This is classification, not validation of composition match counts. Two-phase generation supplies JSON metadata for generated unions. See the [schema union guide](https://github.com/Kralizek/MinimalOpenApi#schema-unions) for supported shapes and limitations.
 
 ## Directional contracts
 
