@@ -98,11 +98,12 @@ public sealed class EnumBindingTests
         Assert.That(echo["headerCode"]!.GetValue<string>(), Is.EqualTo(expected));
     }
 
-    [Test]
-    public async Task Invalid_header_value_does_not_fall_back_to_its_referenced_default()
+    [TestCase("0")]
+    [TestCase("")]
+    public async Task Invalid_header_value_does_not_fall_back_to_its_referenced_default(string value)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
-        request.Headers.Add("X-Code", "0");
+        request.Headers.Add("X-Code", value);
 
         using var response = await _host.Client.SendAsync(request);
 
@@ -238,6 +239,17 @@ public sealed class EnumBindingTests
 
         await AssertStatusAsync("/binding-required?qr=delivered", HttpStatusCode.BadRequest);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/binding-required");
+        request.Headers.Add("X-Required", "delivered");
+        using var response = await _host.Client.SendAsync(request);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("qr=")]
+    [TestCase("qr=&qr=delivered")]
+    [TestCase("qr=unknown")]
+    public async Task Required_nullable_enum_parameters_reject_invalid_values(string query)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/binding-required?{query}");
         request.Headers.Add("X-Required", "delivered");
         using var response = await _host.Client.SendAsync(request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));

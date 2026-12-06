@@ -337,7 +337,7 @@ internal static class HandlerBaseGenerator
             if (isRequired && nullable)
                 sb.AppendLine("        [global::System.Text.Json.Serialization.JsonRequired]");
 
-            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), "        "))
+            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), csharpTypeName, "        "))
                 sb.AppendLine(attr);
 
             if (nullable)
@@ -464,7 +464,7 @@ internal static class HandlerBaseGenerator
             var bindingAttr = GetBindingAttribute(p);
             if (bindingAttr is not null)
                 sb.AppendLine($"        {bindingAttr}");
-            foreach (var attr in ValidationAttributeEmitter.GetAttributes(p.Schema, "        "))
+            foreach (var attr in ValidationAttributeEmitter.GetParameterAttributes(p, resolveReference, type, "        "))
                 sb.AppendLine(attr);
             var defaultInitializer = GetReferencedParameterDefault(p, type, resolveReference).Expression
                 ?? GetDefaultInitializer(p.Schema);
@@ -505,33 +505,20 @@ internal static class HandlerBaseGenerator
     internal static (string? Expression, string? Error) GetReferencedParameterDefault(
         OpenApiParameter parameter, string typeName, SchemaReferenceResolver? references)
     {
-        if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header)
+        if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header or ParameterLocation.Cookie)
             || parameter.Schema.Reference is null || references is null)
             return default;
 
-        var schema = parameter.Schema;
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        OpenApiSchema? authoredDefault = null;
-        var mapped = false;
-        var terminalReference = schema.Reference;
-        while (schema.Reference is { } reference)
-        {
-            if (!visited.Add(reference) || references.ResolveComponent(reference) is not { } target)
-                return default;
+        var effective = references.Resolve(parameter.Schema);
+        if (!effective.IsResolved || effective.AuthoredDefault is not { } authoredDefault)
+            return default;
 
-            mapped |= references.ResolveMapped(reference) is not null;
-            terminalReference = reference;
-            if (authoredDefault is null && (schema.Default is not null || schema.HasNonScalarDefault))
-                authoredDefault = schema;
-            schema = target;
-        }
-
-        authoredDefault ??= schema;
+        var schema = effective.Schema;
         if (authoredDefault.HasNonScalarDefault)
             return (null, "null, array and object defaults are not supported");
         if (authoredDefault.Default is not { } value)
             return default;
-        if (mapped)
+        if (effective.Mapping is not null)
             return (null, "defaults for mapped CLR types are not supported");
 
         var expectedKind = schema.Type?.ToLowerInvariant() switch
@@ -546,7 +533,8 @@ internal static class HandlerBaseGenerator
 
         if (schema.Enum is { } values)
         {
-            if (!typeName.TrimEnd('?').EndsWith("." + references.ResolveTypeName(terminalReference), StringComparison.Ordinal))
+            if (effective.NamedReference is not { } named
+                || !typeName.TrimEnd('?').EndsWith("." + references.ResolveTypeName(named), StringComparison.Ordinal))
                 return (null, "the reference does not resolve to the generated enum type");
 
             var member = EnumCodecModel.Create(values).MemberForValue(value);
@@ -557,7 +545,11 @@ internal static class HandlerBaseGenerator
 
         var expression = typeName.TrimEnd('?') is "string" or "int" or "long" or "float" or "double" or "bool"
             or "global::System.Guid" or "global::System.DateOnly" ? FormatDefaultLiteral(schema, value) : null;
-        return expression is not null ? (expression, null) : (null, $"'{value}' cannot be represented as a supported default");
+        if (expression is null)
+            return (null, $"'{value}' cannot be represented as a supported default");
+
+        var constraintError = ValidationAttributeEmitter.CheckScalarDefault(schema, value);
+        return constraintError is null ? (expression, null) : (null, constraintError);
     }
 
     private static string? FormatDefaultLiteral(OpenApiSchema schema, string raw)
@@ -595,9 +587,11 @@ internal static class HandlerBaseGenerator
 
         if (type == "integer")
         {
+            const System.Globalization.NumberStyles style = System.Globalization.NumberStyles.Integer;
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
             if (format == "int64")
-                return long.TryParse(raw, out _) ? raw + "L" : null;
-            return int.TryParse(raw, out _) ? raw : null;
+                return long.TryParse(raw, style, culture, out var wide) ? wide.ToString(culture) + "L" : null;
+            return int.TryParse(raw, style, culture, out var narrow) ? narrow.ToString(culture) : null;
         }
 
         if (type == "number")

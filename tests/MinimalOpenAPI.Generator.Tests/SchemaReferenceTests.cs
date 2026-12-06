@@ -60,21 +60,71 @@ public sealed class SchemaReferenceTests
             .And.Not.Contain("record StateAlias").And.Not.Contain("record PublicState"));
     }
 
-    [Test]
-    public void Cyclic_schema_aliases_report_an_actionable_MOA017()
+    [TestCase("{ $ref: '#/components/schemas/First' }")]
+    [TestCase("{ anyOf: [{ $ref: '#/components/schemas/First' }, { type: 'null' }] }")]
+    public void Cyclic_schema_aliases_report_an_actionable_MOA017(string second)
     {
-        const string spec = """
+        var spec = $$"""
             openapi: 3.1.0
             components:
               schemas:
                 First: { $ref: '#/components/schemas/Second' }
-                Second: { $ref: '#/components/schemas/First' }
+                Second: {{second}}
             """;
 
         var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", spec)]);
 
         Assert.That(result.Diagnostics.Single(d => d.Id == "MOA017").GetMessage(),
             Does.Contain("First -> Second -> First").And.Contain("concrete schema"));
+    }
+
+    [Test]
+    public void Recursive_objects_are_not_alias_cycles()
+    {
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                Node:
+                  type: object
+                  properties:
+                    next:
+                      anyOf: [{ $ref: '#/components/schemas/Node' }, { type: 'null' }]
+            """;
+        var (result, compilation) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", spec)]);
+
+        Assert.That(result.Diagnostics.Where(d => d.Id == "MOA017"), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(compilation), Is.Empty);
+        Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs"), Does.Contain("public Node? Next { get; init; }"));
+    }
+
+    [Test]
+    public void Aliases_of_nullable_enum_and_union_references_preserve_identity_and_JSON_presence()
+    {
+        const string spec = """
+            openapi: 3.1.0
+            components:
+              schemas:
+                State: { type: string, enum: [ready, delayed] }
+                MaybeState: { anyOf: [{ $ref: '#/components/schemas/State' }, { type: 'null' }] }
+                PublicState: { $ref: '#/components/schemas/MaybeState' }
+                Choice: { oneOf: [{ type: integer }, { type: boolean }] }
+                MaybeValue: { anyOf: [{ $ref: '#/components/schemas/Choice' }, { type: 'null' }] }
+                PublicValue: { $ref: '#/components/schemas/MaybeValue' }
+                Payload:
+                  type: object
+                  required: [state, value]
+                  properties:
+                    state: { $ref: '#/components/schemas/PublicState' }
+                    value: { $ref: '#/components/schemas/PublicValue' }
+            """;
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", spec)], includeJsonUnionReference: true);
+        var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+
+        Assert.That(result.Diagnostics, Is.Empty);
+        Assert.That(source, Does.Match(@"\[JsonRequired\]\s+public State\? State \{ get; init; \}")
+            .And.Match(@"\[JsonRequired\]\s+public Choice\? Value \{ get; init; \}")
+            .And.Not.Contain("record PublicState").And.Not.Contain("union PublicValue"));
     }
 
     [Test]

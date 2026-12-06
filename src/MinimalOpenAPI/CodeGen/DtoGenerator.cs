@@ -829,7 +829,7 @@ internal static class DtoGenerator
             if (isRequired && nullable)
                 sb.AppendLine("    [JsonRequired]");
 
-            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), "    "))
+            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), typeName, "    "))
                 sb.AppendLine(attr);
 
             if (nullable)

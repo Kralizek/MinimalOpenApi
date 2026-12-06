@@ -35,7 +35,8 @@ public sealed class MultipartBindingTests
 
     // Mapped components without arrays of objects are bound field by field and constructed (#128): a positional record
     // through its constructor, a class through its setters (only for posted fields, so initializers keep their values),
-    // a List<int> subclass through Add, and mapped objects nested in mapped objects and in generated records.
+    // a HashSet<int> subclass through the inherited Add(int), and mapped objects nested in other objects.
+    // Its authored minItems is not imposed on the domain collection, which does not implement non-generic ICollection.
     [TestCase("to.street=Main&to.city=Oslo",
         "200 to=Main/Oslo;contact=null;numbers=null;details.contact=null")]
     [TestCase("to.street=Main&to.city=Oslo&contact.name=Ann&numbers=1&numbers=2",

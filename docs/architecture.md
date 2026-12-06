@@ -957,7 +957,7 @@ ASP.NET Core continues to own validation ordering and error serialization.
 | **MOA031** | Warning | A two-phase .NET 10 project maps generated endpoints with validation attributes but has no local `AddValidation()` call site. |
 | **MOA032** | Warning | An endpoint-generating .NET 10 project has multiple `AddValidation()` call sites. Keep only one to avoid disabling the framework's generator. |
 | **MOA033** | Warning | The project calls `AddValidation()` but single-phase generation prevents ASP.NET Core from seeing its generated endpoints with validation attributes. |
-| **MOA034** | Error | An optional query or header parameter has a referenced default that is invalid or cannot be represented as its CLR type. Match the schema's scalar type; for example, an enum wire value of `"10"` needs a string default, not the number `10` or a C# enum member name. Mapped CLR defaults are not supported. |
+| **MOA034** | Error | An optional query, header or cookie parameter has a referenced default that violates a supported scalar constraint or cannot be represented as its CLR type. Match the schema's scalar type; for example, an enum wire value of `"10"` needs a string default, not the number `10` or a C# enum member name. Mapped CLR defaults are not supported. |
 | **MOA035** | Error | Cookie parameter schema has no supported scalar representation. Use a supported scalar, a generated enum, or a mapped type with `public static bool TryParse(string, IFormatProvider, out T)`. |
 
 ---

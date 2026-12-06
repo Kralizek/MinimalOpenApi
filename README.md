@@ -355,7 +355,7 @@ merely to reduce the union size.
 | Constraints | Data annotations for string, number, and array constraints, enforced by ASP.NET Core's `AddValidation()` (see [Validation](#validation)). |
 | Directionality | `readOnly` and `writeOnly` properties can produce request/response-specific contract graphs. |
 | Parameters | Typed path parameters with route constraints; query, header, scalar cookie, reusable component, and path-level parameters. Cookies use the authored cookie name, never a query fallback. |
-| Defaults | Supported parameter defaults generate C# property initializers. Optional query and header parameters use a supported referenced schema's default when omitted; malformed input is still rejected. |
+| Defaults | Supported parameter defaults generate C# property initializers. Optional query, header and cookie parameters use a supported referenced default when omitted. Defaults must satisfy the generated scalar constraints; malformed supplied input is still rejected. |
 | JSON bodies | Component and inline request/response schemas with typed handler signatures. |
 | JSON responses | Body-bearing 200, 201, 202, 400, 404, 409, 422, and 500 responses use status-specific typed results; schema-less 500 uses `InternalServerError`. Combinations without a compatible typed payload result use `IResult` rather than an incorrect `Ok<T>`. |
 | Problem details | `application/problem+json` responses generate status-specific typed wrappers. |
@@ -506,23 +506,22 @@ On **.NET 11**, each project that generates endpoints registers validation throu
 
 This does not remove validation attributes, suppress explicit `AddValidation()` calls, or affect other assemblies' registrations. Contracts-only projects do not register automatically.
 
-When validation is enabled, ASP.NET Core answers violations with a validation problem (400) before the handler runs. This covers JSON request bodies, query and header parameters, and multipart fields, including nested fields, arrays and file lists. Missing required multipart fields, malformed values and invalid enum values are rejected even without validation. A multipart request that is both incomplete and invalid may report the framework validation problem before the required-field check.
+When validation is enabled, ASP.NET Core answers violations with a validation problem (400) before the handler runs. This covers JSON request bodies, query, header and scalar cookie parameters, and multipart fields, including nested fields, arrays and file lists. Missing required multipart fields and malformed values are rejected by binding even without framework validation. A multipart request that is both incomplete and invalid may report the framework validation problem before the required-field check.
 
-Omitted optional multipart arrays do not violate `minItems`: validation uses presence-aware properties rather than the empty arrays produced by framework binding. Handlers retain their existing values (including an empty file list when no files were posted).
+Omitted optional multipart and query/header arrays do not violate `minItems`. Handlers retain the same bound values (including an empty file list when no files were posted).
 
-JSON DTO properties that reference scalar or array components inherit the component's supported constraints, including through aliases. Components mapped to existing CLR types use the domain type's own validation metadata.
+JSON DTO properties, multipart fields, and query, header and cookie parameters that reference scalar or collection components inherit the component's supported constraints, including through aliases. Components mapped to existing CLR types use the domain type's own validation metadata.
 
 **Filter ordering:** the required-field check is always an endpoint filter, added when the endpoint is mapped, so filters added to the route group (for example `app.MapMinimalOpenApiEndpoints().AddEndpointFilter(...)`) run before it, as for a handwritten endpoint with its own filter: such a filter returning 401/403 takes precedence over missing fields. Filters added in an operation's `Configure` are added after the check and run after it. ASP.NET Core inserts its validation filter ahead of all endpoint filters, so with `AddValidation()` an invalid request is answered with a validation 400 before your filters run, exactly as for handwritten endpoints. Use ASP.NET Core authentication/authorization middleware for access control; middleware, antiforgery enforcement and parameter binding run before all of these.
 
 Limitations:
 
 - Single-phase generation (older compilers, or `MinimalOpenApiPreCompilation=false`): generated endpoints are not validated.
-- Path parameters get no data annotations, so their constraints are not enforced.
-- Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
-- Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
+- Path parameter value constraints such as `minLength` and `minimum` are not translated. Existing route type constraints and route selection are unchanged.
+- Framework validation error keys use C# property paths (for example `Name`, or `Details_Name` for the multipart field `details.name`). MinimalOpenAPI does not rewrite them; authored error paths are tracked in [#172](https://github.com/Kralizek/MinimalOpenApi/issues/172). The separate multipart required-field check uses authored wire names.
+- Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems`, scalar array-item constraints and dictionary key/value constraints are not translated. For header arrays, ASP.NET Core's comma splitting can discard empty elements before validation; MinimalOpenAPI preserves that binding convention. MinimalOpenAPI is not a JSON Schema validator.
 - `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). Integer `minimum` and `maximum` are exact, including `int64` values beyond 2^53. Fractional integer bounds are rounded inward; if no value of the CLR type satisfies both bounds, validation rejects every supplied value. Generated validation uses `Int64RangeAttribute` for `int64` bounds and empty integer ranges, `StringLengthAttribute` for string lengths, and `CollectionLengthAttribute` for item counts. HTTP validation messages for these constraints may differ from earlier versions.
 - Length and pattern constraints of `uuid`, `date`, `date-time` and enum strings are not enforced: these bind `Guid`, date and enum types, not the submitted text.
-- A JSON or parameter property declared as a `$ref` to a constrained component (for example an array component with `maxItems`) does not take the component's constraints; multipart fields do.
 
 To implement validation, generated endpoints bind through binding models in `{Namespace}.Endpoints.MinimalOpenApiEndpointBindings`. They are public, so the validation generator sees them on every SDK, but hidden from IntelliSense and not meant to be used directly; handlers receive the generated `Parameters` and `Request` records as before.
 

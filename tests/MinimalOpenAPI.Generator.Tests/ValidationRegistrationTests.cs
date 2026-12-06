@@ -53,6 +53,28 @@ public class ValidationRegistrationTests
                 '200': { description: OK }
         """;
 
+    private const string ReferencedPropertyConstraintsYaml = """
+        openapi: 3.0.1
+        info: { title: Notes, version: 1.0.0 }
+        paths:
+          /notes:
+            post:
+              operationId: saveNotes
+              requestBody:
+                content:
+                  application/json:
+                    schema:
+                      type: object
+                      properties:
+                        titles: { $ref: '#/components/schemas/TitlesAlias' }
+              responses:
+                '204': { description: Saved }
+        components:
+          schemas:
+            TitlesAlias: { $ref: '#/components/schemas/Titles' }
+            Titles: { type: array, maxItems: 2, items: { type: string } }
+        """;
+
     // Constraints only on a response, a read-only property, a path parameter and array items: none is validated
     // on a request by ASP.NET Core.
     private const string UnvalidatedRequestYaml = """
@@ -283,6 +305,7 @@ public class ValidationRegistrationTests
 #if PRECOMPILATION
     [TestCase("notes.yaml", ConstrainedRequestYaml)]
     [TestCase("search.yaml", ConstrainedQueryYaml)]
+    [TestCase("referenced.yaml", ReferencedPropertyConstraintsYaml)]
     public void MOA031_reports_validated_request_inputs_without_an_AddValidation_call_on_net10(string name, string yaml)
     {
         var moa031 = Find(Run("", Net10, [(name, yaml)]), "MOA031");
@@ -291,7 +314,7 @@ public class ValidationRegistrationTests
         {
             Assert.That(moa031, Has.Count.EqualTo(1));
             Assert.That(moa031[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
-            Assert.That(moa031[0].GetMessage(), Does.Contain($"'{name}'").And.Contain("no AddValidation() call was found in this project"));
+            Assert.That(moa031[0].GetMessage(), Does.Contain($"'{name}'").And.Contain("no AddValidation() call site was found in this project"));
         });
     }
 
@@ -326,7 +349,7 @@ public class ValidationRegistrationTests
         {
             Assert.That(moa032, Has.Count.EqualTo(1));
             Assert.That(moa032[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
-            Assert.That(moa032[0].GetMessage(), Does.Contain("calls AddValidation() at 2 call sites").And.Contain("'notes.yaml'"));
+            Assert.That(moa032[0].GetMessage(), Does.Contain("2 AddValidation() call sites").And.Contain("'notes.yaml'"));
             Assert.That(moa032[0].Location.IsInSource, Is.True);
             Assert.That(moa032[0].AdditionalLocations, Has.Count.EqualTo(1));
         });

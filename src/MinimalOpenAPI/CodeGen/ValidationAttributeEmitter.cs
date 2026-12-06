@@ -21,24 +21,6 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// </remarks>
 internal static class ValidationAttributeEmitter
 {
-    public static IEnumerable<string> GetPropertyAttributes(OpenApiSchema schema, SchemaReferenceResolver references, string indent)
-    {
-        if (schema.Reference is null || schema.Type is not null)
-            return GetAttributes(schema, indent);
-
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (schema.Reference is { } reference)
-        {
-            if (!visited.Add(reference) || references.ResolveMapped(reference) is not null
-                || references.ResolveAlias(reference) is not { } target)
-                return [];
-
-            schema = target;
-        }
-
-        return GetAttributes(schema, indent);
-    }
-
     public static void MarkValidatableType(StringBuilder sb)
     {
         // ASP0029: experimental in .NET 10. ASP0037: these generated models are emitted before validation generation.
@@ -51,13 +33,40 @@ internal static class ValidationAttributeEmitter
     public static void RestoreValidatableTypeWarnings(StringBuilder sb)
         => sb.AppendLine("#pragma warning restore ASP0029, ASP0037");
 
+    public static IEnumerable<string> GetParameterAttributes(
+        OpenApiParameter parameter, SchemaReferenceResolver? references, string clrType, string indent)
+        => GetPropertyAttributes(parameter.Schema, references, clrType, indent,
+            allowEmptyCollection: !parameter.Required && parameter.Location is ParameterLocation.Query or ParameterLocation.Header);
+
+    public static IEnumerable<string> GetPropertyAttributes(
+        OpenApiSchema schema, SchemaReferenceResolver? references, string clrType, string indent = "", bool allowEmptyCollection = false)
+    {
+        if (references is not null)
+        {
+            var effective = references.Resolve(schema);
+            if (!effective.IsResolved || effective.Mapping is not null)
+                return [];
+
+            schema = effective.Schema;
+        }
+
+        return GetAttributes(schema, indent, SupportsCollectionLength(clrType), allowEmptyCollection);
+    }
+
+    private static bool SupportsCollectionLength(string clrType)
+    {
+        var type = clrType.TrimEnd('?');
+        return type.EndsWith("[]", StringComparison.Ordinal)
+            || type == "global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile>";
+    }
+
     /// <summary>
     /// Returns attribute strings for all applicable validation constraints
     /// on <paramref name="schema"/>.
     /// </summary>
     /// <param name="schema">The OpenAPI schema whose constraints are to be emitted.</param>
     /// <param name="indent">Optional indentation prefix prepended to each attribute string.</param>
-    public static IEnumerable<string> GetAttributes(OpenApiSchema schema, string indent = "")
+    public static IEnumerable<string> GetAttributes(OpenApiSchema schema, string indent = "", bool supportsCollectionLength = true, bool allowEmptyCollection = false)
     {
         var type = schema.Type?.ToLowerInvariant();
 
@@ -103,25 +112,15 @@ internal static class ValidationAttributeEmitter
         // values, not the CLR ordinals a range attribute would compare; the enum already restricts the value.
         if (type == "integer" && schema.Enum is null)
         {
-            var hasMin = HasNumericBound(schema.Minimum, schema.MinimumLiteral);
-            var hasMax = HasNumericBound(schema.Maximum, schema.MaximumLiteral);
-
-            if (hasMin || hasMax)
+            if (GetIntegralRange(schema) is { } range)
             {
-                // One lossless calculation for every integral CLR representation: authored bounds are rounded
-                // inward exactly, then intersected with the range of the generated CLR type.
-                var int64 = IsInt64(schema);
-                BigInteger clrMin = int64 ? long.MinValue : int.MinValue;
-                BigInteger clrMax = int64 ? long.MaxValue : int.MaxValue;
-                var min = hasMin ? BigInteger.Max(RoundIntegralBound(schema.MinimumLiteral, schema.Minimum, roundUp: true), clrMin) : clrMin;
-                var max = hasMax ? BigInteger.Min(RoundIntegralBound(schema.MaximumLiteral, schema.Maximum, roundUp: false), clrMax) : clrMax;
-
+                var (min, max) = range;
                 if (min > max)
                 {
                     // No value of the CLR type satisfies the authored bounds; supplied values are always rejected.
                     yield return $"{indent}[global::MinimalOpenAPI.Int64Range(long.MaxValue, long.MinValue)]";
                 }
-                else if (int64)
+                else if (IsInt64(schema))
                 {
                     yield return $"{indent}[global::MinimalOpenAPI.Int64Range({FormatInt64(min)}, {FormatInt64(max)})]";
                 }
@@ -134,23 +133,101 @@ internal static class ValidationAttributeEmitter
         }
         else if (type == "number" && schema.Enum is null)
         {
-            var hasMin = schema.Minimum is { } minimum && !double.IsNaN(minimum) && !double.IsInfinity(minimum);
-            var hasMax = schema.Maximum is { } maximum && !double.IsNaN(maximum) && !double.IsInfinity(maximum);
+            var min = FiniteBound(schema.Minimum);
+            var max = FiniteBound(schema.Maximum);
 
-            if (hasMin || hasMax)
+            if (min.HasValue || max.HasValue)
             {
-                var min = hasMin ? FormatDouble(schema.Minimum!.Value) : "double.MinValue";
-                var max = hasMax ? FormatDouble(schema.Maximum!.Value) : "double.MaxValue";
-                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({min}, {max})]";
+                var minExpression = min.HasValue ? FormatDouble(min.Value) : "double.MinValue";
+                var maxExpression = max.HasValue ? FormatDouble(max.Value) : "double.MaxValue";
+                yield return $"{indent}[global::System.ComponentModel.DataAnnotations.Range({minExpression}, {maxExpression})]";
             }
         }
 
         // ── Array constraints ─────────────────────────────────────────────
-        if (type == "array")
+        if (type == "array" && supportsCollectionLength)
         {
             if (schema.MinItems.HasValue || schema.MaxItems.HasValue)
-                yield return $"{indent}[global::MinimalOpenAPI.CollectionLength({schema.MinItems?.ToString(CultureInfo.InvariantCulture) ?? "0"}, {schema.MaxItems?.ToString(CultureInfo.InvariantCulture) ?? "int.MaxValue"})]";
+                yield return $"{indent}[global::MinimalOpenAPI.CollectionLength({schema.MinItems?.ToString(CultureInfo.InvariantCulture) ?? "0"}, {schema.MaxItems?.ToString(CultureInfo.InvariantCulture) ?? "int.MaxValue"}{(allowEmptyCollection && schema.MinItems > 0 ? ", AllowEmpty = true" : "")})]";
         }
+    }
+
+    internal static string? CheckScalarDefault(OpenApiSchema schema, string value)
+    {
+        switch (schema.Type?.ToLowerInvariant())
+        {
+            case "string" when !IsNonStringFormat(schema.Format):
+                if (value.Length < schema.MinLength)
+                    return "the default does not satisfy minLength";
+                if (value.Length > schema.MaxLength)
+                    return "the default does not satisfy maxLength";
+                // Match the string formats enforced by the generated DataAnnotations.
+                var format = schema.Format?.ToLowerInvariant();
+                if (format == "email")
+                {
+                    var at = value.IndexOf('@');
+                    if (at <= 0 || at == value.Length - 1 || at != value.LastIndexOf('@')
+                        || value.IndexOfAny(['\r', '\n']) >= 0)
+                        return "the default does not satisfy the email format";
+                }
+                if (format == "uri" && !value.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                    && !value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    && !value.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase))
+                    return "the default does not satisfy the uri format enforced by UrlAttribute";
+                if (schema.Pattern is { } pattern)
+                {
+                    try
+                    {
+                        if (!Regex.IsMatch(value, pattern, RegexOptions.None, TimeSpan.FromSeconds(2)))
+                            return "the default does not match pattern";
+                    }
+                    catch (ArgumentException)
+                    {
+                        return "pattern is not a valid .NET regular expression";
+                    }
+                    catch (RegexMatchTimeoutException)
+                    {
+                        return "checking the default against pattern timed out";
+                    }
+                }
+                break;
+            case "integer" when GetIntegralRange(schema) is { } range:
+                var integer = long.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                if (integer < range.Min)
+                    return "the default does not satisfy minimum";
+                if (integer > range.Max)
+                    return "the default does not satisfy maximum";
+                break;
+            case "number":
+                var number = double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                if (string.Equals(schema.Format, "float", StringComparison.OrdinalIgnoreCase))
+                    number = (float)number;
+                if (number < FiniteBound(schema.Minimum))
+                    return "the default does not satisfy minimum";
+                if (number > FiniteBound(schema.Maximum))
+                    return "the default does not satisfy maximum";
+                break;
+        }
+        return null;
+    }
+
+    private static double? FiniteBound(double? value)
+        => value is { } bound && !double.IsNaN(bound) && !double.IsInfinity(bound) ? bound : null;
+
+    private static (BigInteger Min, BigInteger Max)? GetIntegralRange(OpenApiSchema schema)
+    {
+        var hasMin = HasNumericBound(schema.Minimum, schema.MinimumLiteral);
+        var hasMax = HasNumericBound(schema.Maximum, schema.MaximumLiteral);
+        if (!hasMin && !hasMax)
+            return null;
+
+        var int64 = IsInt64(schema);
+        BigInteger clrMin = int64 ? long.MinValue : int.MinValue;
+        BigInteger clrMax = int64 ? long.MaxValue : int.MaxValue;
+        // Round inward exactly and intersect the authored range with the generated CLR type's range.
+        var min = hasMin ? BigInteger.Max(RoundIntegralBound(schema.MinimumLiteral, schema.Minimum, roundUp: true), clrMin) : clrMin;
+        var max = hasMax ? BigInteger.Min(RoundIntegralBound(schema.MaximumLiteral, schema.Maximum, roundUp: false), clrMax) : clrMax;
+        return (min, max);
     }
 
     private static bool IsNonStringFormat(string? format) =>
