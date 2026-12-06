@@ -36,8 +36,8 @@ foreach (var schema in schemas.Schemas)
     schema.Endpoint.AddEndpointFilter(async (context, next) =>
     {
         var result = await next(context);
-        return context.HttpContext.Request.Headers["x-replace-schema"] == "true"
-            ? Results.Text(result is IFileHttpResult ? "replaced schema file" : "unexpected schema result", "text/plain", statusCode: 203)
+        return context.HttpContext.Request.Headers["x-replace-schema"] == "true" && result is IFileHttpResult
+            ? Results.Text("replaced schema file", "text/plain", statusCode: 203)
             : result;
     });
 }

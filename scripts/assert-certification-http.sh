@@ -36,14 +36,21 @@ cmp "$repo_root/sample/SmokeTest/openapi.yaml" "$body"
 expect GET /openapi/schema.yaml 203 '' -H 'x-replace-schema: true'
 grep -qx 'replaced schema file' "$body"
 
-expect GET '/cert/items/7?color=dark-red&tags=a&tags=b' 200 '. == {"itemId":7,"color":"dark-red","tags":["a","b"],"trace":"t1"}' -H 'X-Trace: t1'
+expect GET '/cert/items/7?color=dark-red&tags=a&tags=b' 200 '. == {"itemId":7,"color":"dark-red","appearance":"dark-red","tags":["a","b"],"trace":"t1","visit":"primary"}' -H 'X-Trace: t1'
 grep -qi '^x-group-filter: on' "$headers"
+expect GET '/cert/items/7?color=dark-red&appearance=light-blue&visit=query' 200 \
+  '.appearance == "light-blue" and .visit == "cookie"' -H 'X-Trace: t' --cookie visit=cookie
 expect GET '/cert/items/404?color=light-blue' 404 '. == {"itemId":404}' -H 'X-Trace: t'
 grep -qi '^content-type: application/problem+json' "$headers"
 expect GET '/cert/items/7?color=green' 400 '' -H 'X-Trace: t'
+expect GET '/cert/items/0?color=dark-red' 200 '.itemId == 0' -H 'X-Trace: t'
+expect GET '/cert/items/7?color=dark-red&appearance=&appearance=light-blue' 400 '' -H 'X-Trace: t'
 expect GET '/cert/items/7?color=dark-red' 400 ''
 expect POST /cert/readings 201 '. == {"temperature":21.3,"label":"lab"}' -H 'content-type: application/json' \
   --data '{"temperature":21.26,"label":"lab"}'
+expect POST /cert/readings 201 '. == {"temperature":21.3,"label":null}' -H 'content-type: application/json' \
+  --data '{"temperature":21.26,"label":null}'
+expect POST /cert/readings 400 '' -H 'content-type: application/json' --data '{"temperature":21.26}'
 expect POST /cert/pets 201 '. == {"id":"p1","name":"Rex","owner":{"name":"Ann:pin","since":"2024"},"labels":{"a":"b"},"notes":{"n1":{"text":"hi","editedBy":"handler"}}}' \
   -H 'content-type: application/json' \
   --data '{"id":"client","name":"Rex","owner":{"name":"Ann","pin":"1234","since":"client"},"labels":{"a":"b"},"notes":{"n1":{"text":"hi","editedBy":"client"}}}'
@@ -88,6 +95,7 @@ expect POST /cert/uploads 400 '.errors["profile.display-name"] | length > 0' "${
 pet='{"name":"Waytoolongpetname"}'
 reading='{"temperature":1,"label":"waytoolonglabel"}'
 if [[ "$validates" == true ]]; then
+  expect GET '/cert/items/7?color=dark-red' 400 '.errors["Visit.Value"] | length > 0' -H 'X-Trace: t' --cookie visit=x
   expect POST /cert/pets 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data "$pet"
   expect POST /cert/readings 400 '.errors.Label | length > 0' -H 'content-type: application/json' --data "$reading"
   expect POST /cert/uploads 400 '.errors.Meta_Title | length > 0' "${form_auth[@]}" \
@@ -95,6 +103,7 @@ if [[ "$validates" == true ]]; then
   expect POST /cert/uploads 400 '.errors["Profile.DisplayName"] | length > 0' "${form_auth[@]}" \
     -F meta.title=Doc -F "files=@$out/a.txt" -F profile.display-name=TooLong
 else
+  expect GET '/cert/items/7?color=dark-red' 200 '.visit == "x"' -H 'X-Trace: t' --cookie visit=x
   expect POST /cert/pets 201 '.name == "Waytoolongpetname" and .id == "p1"' -H 'content-type: application/json' --data "$pet"
   expect POST /cert/readings 201 '.label == "waytoolonglabel"' -H 'content-type: application/json' --data "$reading"
   expect POST /cert/uploads 200 '.text | startswith("Waytoolongtitle:-|a.txt=3")' "${form_auth[@]}" \

@@ -21,8 +21,10 @@ public sealed class GetCertItemHandler : GetCertItemEndpointBase
             {
                 ItemId = itemId,
                 Color = parameters.Color,
+                Appearance = parameters.Appearance!.Value,
                 Tags = parameters.Tags ?? [],
                 Trace = parameters.XTrace,
+                Visit = parameters.Visit!,
             }));
 }
 

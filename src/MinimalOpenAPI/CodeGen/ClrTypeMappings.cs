@@ -19,9 +19,40 @@ internal sealed record MappedClrType(string TypeName, bool IsValueType, bool IsS
     private const string JsonConverterAttributeName = "System.Text.Json.Serialization.JsonConverterAttribute";
     private const string JsonStringEnumConverterName = "System.Text.Json.Serialization.JsonStringEnumConverter";
 
+    /// <summary>Whether the cookie binder can parse this type; unknown until its symbol is available.</summary>
+    public bool? SupportsCookieBinding { get; init; }
+
     /// <summary>Describes <paramref name="type"/> as a mapped CLR type.</summary>
     public static MappedClrType FromSymbol(ITypeSymbol type)
-        => new(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.IsValueType, IsStringEnumType(type));
+        => new(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.IsValueType, IsStringEnumType(type))
+        {
+            SupportsCookieBinding = type is INamedTypeSymbol named && SupportsCookieParser(named),
+        };
+
+    private static bool SupportsCookieParser(INamedTypeSymbol type)
+    {
+        if (type.SpecialType is SpecialType.System_String or SpecialType.System_Boolean)
+            return true;
+
+        for (var declaring = type; declaring is not null; declaring = declaring.BaseType)
+        {
+            foreach (var method in declaring.GetMembers("TryParse").OfType<IMethodSymbol>())
+            {
+                if (!method.IsStatic || method.IsAbstract || method.IsGenericMethod
+                    || method.DeclaredAccessibility != Accessibility.Public || method.ReturnType.SpecialType != SpecialType.System_Boolean
+                    || method.Parameters is not [var raw, var provider, var result])
+                    continue;
+
+                if (raw is { RefKind: RefKind.None, Type.SpecialType: SpecialType.System_String }
+                    && provider.RefKind == RefKind.None
+                    && provider.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::System.IFormatProvider"
+                    && result.RefKind == RefKind.Out && SymbolEqualityComparer.Default.Equals(result.Type, type))
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsStringEnumType(ITypeSymbol type)
         => type.TypeKind == TypeKind.Enum
@@ -50,7 +81,14 @@ internal sealed record MappedClrType(string TypeName, bool IsValueType, bool IsS
 /// <param name="Item">The configured item.</param>
 /// <param name="Type">The resolved type, or <see langword="null"/> when <paramref name="Error"/> is set.</param>
 /// <param name="Error">Why <c>ClrType</c> could not be resolved, phrased to follow "which ...".</param>
-internal sealed record ResolvedTypeMapping(TypeMappingItem Item, MappedClrType? Type, string? Error);
+internal sealed record ResolvedTypeMapping(TypeMappingItem Item, MappedClrType? Type, string? Error)
+{
+    /// <summary>
+    /// The type's construction-relevant members, inspected in the regular phase only (the pre-compilation phase cannot
+    /// see the consumer's types), to construct mapped multipart components; <see langword="null"/> when not inspected.
+    /// </summary>
+    public ClrConstructionShape? Construction { get; init; }
+}
 
 /// <summary>Equatable, ordered list of resolved type mappings.</summary>
 internal sealed class ResolvedTypeMappings(IReadOnlyList<ResolvedTypeMapping> items) : IEquatable<ResolvedTypeMappings>
@@ -120,7 +158,10 @@ internal static class ClrTypeMappingResolver
         if (type.IsGenericType)
             return Failed("is a generic type, which MinimalOpenApiType does not support");
 
-        return new ResolvedTypeMapping(item, MappedClrType.FromSymbol(type), null);
+        return new ResolvedTypeMapping(item, MappedClrType.FromSymbol(type), null)
+        {
+            Construction = ClrConstructionShape.FromSymbol(type, compilation),
+        };
 
         ResolvedTypeMapping Failed(string error) => new(item, null, error);
     }

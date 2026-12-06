@@ -57,7 +57,7 @@ Generated names are scoped and deterministic, but **inspect generated C# before 
 This recommendation concerns **JSON** request/response schemas. Multipart form arrays of objects and dictionaries remain unsupported (MOA011), even though JSON inline arrays of objects work.
 
 Typical mappings:
-- Path parameters become direct handler parameters; query, header, and cookie parameters appear in nested `Parameters` records. Cookie binding needs application-specific access.
+- Path parameters become direct handler parameters; query, header, and cookie parameters appear in nested `Parameters` records. Scalar cookie parameters bind only from the authored HTTP cookie name.
 - Inline body objects become nested `Request` records; component object schemas become contracts; string enums become C# enums that read and write the authored values (also reading C# names), including in route, query, header and form inputs; `allOf` object branches flatten.
 - `readOnly` / `writeOnly` may yield separate `*Request` and `*Response` contracts.
 - JSON and `application/problem+json` responses yield status-specific result types. A single distinct effective type yields one result, multiple yield `Results<...>`.
@@ -65,6 +65,7 @@ Typical mappings:
 - Properties are nullable when they are optional (not in the parent's `required` list) or when their schema, or the component a `$ref` points to, is nullable (`nullable: true` or a 3.1 `"null"` type). Do not add `null!` suppressions for such properties; assign `null` directly.
 - `multipart/form-data` binary strings become `IFormFile`; binary arrays become `IReadOnlyList<IFormFile>`; nested form objects bind via dotted keys. Required form fields and files are enforced with a `400` before the handler runs, as are malformed values and empty values of non-string fields, and the handler never receives a `null` `Request`, so do not add null checks for required members. Endpoint filters of multipart operations see a binding model; read it with `context.GetHandlerArgument<T>(index)`. Object arrays and dictionaries in forms are unsupported (MOA011).
 - A component mapped with `<MinimalOpenApiType>` generates no type: every `$ref` to it (parameters, bodies, results, properties, items, dictionary values) uses the mapped CLR type, with usage-site nullability (`Nullable<T>` for value types), no schema-derived validation and no `Request`/`Response` variants. Use the mapped type directly in handlers.
+- Compatible mapped multipart objects and collections are constructed from authored wire fields. Unconstructible shapes keep ASP.NET Core's complex CLR-name binding and retain framework validation in two-phase builds.
 - Named scalar, array and dictionary components (`GameContextId: { type: string }`) generate no type: a `$ref` to them uses the underlying C# type (`string`, `T[]`, `Dictionary<string, T>`). Only object and enum components become named types.
 - `additionalProperties` becomes `Dictionary<string, T>`; component keys are normalized to C# identifiers. Keep `$ref` using the original OpenAPI key.
 
@@ -74,4 +75,4 @@ One concrete handler per operation, and at most one concrete `<OperationId>Endpo
 
 To inspect emitted files, enable Roslyn emission using `EmitCompilerGeneratedFiles` and `CompilerGeneratedFilesOutputPath` as described in [the upstream README](https://github.com/Kralizek/MinimalOpenApi/blob/master/README.md#inspecting-generated-source). Exclude emitted files from `Compile` to avoid compiling duplicates.
 
-ASP.NET Core does not automatically execute generated `DataAnnotations` validation; an application opts in with `builder.Services.AddValidation()` (see [feature support](feature-support.md)). Configure antiforgery, request limits, authentication, and storage policies in application code.
+Generated `DataAnnotations` are enforced by ASP.NET Core when validation is registered and the generator uses two phases (see [feature support](feature-support.md) for framework-specific registration). Configure antiforgery, request limits, authentication, and storage policies in application code.

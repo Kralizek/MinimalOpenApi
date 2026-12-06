@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 
+using MinimalOpenAPI.FormBindingTests.Multipart.Endpoints;
+
 namespace MinimalOpenAPI.FormBindingTests;
 
 /// <summary>
@@ -31,6 +33,88 @@ public sealed class MultipartBindingTests
     public async Task Mapped_objects_and_object_arrays_preserve_complex_form_binding(string form, string expected)
         => Assert.That(await PostAsync("/forms/mapped", form), Is.EqualTo(expected));
 
+    // Mapped components without arrays of objects are bound field by field and constructed (#128): a positional record
+    // through its constructor, a class through its setters (only for posted fields, so initializers keep their values),
+    // a HashSet<int> subclass through the inherited Add(int), and mapped objects nested in other objects.
+    // Its authored minItems is not imposed on the domain collection, which does not implement non-generic ICollection.
+    [TestCase("to.street=Main&to.city=Oslo",
+        "200 to=Main/Oslo;contact=null;numbers=null;details.contact=null")]
+    [TestCase("to.street=Main&to.city=Oslo&contact.name=Ann&numbers=1&numbers=2",
+        "200 to=Main/Oslo;contact=Ann/SE/-1/null/null/null;numbers=['1','2'];details.contact=null")]
+    [TestCase("to.street=Main&to.city=Oslo&contact.country-code=NO&contact.age=7&contact.state=delivered&contact.tags=a&contact.tags=b&contact.home.city=Bergen",
+        "200 to=Main/Oslo;contact=null/NO/7/Delivered/['a','b']/|Bergen;numbers=null;details.contact=null")]
+    [TestCase("to.city=Oslo&details.contact.name=Bo",
+        "200 to=/Oslo;contact=null;numbers=null;details.contact=Bo/SE/-1/null/null/null")]
+    // An empty value is a value of a string member.
+    [TestCase("to.street=&contact.country-code=",
+        "200 to=/;contact=null//-1/null/null/null;numbers=null;details.contact=null")]
+    // A mapped object is present only when one of its fields is posted, not when any key carries its prefix.
+    [TestCase("to.unknown=x", "400 errors:to")]
+    // Values are parsed by the framework's binder and the generated checks, as for generated records.
+    [TestCase("to.city=Oslo&contact.age=x", "400")]
+    [TestCase("to.city=Oslo&contact.age=", "400 errors:contact.age")]
+    [TestCase("to.city=Oslo&contact.age=1&contact.age=2", "400 errors:contact.age")]
+    [TestCase("to.city=Oslo&contact.state=lost", "400")]
+    [TestCase("to.city=Oslo&numbers=1&numbers=x", "400")]
+    [TestCase("to.city=Oslo&numbers=", "400 errors:numbers")]
+    public async Task Mapped_objects_and_collections_are_constructed_field_by_field(string form, string expected)
+        => Assert.That(await PostAsync("/forms/constructed", form), Is.EqualTo(expected));
+
+    [Test]
+    public async Task Mapped_objects_are_constructed_once_per_request_and_path()
+    {
+        var before = Volatile.Read(ref ContactCard.Constructed);
+
+        Assert.That(await PostAsync("/forms/constructed", "to.city=Oslo&contact.name=A&details.contact.name=B"),
+            Does.StartWith("200"));
+        Assert.That(Volatile.Read(ref ContactCard.Constructed) - before, Is.EqualTo(2));
+    }
+
+    [TestCase("contact.name=Ann", "200 ", 1, null)]
+    [TestCase("contact.name=Ann&@contact.attachments=note.bin", "200 ", 1, 1)]
+    [TestCase("contact.age=", "400 errors:contact.age", 0, null)]
+    [TestCase("contact.age=1&contact.age=2", "400 errors:contact.age", 0, null)]
+    [TestCase("contact.home.street=Main", "400 errors:contact.home.city", 0, null)]
+    public async Task A_group_filter_can_read_the_argument_without_constructing_invalid_values(
+        string fields, string expected, int constructions, int? attachments)
+    {
+        var observed = false;
+        ContactCard? contact = null;
+        await using var host = await TestHost.StartAsync(configureEndpoints: group => group.AddEndpointFilter(async (context, next) =>
+        {
+            for (var i = 0; i < context.Arguments.Count; i++)
+            {
+                if (context.Arguments[i] is IHandlerArgument<SubmitConstructedEndpointBase.Request>)
+                {
+                    observed = true;
+                    contact = context.GetHandlerArgument<SubmitConstructedEndpointBase.Request>(i).Contact;
+                }
+            }
+            return await next(context);
+        }));
+        var before = Volatile.Read(ref ContactCard.Constructed);
+
+        using var content = Form.Parse($"to.city=Oslo&{fields}");
+        using var response = await host.Client.PostAsync("/forms/constructed", content);
+        var actual = await Form.DescribeAsync(response);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual, Does.StartWith(expected));
+            Assert.That(observed, Is.True, "the group filter read the request first");
+            Assert.That(contact is not null, Is.EqualTo(constructions == 1));
+            Assert.That(contact?.Attachments?.Count, Is.EqualTo(attachments));
+            Assert.That(Volatile.Read(ref ContactCard.Constructed) - before, Is.EqualTo(constructions));
+        });
+    }
+
+    // A mapped type whose optional schema field is an init-only property keeps the framework's complex form mapper:
+    // assigning it unconditionally would replace its initial value when the field is absent.
+    [TestCase("badge.label=Gold", "200 badge=Gold")]
+    [TestCase("badge.unknown=x", "400 errors:badge")]
+    public async Task Mapped_types_that_cannot_be_constructed_keep_complex_form_binding(string form, string expected)
+        => Assert.That(await PostAsync("/forms/fallback", form), Is.EqualTo(expected));
+
     // Every field kind, authored (non-identifier) names, nested objects, enum wire values, arrays and files.
     [TestCase(Form.Valid, "title=Hi;" + None)]
     [TestCase(Form.Valid + "&display-name=D&ratio=1.5&enabled=true&day=2024-02-29&id=0f8fad5b-d9cb-469f-a165-70867728950e&state=delivered&tags=a&tags=b&scores=1&scores=2&states=in-transit&states=delivered&@attachments=a1.bin&@attachments=a2.bin&details.level=4&details.kind=delivered&extra.note=x&extra.priority=2",
@@ -47,7 +131,11 @@ public sealed class MultipartBindingTests
     [TestCase(Form.Valid + "&tags=a&tags=", "tags=['a','']")]
     [TestCase(Form.Valid + "&state=", "state=null")]
     [TestCase(Form.Valid + "&details.kind=", "details=n/null/null")]
+#if !NET11_0_OR_GREATER
+    // A present empty required string passes the required-field check; on .NET 11 the generated validation
+    // registration then rejects it for minLength (see RejectedForms_NeverReachTheHandler).
     [TestCase("title=&count=3&@document=d.bin&details.name=n", "title=;display-name=null")]
+#endif
     [TestCase("title=Hi&count=3&@document=d.bin&details.name=", "details=/null/null")]
     public async Task AcceptedForms_ReachTheHandlerWithTheBoundValues(string form, string expected)
     {
@@ -95,6 +183,11 @@ public sealed class MultipartBindingTests
     [TestCase(Form.Valid + "&details.level=1&details.level=2", "400 errors:details.level")]
     [TestCase(Form.Valid + "&state=delivered&state=in-transit", "400 errors:state")]
     [TestCase("", "400")]
+#if NET11_0_OR_GREATER
+    // Automatic validation registration on .NET 11 (#168): an empty title is present but violates minLength: 2.
+    // ASP.NET Core validation keys the error by the CLR property name.
+    [TestCase("title=&count=3&@document=d.bin&details.name=n", "400 errors:Title")]
+#endif
     public async Task RejectedForms_NeverReachTheHandler(string form, string expected)
     {
         var calls = HandlerCalls.Count(nameof(SubmitAllEndpoint));

@@ -63,6 +63,8 @@
       generates everything in the regular phase instead, as with older compilers.
     -->
     <CompilerVisibleProperty Include="MinimalOpenApiPreCompilation" />
+    <CompilerVisibleProperty Include="MinimalOpenApiEmitUnionPolyfills" />
+    <CompilerVisibleProperty Include="MinimalOpenApiValidationRegistration" />
     <!-- MOA027: a Native AOT / Request Delegate Generator build without pre-compilation output. -->
     <CompilerVisibleProperty Include="PublishAot" />
     <CompilerVisibleProperty Include="EnableRequestDelegateGenerator" />

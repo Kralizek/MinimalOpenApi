@@ -6,9 +6,11 @@ paths:
       operationId: getCertItem
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
-        - { name: color, in: query, required: true, schema: { $ref: "#/components/schemas/Color" } }
+        - { name: color, in: query, required: true, schema: { $ref: "#/components/schemas/ColorAlias" } }
+        - { name: appearance, in: query, schema: { $ref: "#/components/schemas/ColorAlias" } }
         - { name: tags, in: query, schema: { type: array, items: { type: string } } }
         - { name: X-Trace, in: header, required: true, schema: { type: string } }
+        - { name: visit, in: cookie, schema: { $ref: "#/components/schemas/VisitToken" } }
       responses:
         "200":
           description: The bound values, echoed.
@@ -16,12 +18,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [itemId, color, tags, trace]
+                required: [itemId, color, appearance, tags, trace, visit]
                 properties:
                   itemId: { type: integer, format: int64 }
                   color: { $ref: "#/components/schemas/Color" }
+                  appearance: { $ref: "#/components/schemas/Color" }
                   tags: { type: array, items: { type: string } }
                   trace: { type: string }
+                  visit: { type: string }
         "404":
           description: Unknown item.
           content:
@@ -39,7 +43,7 @@ paths:
               required: [temperature, label]
               properties:
                 temperature: { $ref: "#/components/schemas/Temperature" }
-                label: { type: string, maxLength: 8 }
+                label: { $ref: "#/components/schemas/NullableReadingLabel" }
       responses:
         "201":
           description: The recorded reading.
@@ -143,7 +147,13 @@ paths:
               schema: { $ref: "#/components/schemas/ItemProblem" }
 components:
   schemas:
-    Color: { type: string, enum: [dark-red, light-blue] }
+    Color: { type: string, enum: [dark-red, light-blue], default: dark-red }
+    ColorAlias: { $ref: "#/components/schemas/Color" }
+    VisitToken: { type: string, minLength: 3, default: primary }
+    ReadingLabel: { type: string, maxLength: 8 }
+    NullableReadingLabel:
+      nullable: true
+      allOf: [{ $ref: "#/components/schemas/ReadingLabel" }]
     Temperature: { type: number, format: double }
     UploadProfile:
       type: object
@@ -161,7 +171,7 @@ components:
       required: [temperature, label, internalNote]
       properties:
         temperature: { $ref: "#/components/schemas/Temperature" }
-        label: { type: string }
+        label: { $ref: "#/components/schemas/NullableReadingLabel" }
         internalNote: { type: string }
     Outcome:
       type: object

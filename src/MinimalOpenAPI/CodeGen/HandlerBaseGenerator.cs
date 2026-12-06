@@ -334,8 +334,10 @@ internal static class HandlerBaseGenerator
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"        [global::System.Text.Json.Serialization.JsonPropertyName(\"{propName}\")]");
+            if (isRequired && nullable)
+                sb.AppendLine("        [global::System.Text.Json.Serialization.JsonRequired]");
 
-            foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "        "))
+            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), csharpTypeName, "        "))
                 sb.AppendLine(attr);
 
             if (nullable)
@@ -462,9 +464,10 @@ internal static class HandlerBaseGenerator
             var bindingAttr = GetBindingAttribute(p);
             if (bindingAttr is not null)
                 sb.AppendLine($"        {bindingAttr}");
-            foreach (var attr in ValidationAttributeEmitter.GetAttributes(p.Schema, "        "))
+            foreach (var attr in ValidationAttributeEmitter.GetParameterAttributes(p, resolveReference, type, "        "))
                 sb.AppendLine(attr);
-            var defaultInitializer = GetDefaultInitializer(p.Schema);
+            var defaultInitializer = GetReferencedParameterDefault(p, type, resolveReference).Expression
+                ?? GetDefaultInitializer(p.Schema);
             if (defaultInitializer is not null)
                 sb.AppendLine($"        public {type} {propName} {{ get; init; }} = {defaultInitializer};");
             else if (p.Required && !type.EndsWith("?"))
@@ -494,9 +497,63 @@ internal static class HandlerBaseGenerator
     internal static string? GetDefaultInitializer(OpenApiSchema schema)
     {
         if (schema.Default is null) return null;
-        if (schema.Reference is not null) return null; // $ref parameters — skip
+        if (schema.Reference is not null) return null;
 
-        var raw = schema.Default;
+        return FormatDefaultLiteral(schema, schema.Default);
+    }
+
+    internal static (string? Expression, string? Error) GetReferencedParameterDefault(
+        OpenApiParameter parameter, string typeName, SchemaReferenceResolver? references)
+    {
+        if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header or ParameterLocation.Cookie)
+            || parameter.Schema.Reference is null || references is null)
+            return default;
+
+        var effective = references.Resolve(parameter.Schema);
+        if (!effective.IsResolved || effective.AuthoredDefault is not { } authoredDefault)
+            return default;
+
+        var schema = effective.Schema;
+        if (authoredDefault.HasNonScalarDefault)
+            return (null, "null, array and object defaults are not supported");
+        if (authoredDefault.Default is not { } value)
+            return default;
+        if (effective.Mapping is not null)
+            return (null, "defaults for mapped CLR types are not supported");
+
+        var expectedKind = schema.Type?.ToLowerInvariant() switch
+        {
+            "string" => SchemaDefaultKind.String,
+            "integer" or "number" => SchemaDefaultKind.Number,
+            "boolean" => SchemaDefaultKind.Boolean,
+            _ => (SchemaDefaultKind?)null
+        };
+        if (authoredDefault.DefaultKind is { } kind && expectedKind is { } expected && kind != expected)
+            return (null, $"the authored {kind.ToString().ToLowerInvariant()} value does not match schema type '{schema.Type}'");
+
+        if (schema.Enum is { } values)
+        {
+            if (effective.NamedReference is not { } named
+                || !typeName.TrimEnd('?').EndsWith("." + references.ResolveTypeName(named), StringComparison.Ordinal))
+                return (null, "the reference does not resolve to the generated enum type");
+
+            var member = EnumCodecModel.Create(values).MemberForValue(value);
+            return member is not null
+                ? ($"{typeName.TrimEnd('?')}.{member}", null)
+                : (null, $"'{value}' is not an authored enum value");
+        }
+
+        var expression = typeName.TrimEnd('?') is "string" or "int" or "long" or "float" or "double" or "bool"
+            or "global::System.Guid" or "global::System.DateOnly" ? FormatDefaultLiteral(schema, value) : null;
+        if (expression is null)
+            return (null, $"'{value}' cannot be represented as a supported default");
+
+        var constraintError = ValidationAttributeEmitter.CheckScalarDefault(schema, value);
+        return constraintError is null ? (expression, null) : (null, constraintError);
+    }
+
+    private static string? FormatDefaultLiteral(OpenApiSchema schema, string raw)
+    {
         var type = schema.Type?.ToLowerInvariant();
         var format = schema.Format?.ToLowerInvariant();
 
@@ -525,24 +582,27 @@ internal static class HandlerBaseGenerator
                 return $"new global::System.DateOnly({dt.Year}, {dt.Month}, {dt.Day})";
             }
 
-            return $"\"{EscapeStringLiteral(raw)}\"";
+            return CSharpStringLiteral.Quote(raw);
         }
 
         if (type == "integer")
         {
+            const System.Globalization.NumberStyles style = System.Globalization.NumberStyles.Integer;
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
             if (format == "int64")
-                return long.TryParse(raw, out _) ? raw + "L" : null;
-            return int.TryParse(raw, out _) ? raw : null;
+                return long.TryParse(raw, style, culture, out var wide) ? wide.ToString(culture) + "L" : null;
+            return int.TryParse(raw, style, culture, out var narrow) ? narrow.ToString(culture) : null;
         }
 
         if (type == "number")
         {
-            if (!double.TryParse(raw, System.Globalization.NumberStyles.Any,
-                    System.Globalization.CultureInfo.InvariantCulture, out var d))
+            if (!double.TryParse(raw, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var d)
+                || double.IsNaN(d) || double.IsInfinity(d))
                 return null;
 
             if (format == "float")
-                return FormatFloat((float)d);
+                return float.IsInfinity((float)d) ? null : FormatFloat((float)d);
 
             return FormatDouble(d);
         }
@@ -581,7 +641,7 @@ internal static class HandlerBaseGenerator
 
     private static string FormatFloat(float value)
     {
-        if (value == (float)Math.Floor(value))
+        if (value == (float)Math.Floor(value) && value > (float)long.MinValue && value < (float)long.MaxValue)
             return ((long)value).ToString(System.Globalization.CultureInfo.InvariantCulture) + "f";
         return value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "f";
     }
@@ -634,12 +694,22 @@ internal static class HandlerBaseGenerator
         sb.AppendLine("        {");
         sb.AppendLine($"            httpContext.Response.StatusCode = {statusCodeExpression};");
         sb.AppendLine();
+        sb.AppendLine("            var options = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions");
+        sb.AppendLine("                .GetService<global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>>(httpContext.RequestServices)");
+        sb.AppendLine("                ?.Value.SerializerOptions ?? new global::Microsoft.AspNetCore.Http.Json.JsonOptions().SerializerOptions;");
+        sb.AppendLine($"            var jsonTypeInfo = GetJsonTypeInfo<{payloadType}>(options);");
+        sb.AppendLine();
         sb.AppendLine("            return global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync(");
         sb.AppendLine("                httpContext.Response,");
         sb.AppendLine("                Value,");
-        sb.AppendLine("                options: null,");
+        sb.AppendLine("                jsonTypeInfo,");
         sb.AppendLine("                contentType: \"application/problem+json\");");
         sb.AppendLine("        }");
+        sb.AppendLine();
+        // typeof(T) in a generic method: a nullable reference annotation (Dictionary<string, string>?) cannot appear in a
+        // typeof expression (CS8639), while Nullable<T> of a value-type payload keeps its own metadata.
+        sb.AppendLine("        private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetJsonTypeInfo<T>(global::System.Text.Json.JsonSerializerOptions options)");
+        sb.AppendLine("            => (global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));");
         sb.AppendLine("    }");
     }
 

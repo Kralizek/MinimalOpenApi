@@ -44,6 +44,7 @@ internal static class ReferencedDocumentsGenerator
         var implementedHandlersElsewhere = new SortedSet<ReferencedImplementation>();
         var implementedConfigurationsElsewhere = new SortedSet<ReferencedImplementation>();
         var contracts = new SortedSet<ReferencedContracts>();
+        var mappedShapes = new SortedDictionary<string, ClrConstructionShape>(StringComparer.Ordinal);
 
         foreach (var reference in compilation.References)
         {
@@ -81,6 +82,15 @@ internal static class ReferencedDocumentsGenerator
                             && attribute.ConstructorArguments[1].Value is string contractsNamespace
                             && attribute.ConstructorArguments[2].Value is string documentHash:
                         contracts.Add(new ReferencedContracts(specName, contractsNamespace, documentHash, assembly.Name, EncodeMappedTypes(attribute)));
+                        // The mapped CLR types, inspected from this project, so mapped multipart fields can be
+                        // constructed in an Endpoints layer like in the project that declares the mappings.
+                        foreach (var type in GetTypes(attribute, "MappedTypes"))
+                        {
+                            var shape = ClrConstructionShape.FromSymbol(type, compilation);
+                            if (!mappedShapes.ContainsKey(shape.TypeName))
+                                mappedShapes[shape.TypeName] = shape;
+                        }
+
                         break;
                 }
             }
@@ -94,7 +104,8 @@ internal static class ReferencedDocumentsGenerator
             implementedConfigurations.ToArray(),
             implementedHandlersElsewhere.ToArray(),
             implementedConfigurationsElsewhere.ToArray(),
-            contracts.ToArray());
+            contracts.ToArray(),
+            mappedShapes.Values.ToArray());
     }
 
     /// <summary>Generates the module initializer, or <see langword="null"/> when nothing is referenced.</summary>
@@ -154,9 +165,13 @@ internal static class ReferencedDocumentsGenerator
         return string.Join(
             ReferencedContracts.EntrySeparator,
             schemas.Values.Select((schema, i) =>
-                $"{schema.Value}{ReferencedContracts.FieldSeparator}{types[i].ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}" +
-                $"{ReferencedContracts.FieldSeparator}{(types[i].IsValueType ? "1" : "0")}" +
-                $"{ReferencedContracts.FieldSeparator}{(MappedClrType.FromSymbol(types[i]).IsStringEnum ? "1" : "0")}"));
+            {
+                var mapped = MappedClrType.FromSymbol(types[i]);
+                return $"{schema.Value}{ReferencedContracts.FieldSeparator}{mapped.TypeName}" +
+                    $"{ReferencedContracts.FieldSeparator}{(mapped.IsValueType ? "1" : "0")}" +
+                    $"{ReferencedContracts.FieldSeparator}{(mapped.IsStringEnum ? "1" : "0")}" +
+                    $"{ReferencedContracts.FieldSeparator}{(mapped.SupportsCookieBinding == true ? "1" : "0")}";
+            }));
     }
 
     private static IEnumerable<INamedTypeSymbol> GetTypes(AttributeData attribute, string propertyName)
@@ -198,7 +213,8 @@ internal sealed class ReferencedMetadata(
     IReadOnlyList<ReferencedType> implementedConfigurations,
     IReadOnlyList<ReferencedImplementation> implementedHandlersElsewhere,
     IReadOnlyList<ReferencedImplementation> implementedConfigurationsElsewhere,
-    IReadOnlyList<ReferencedContracts> contracts) : IEquatable<ReferencedMetadata>
+    IReadOnlyList<ReferencedContracts> contracts,
+    IReadOnlyList<ClrConstructionShape>? mappedShapes = null) : IEquatable<ReferencedMetadata>
 {
     /// <summary>Fully qualified (<c>global::</c>) names of the referenced document entry points.</summary>
     public IReadOnlyList<string> DocumentEntryPoints { get; } = documentEntryPoints;
@@ -224,6 +240,9 @@ internal sealed class ReferencedMetadata(
     /// <summary>Contract types generated in referenced assemblies.</summary>
     public IReadOnlyList<ReferencedContracts> Contracts { get; } = contracts;
 
+    /// <summary>The CLR types that referenced Contracts layers map component schemas to, ordered by type name.</summary>
+    public IReadOnlyList<ClrConstructionShape> MappedShapes { get; } = mappedShapes ?? [];
+
     public bool Equals(ReferencedMetadata? other)
         => other is not null
             && DocumentEntryPoints.SequenceEqual(other.DocumentEntryPoints, StringComparer.Ordinal)
@@ -233,7 +252,8 @@ internal sealed class ReferencedMetadata(
             && ImplementedConfigurations.SequenceEqual(other.ImplementedConfigurations)
             && ImplementedHandlersElsewhere.SequenceEqual(other.ImplementedHandlersElsewhere)
             && ImplementedConfigurationsElsewhere.SequenceEqual(other.ImplementedConfigurationsElsewhere)
-            && Contracts.SequenceEqual(other.Contracts);
+            && Contracts.SequenceEqual(other.Contracts)
+            && MappedShapes.SequenceEqual(other.MappedShapes);
 
     public override bool Equals(object? obj) => Equals(obj as ReferencedMetadata);
 
@@ -249,6 +269,7 @@ internal sealed class ReferencedMetadata(
         hash = unchecked((hash * 31) + ImplementedHandlersElsewhere.Count);
         hash = unchecked((hash * 31) + ImplementedConfigurationsElsewhere.Count);
         hash = unchecked((hash * 31) + Contracts.Count);
+        hash = unchecked((hash * 31) + MappedShapes.Count);
         return hash;
     }
 }
@@ -296,8 +317,11 @@ internal sealed record ReferencedContracts(string SpecName, string ContractsName
         {
             var fields = entry.Split(new[] { FieldSeparator }, StringSplitOptions.None);
             // Contracts generated by an older package carry no string-enum flag (three fields).
-            if (fields.Length is 3 or 4)
-                result[fields[0]] = new MappedClrType(fields[1], fields[2] == "1", fields.Length == 4 && fields[3] == "1");
+            if (fields.Length is 3 or 4 or 5)
+                result[fields[0]] = new MappedClrType(fields[1], fields[2] == "1", fields.Length >= 4 && fields[3] == "1")
+                {
+                    SupportsCookieBinding = fields.Length == 5 ? fields[4] == "1" : null,
+                };
         }
 
         return result;

@@ -150,7 +150,7 @@ public class GetEndpointGenerationTests
         Assert.That(source, Does.Contain("MapGet("));
         Assert.That(source, Does.Contain("WithName(\"getClient\")"));
         // The generated class is internal; the public MapMinimalOpenApiEndpoints lives in the runtime.
-        Assert.That(source, Does.Contain("internal static class MinimalOpenApiGeneratedEndpointRouteBuilderExtensions"));
+        Assert.That(source, Does.Contain("internal static partial class MinimalOpenApiGeneratedEndpointRouteBuilderExtensions"));
         Assert.That(source, Does.Contain("internal static"));
         Assert.That(source, Does.Contain("MapEndpoints("));
     }

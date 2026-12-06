@@ -15,6 +15,8 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>ReflectionFree</RootNamespace>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- ProblemAndSchemaTests explicitly enables and disables validation per test host. -->
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
@@ -35,14 +37,24 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PackedMinimalOpenApiVersion)' == ''">
     <ProjectReference Include="../../sample/ClassLibrary/Host/Host.csproj" />
   </ItemGroup>
 
-  <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets" />
+  <ItemGroup Condition="'$(PackedMinimalOpenApiVersion)' != ''">
+    <PackageReference Include="MinimalOpenAPI" VersionOverride="[$(PackedMinimalOpenApiVersion)]" />
+    <Compile Remove="ClassLibraryHostTests.cs" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets"
+          Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
 
   <ItemGroup>
     <OpenApi Include="payloads.yaml" Namespace="Payloads" />
     <OpenApi Include="payloads31.yaml" Namespace="Payloads31" />
+    <OpenApi Include="problems.yaml" PublishAs="/openapi/problems.yaml" />
     <MinimalOpenApiType Include="OptionalMoney" ClrType="ReflectionFree.Money" OpenApiFile="payloads.yaml" />
     <MinimalOpenApiType Include="OptionalTag" ClrType="ReflectionFree.Tag" OpenApiFile="payloads.yaml" />
     <MinimalOpenApiType Include="OptionalDay" ClrType="System.DateOnly" OpenApiFile="payloads.yaml" />

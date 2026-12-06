@@ -61,6 +61,18 @@ internal static class MultipartFormModel
         return records;
     }
 
+    /// <summary>
+    /// The fields of a component schema mapped to an existing CLR type, for checked construction of that type from
+    /// form fields. Nested objects are not resolved: the caller decides whether the component can be constructed.
+    /// </summary>
+    public static MultipartFormRecord CreateMappedRecord(
+        string typeName,
+        OpenApiSchema schema,
+        SchemaDirectionalityAnalysis directionality,
+        IReadOnlyDictionary<string, OpenApiSchema> allSchemas,
+        string? contractsNamespace)
+        => CreateRecord(typeName, schema, directionality, allSchemas, static _ => null, [], contractsNamespace);
+
     private static MultipartFormRecord CreateRecord(
         string typeName,
         OpenApiSchema schema,

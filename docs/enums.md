@@ -99,9 +99,10 @@ handler. Binding stays with ASP.NET Core:
 - an invalid value is a `400 Bad Request` (or a `BadHttpRequestException` with
   `RouteHandlerOptions.ThrowOnBadRequest`), also under `UseExceptionHandler` and problem details;
 - a missing required value is a 400, a missing optional value is `null`;
-- an empty query value (`?state=`) is rejected unless `""` is an authored value; an empty optional form
-  field is `null`;
-- arrays read every value (`?state=in-transit&state=delivered`, or several header values);
+- an explicit empty query value (`?state=`), query array element, or scalar header is rejected unless
+  `""` is an authored value; an empty optional form field is `null` if the enum has no empty member;
+- arrays read repeated query values and the elements produced by ASP.NET Core's comma-separated
+  header parser. The header parser drops empty elements before enum binding;
 - binding names, attributes, defaults and validation attributes are those of the generated `Parameters`
   record and the authored multipart field names.
 

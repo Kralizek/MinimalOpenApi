@@ -47,6 +47,7 @@ internal static class GeneratorTestHelper
     /// (e.g. <c>MinimalOpenApiGenerate</c>).
     /// </param>
     /// <param name="includeJsonUnionReference">Whether the consumer compilation references the System.Text.Json union API.</param>
+    /// <param name="preprocessorSymbols">The target framework's preprocessor symbols (for example <c>NET11_0_OR_GREATER</c>).</param>
     public static (GeneratorDriverRunResult Result, Compilation OutputCompilation) RunGenerator(
         string userSource,
         IEnumerable<(string FileName, string Content)> additionalFiles,
@@ -64,12 +65,13 @@ internal static class GeneratorTestHelper
         IReadOnlyDictionary<string, string>? globalProperties = null,
         IReadOnlyDictionary<string, string>? itemMetadata = null,
         IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null,
-        bool includeJsonUnionReference = false)
+        bool includeJsonUnionReference = false,
+        IEnumerable<string>? preprocessorSymbols = null)
     {
         var (driver, compilation) = CreateDriver(
             userSource, additionalFiles, rootNamespace, specNameOverride, specNameOverridesByFilePath, schemaId, publishAs,
             displayName, displayVersion, readWriteSchemaHandling, globalExclusionsByFile, handlers, additionalReferences,
-            globalProperties, itemMetadata, typeMappings, includeJsonUnionReference);
+            globalProperties, itemMetadata, typeMappings, includeJsonUnionReference, preprocessorSymbols: preprocessorSymbols);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out _);
         return (driver.GetRunResult(), outputCompilation);
@@ -98,8 +100,11 @@ internal static class GeneratorTestHelper
         IReadOnlyList<(string? OpenApiFile, string? Include, string? ClrType)>? typeMappings = null,
         bool includeJsonUnionReference = false,
         IEnumerable<IIncrementalGenerator>? additionalGenerators = null,
-        bool trackIncrementalSteps = false)
+        bool trackIncrementalSteps = false,
+        IEnumerable<string>? preprocessorSymbols = null)
     {
+        // The target framework's symbols (for example NET10_0_OR_GREATER), as the SDK defines them.
+        var parseOptions = CSharpParseOptions.Default.WithPreprocessorSymbols(preprocessorSymbols ?? []);
         // Create a minimal compilation for the generator
         var references = new List<MetadataReference>
         {
@@ -120,7 +125,7 @@ internal static class GeneratorTestHelper
 
         var compilation = CSharpCompilation.Create(
             assemblyName: rootNamespace,
-            syntaxTrees: [CSharpSyntaxTree.ParseText(userSource)],
+            syntaxTrees: [CSharpSyntaxTree.ParseText(userSource, parseOptions)],
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
@@ -174,6 +179,7 @@ internal static class GeneratorTestHelper
         var driver = CSharpGeneratorDriver
             .Create(
                 generators,
+                parseOptions: parseOptions,
                 driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalSteps))
             .AddAdditionalTexts(additionalTexts.AddRange(typeTexts.Select(t => t.Text)))
             .WithUpdatedAnalyzerConfigOptions(optionsProvider);
@@ -192,6 +198,21 @@ internal static class GeneratorTestHelper
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
+    /// <summary>The .NET and ASP.NET Core shared frameworks of the test run, as metadata references.</summary>
+    public static IReadOnlyList<MetadataReference> FrameworkReferences => FrameworkReferenceList.Value;
+
+    private static readonly Lazy<MetadataReference[]> FrameworkReferenceList = new(() =>
+    {
+        var frameworkPath = Path.GetDirectoryName(typeof(Microsoft.AspNetCore.Http.IResult).Assembly.Location)!;
+        return ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Concat(Directory.GetFiles(frameworkPath, "*.dll"))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(IsManagedAssembly)
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .ToArray();
+    });
+
     /// <summary>
     /// Replaces the references of <paramref name="compilation"/> with the .NET and ASP.NET Core
     /// shared frameworks, so generated sources can be compiled and emitted.
@@ -205,14 +226,7 @@ internal static class GeneratorTestHelper
     /// </summary>
     public static Compilation WithFrameworkReferences(Compilation compilation, IEnumerable<MetadataReference> additionalReferences)
     {
-        var frameworkPath = Path.GetDirectoryName(typeof(Microsoft.AspNetCore.Http.IResult).Assembly.Location)!;
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Concat(Directory.GetFiles(frameworkPath, "*.dll"))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(IsManagedAssembly)
-            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
-            .Concat(additionalReferences);
+        var references = FrameworkReferences.Concat(additionalReferences);
 
 #if PRECOMPILATION
         // The two-phase orchestration emits a JsonSerializerContext per document for the System.Text.Json source

@@ -28,3 +28,12 @@ for project in "${projects[@]}"; do
   dotnet restore "$project" --configfile sample/SmokeTest/nuget.config "-p:PackedMinimalOpenApiVersion=$version"
   dotnet test "$project" --no-restore --configuration Release "-p:PackedMinimalOpenApiVersion=$version" --warnaserror
 done
+
+union_project="${projects[0]}"
+dotnet restore "$union_project" --configfile sample/SmokeTest/nuget.config \
+  "-p:PackedMinimalOpenApiVersion=$version" -p:TestWithPolySharp=true
+dotnet test "$union_project" --no-restore --configuration Release --warnaserror \
+  "-p:PackedMinimalOpenApiVersion=$version" -p:TestWithPolySharp=true
+dotnet test "$union_project" --no-restore --configuration Release --warnaserror \
+  "-p:PackedMinimalOpenApiVersion=$version" -p:TestWithPolySharp=true \
+  -p:MinimalOpenApiPreCompilation=false -p:MinimalOpenApiEmitUnionPolyfills=false

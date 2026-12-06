@@ -17,29 +17,72 @@ internal sealed class SchemaReferenceResolver
     private readonly Func<string, string> _resolveTypeName;
     private readonly Func<string, OpenApiSchema?> _resolveAlias;
     private readonly Func<string, MappedClrType?> _resolveMapped;
+    private readonly Func<string, OpenApiSchema?> _resolveComponent;
 
     public SchemaReferenceResolver(
         Func<string, string> resolveTypeName,
         Func<string, OpenApiSchema?>? resolveAlias = null,
-        Func<string, MappedClrType?>? resolveMapped = null)
+        Func<string, MappedClrType?>? resolveMapped = null,
+        Func<string, OpenApiSchema?>? resolveComponent = null)
     {
         _resolveTypeName = resolveTypeName;
         _resolveAlias = resolveAlias ?? (static _ => null);
         _resolveMapped = resolveMapped ?? (static _ => null);
+        _resolveComponent = resolveComponent ?? (static _ => null);
     }
-
-    /// <summary>
-    /// The existing CLR type a referenced component is mapped to through <c>&lt;MinimalOpenApiType&gt;</c>,
-    /// or <see langword="null"/> when it is not mapped.
-    /// </summary>
-    public MappedClrType? ResolveMapped(string referenceName) => _resolveMapped(referenceName);
 
     /// <summary>The generated type name (without namespace) of a referenced component.</summary>
     public string ResolveTypeName(string referenceName) => _resolveTypeName(referenceName);
 
-    /// <summary>
-    /// The schema of a referenced component that generates no C# type, or <see langword="null"/> when
-    /// the component generates one.
-    /// </summary>
-    public OpenApiSchema? ResolveAlias(string referenceName) => _resolveAlias(referenceName);
+    /// <summary>Resolves the schema and its CLR identity together, retaining the nearest authored default.</summary>
+    public EffectiveSchema Resolve(OpenApiSchema schema)
+    {
+        HashSet<string>? visited = null;
+        string? namedReference = null;
+        string? terminalReference = null;
+        MappedClrType? mapping = null;
+        OpenApiSchema? authoredDefault = null;
+        var nullable = false;
+        var clrNullable = false;
+
+        while (true)
+        {
+            nullable |= schema.Nullable;
+            // Named and mapped CLR types keep their existing nullability at the reference site.
+            if (namedReference is null && mapping is null)
+                clrNullable |= schema.Nullable;
+            if (authoredDefault is null && (schema.Default is not null || schema.HasNonScalarDefault))
+                authoredDefault = schema;
+
+            if (schema.Reference is not { } reference)
+                return new(schema, namedReference, terminalReference, mapping, authoredDefault, nullable, clrNullable, IsResolved: true);
+
+            visited ??= new(StringComparer.Ordinal);
+            if (!visited.Add(reference))
+                return new(schema, namedReference, terminalReference, mapping, authoredDefault, nullable, clrNullable, IsResolved: false);
+
+            var alias = _resolveAlias(reference);
+            if (namedReference is null && mapping is null)
+            {
+                mapping = _resolveMapped(reference);
+                if (mapping is null && alias is null)
+                    namedReference = reference;
+            }
+
+            terminalReference = reference;
+            if ((alias ?? _resolveComponent(reference)) is not { } target)
+                return new(schema, namedReference, terminalReference, mapping, authoredDefault, nullable, clrNullable, IsResolved: false);
+            schema = target;
+        }
+    }
+
+    internal readonly record struct EffectiveSchema(
+        OpenApiSchema Schema,
+        string? NamedReference,
+        string? TerminalReference,
+        MappedClrType? Mapping,
+        OpenApiSchema? AuthoredDefault,
+        bool Nullable,
+        bool ClrNullable,
+        bool IsResolved);
 }

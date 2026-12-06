@@ -1,13 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <!-- Generated code must not rely on implicit usings (#126). -->
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <!-- "Contracts" also names a generated namespace segment (#125). -->
     <RootNamespace>Contracts</RootNamespace>
+    <!-- On .NET 11 MinimalOpenAPI would register validation for this library's endpoints itself. This library
+         keeps its own registration on every target framework (AddCatalogValidation(), which the host calls), so it
+         opts out of the generated one. The setting is per project: the host and the other libraries keep theirs. -->
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
   </PropertyGroup>
 
   <ItemGroup>
