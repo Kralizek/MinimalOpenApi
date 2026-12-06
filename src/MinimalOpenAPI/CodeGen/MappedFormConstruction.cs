@@ -114,6 +114,8 @@ internal enum ClrMemberWrite
 /// <summary>An instance property or field of a mapped type, declared or inherited.</summary>
 internal sealed record ClrMember(string Name, ClrTypeRef Type, ClrMemberWrite Write, bool IsRequired);
 
+internal sealed record ClrAddMethod(string Receiver, string Element);
+
 /// <summary>What the construction of a component mapped to an existing CLR type needs to know about that type.</summary>
 /// <param name="TypeName">The fully qualified type.</param>
 /// <param name="IsValueType">Whether it is a value type.</param>
@@ -121,7 +123,7 @@ internal sealed record ClrMember(string Name, ClrTypeRef Type, ClrMemberWrite Wr
 /// <param name="Constructors">Its instance constructors accessible from the generated assembly, copy constructors excluded.</param>
 /// <param name="Members">Its instance properties and fields, the most derived declaration of each name.</param>
 /// <param name="ArrayElement">The element of an array type.</param>
-/// <param name="AddElements">The parameter types of its accessible single-parameter <c>Add</c> methods, when it is enumerable.</param>
+/// <param name="AddMethods">Its accessible single-parameter <c>Add</c> methods, when it is enumerable.</param>
 internal sealed record ClrConstructionShape(
     string TypeName,
     bool IsValueType,
@@ -129,7 +131,7 @@ internal sealed record ClrConstructionShape(
     EquatableArray<ClrConstructor> Constructors,
     EquatableArray<ClrMember> Members,
     string? ArrayElement,
-    EquatableArray<string> AddElements)
+    EquatableArray<ClrAddMethod> AddMethods)
 {
     private const string SetsRequiredMembersAttribute = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
 
@@ -209,7 +211,7 @@ internal sealed record ClrConstructionShape(
             hidden.UnionWith(declared);
         }
 
-        var adds = ImmutableArray.CreateBuilder<string>();
+        var adds = ImmutableArray.CreateBuilder<ClrAddMethod>();
         if (named.AllInterfaces.Any(static i => i.SpecialType == SpecialType.System_Collections_IEnumerable)
             || named.SpecialType == SpecialType.System_Collections_IEnumerable)
         {
@@ -225,7 +227,7 @@ internal sealed record ClrConstructionShape(
                     // value.Add(item) must bind to it as written: no type argument to infer, no by-reference argument.
                     if (!add.IsStatic && !add.IsGenericMethod && add.Parameters.Length == 1
                         && add.Parameters[0].RefKind == RefKind.None && Accessible(add))
-                        adds.Add(ClrTypeRef.Display(add.Parameters[0].Type));
+                        adds.Add(new ClrAddMethod(ClrTypeRef.Display(current), ClrTypeRef.Display(add.Parameters[0].Type)));
                 }
             }
         }
@@ -237,7 +239,7 @@ internal sealed record ClrConstructionShape(
             new EquatableArray<ClrConstructor>(constructors.ToImmutable()),
             new EquatableArray<ClrMember>(members.Values.OrderBy(static m => m.Name, StringComparer.Ordinal).ToImmutableArray()),
             null,
-            new EquatableArray<string>(adds.Distinct().ToImmutableArray()));
+            new EquatableArray<ClrAddMethod>(adds.ToImmutable()));
     }
 
     private static string? DefaultValue(IParameterSymbol parameter)
@@ -422,19 +424,25 @@ internal static class MappedFormConstruction
         reason = shape.CannotInstantiate ?? string.Empty;
         if (shape.CannotInstantiate is not null)
             return null;
-        var parameterless = shape.Constructors.FirstOrDefault(static c => c.Parameters.Items.Length == 0);
-        if (!shape.IsValueType && parameterless is null)
+        var constructor = shape.Constructors.FirstOrDefault(static c => c.Parameters.Items.Length == 0);
+        if (!shape.IsValueType && constructor is null)
         {
-            reason = "it has no accessible parameterless constructor";
-            return null;
+            var optional = shape.Constructors.Where(static c => !c.ByReference && c.Parameters.All(static p => p.DefaultValue is not null)).ToList();
+            if (optional.Count != 1)
+            {
+                reason = "it has no unambiguous accessible constructor callable without arguments";
+                return null;
+            }
+            constructor = optional[0];
         }
-        if (parameterless is not { SetsRequiredMembers: true }
+        if (constructor is not { SetsRequiredMembers: true }
             && shape.Members.Where(static m => m.IsRequired).Select(static m => m.Name).ToList() is { Count: > 0 } requiredMembers)
         {
             reason = $"it has required member(s) '{string.Join("', '", requiredMembers)}', which a collection's items do not assign";
             return null;
         }
-        if (!shape.AddElements.Contains(element))
+        var add = shape.AddMethods.FirstOrDefault(method => method.Element == element);
+        if (add is null)
         {
             reason = $"it is not an enumerable type with an accessible Add({Strip(element)}) method";
             return null;
@@ -443,7 +451,8 @@ internal static class MappedFormConstruction
         var sb = new StringBuilder();
         sb.AppendLine($"        var value = new {shape.TypeName}();");
         sb.AppendLine($"        foreach (var item in {items} ?? global::System.Array.Empty<{element}>())");
-        sb.AppendLine("            value.Add(item);");
+        var receiver = add.Receiver == shape.TypeName ? "value" : $"(({add.Receiver})value)";
+        sb.AppendLine($"            {receiver}.Add(item);");
         sb.Append("        return value;");
         reason = string.Empty;
         return sb.ToString();

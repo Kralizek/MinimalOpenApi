@@ -10,7 +10,10 @@ namespace MinimalOpenAPI.FormBindingTests;
 
 public sealed record PostalAddress(string Street, string City);
 
-public sealed class NumberList : List<int>;
+public sealed class NumberList : HashSet<int>
+{
+    public void Add(long value) => throw new InvalidOperationException($"Unexpected Add(long): {value}");
+}
 
 /// <summary>A mapped type with initializers, which the constructed binding preserves for absent fields (#128).</summary>
 public sealed class ContactCard

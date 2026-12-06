@@ -67,9 +67,9 @@ public class MultipartRuntimeBindingTests
         MetadataReference.CreateFromFile(typeof(MinimalOpenAPI.MinimalOpenApiDocumentAttribute).Assembly.Location);
 
     private static (GeneratorDriverRunResult Result, Compilation Output) Run(
-        string domain, Dictionary<string, string>? properties = null, string root = "App")
+        string domain, Dictionary<string, string>? properties = null, string root = "App", string contract = Contract)
         => GeneratorTestHelper.RunGenerator(
-            domain, [("openapi.yaml", Contract)], rootNamespace: root, specNameOverride: "Contacts",
+            domain, [("openapi.yaml", contract)], rootNamespace: root, specNameOverride: "Contacts",
             additionalReferences: [Runtime], globalProperties: properties ?? new Dictionary<string, string> { ["OutputType"] = "Exe" },
             typeMappings: [(null, "Contact", "Domain.ContactCard")]);
 
@@ -133,6 +133,65 @@ public class MultipartRuntimeBindingTests
                 Assert.That(mapping, Does.Not.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm]"));
             }
         });
+    }
+
+    [Test]
+    public void Competing_constructors_fall_back_without_generating_an_ambiguous_call()
+    {
+        const string domain = """
+            namespace Domain
+            {
+                public class ContactCard
+                {
+                    public ContactCard(string name, int age = 0) { }
+                    public ContactCard(string name, long age = 0) { }
+                }
+            }
+            """;
+        var (result, output) = Run(domain);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+        Assert.That(MappedForms(result), Does.Contain("it has several accessible constructors and none without parameters"));
+    }
+
+    [Test]
+    public void A_mapped_collection_can_have_an_optional_constructor_and_nullable_elements()
+    {
+        var contract = Contract[..Contract.IndexOf("    Contact:", StringComparison.Ordinal)] + """
+                Contact:
+                  type: array
+                  items: { type: integer, format: int32, nullable: true }
+            """;
+        const string domain = """
+            namespace Domain
+            {
+                public class ContactCard : System.Collections.Generic.List<int?>
+                {
+                    public ContactCard(int capacity = 8) : base(capacity) { }
+                }
+            }
+            """;
+        var (result, output) = Run(domain, contract: contract);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+        Assert.That(MappedForms(result), Does.Contain("bound field by field").And.Contain("List<int?>)value).Add(item)"));
+    }
+
+    [Test]
+    public void A_mapped_struct_uses_parameterless_construction_and_member_assignment()
+    {
+        const string domain = """
+            namespace Domain
+            {
+                public struct ContactCard
+                {
+                    public ContactCard(int age = 8) { Name = "default"; Age = age; }
+                    public string Name { get; set; }
+                    public int Age { get; set; }
+                }
+            }
+            """;
+        var (result, output) = Run(domain);
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+        Assert.That(MappedForms(result), Does.Contain("bound field by field").And.Contain("new global::Domain.ContactCard()"));
     }
 
     [Test]
