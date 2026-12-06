@@ -44,6 +44,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     private const string EnableRequestDelegateGeneratorKey = "build_property.EnableRequestDelegateGenerator";
     private const string PublishTrimmedKey = "build_property.PublishTrimmed";
     private const string DesignTimeBuildKey = "build_property.DesignTimeBuild";
+    private const string ValidationRegistrationKey = "build_property.MinimalOpenApiValidationRegistration";
     private const string UnionPolyfillsHintName = "MinimalOpenApi/UnionPolyfills.g.cs";
     private const string ValidationRegistrationHintName = "MinimalOpenApi/ValidationRegistration.g.cs";
     private const string AddValidationContainingType = "Microsoft.Extensions.DependencyInjection.ValidationServiceCollectionExtensions";
@@ -396,20 +397,21 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
             .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions.Combine(hasJsonSerializerContext)))
-            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.MapsRuntimeFormsEarly)))
+            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.MapsRuntimeFormsEarly, mode.ValidationRegistration)))
             .Combine(rootNamespace);
 
         PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
         {
-            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, mapRuntimeFormsEarly)), _) = pair;
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, mapRuntimeFormsEarly, validationRegistration)), _) = pair;
             if (!twoPhase)
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
                 includeRegistration: false, emitJsonContexts: hasJsonContexts, mapRuntimeFormsEarly: mapRuntimeFormsEarly);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
-            // Only where endpoint mappings were generated (a document whose generation failed maps nothing).
-            if (output.Sources.Any(static source => source.HintName.EndsWith(".EndpointMapping.g.cs", StringComparison.Ordinal)))
+            // Only where endpoint mappings were generated (a document whose generation failed maps nothing), and
+            // unless the project opts out with MinimalOpenApiValidationRegistration=false.
+            if (validationRegistration && output.Sources.Any(static source => source.HintName.EndsWith(".EndpointMapping.g.cs", StringComparison.Ordinal)))
                 addSource(ValidationRegistrationHintName, ValidationRegistrationSource);
         });
     }
@@ -738,6 +740,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     /// <param name="RequestDelegateGeneratorEnabled">Whether the Request Delegate Generator runs in this compilation.</param>
     /// <param name="PublishesNatively">Whether the project sets <c>PublishAot</c> or <c>PublishTrimmed</c>.</param>
     /// <param name="IsDesignTimeBuild">Whether the options come from an IDE design-time build.</param>
+    /// <param name="ValidationRegistration">
+    /// Whether the two-phase orchestration generates this compilation's <c>AddValidation()</c> registration (used on
+    /// .NET 11 and later): true unless the project sets <c>MinimalOpenApiValidationRegistration</c> to false.
+    /// </param>
     private sealed record Orchestration(
         bool PreCompilationAvailable,
         bool TwoPhase,
@@ -745,7 +751,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool OptsOutOfRequestDelegateGenerator,
         bool RequestDelegateGeneratorEnabled,
         bool PublishesNatively,
-        bool IsDesignTimeBuild)
+        bool IsDesignTimeBuild,
+        bool ValidationRegistration)
     {
         public static Orchestration From(bool preCompilationAvailable, AnalyzerConfigOptions options)
         {
@@ -754,6 +761,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             options.TryGetValue(PublishTrimmedKey, out var publishTrimmed);
             options.TryGetValue(EnableRequestDelegateGeneratorKey, out var requestDelegateGenerator);
             options.TryGetValue(DesignTimeBuildKey, out var designTimeBuild);
+            options.TryGetValue(ValidationRegistrationKey, out var validationRegistration);
             var disabled = string.Equals(preCompilation?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
             return new Orchestration(
                 preCompilationAvailable,
@@ -762,7 +770,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 string.Equals(requestDelegateGenerator?.Trim(), "false", StringComparison.OrdinalIgnoreCase),
                 IsTrue(requestDelegateGenerator),
                 IsTrue(publishAot) || IsTrue(publishTrimmed),
-                IsTrue(designTimeBuild));
+                IsTrue(designTimeBuild),
+                !string.Equals(validationRegistration?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
 
             static bool IsTrue(string? value) => string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
         }

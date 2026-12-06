@@ -18,12 +18,16 @@ discovers each referenced library's generated entry point (`CatalogMinimalOpenAp
 It also registers the host's `GetStockHandler` and `GetStockEndpointConfiguration`, which derive from
 bases generated in `Inventory.Api`, in place of that library's default handler.
 
-Validation is opt-in and per project, because ASP.NET Core's validation generator only describes
-endpoints mapped in the project calling `AddValidation()`. The host calls `AddValidation()` for its
-own endpoints (the `probe` query parameter of `/health`) and the `Catalog` library's
+Validation is per project, because ASP.NET Core's validation generator only describes endpoints
+mapped in the project calling `AddValidation()`. The host calls `AddValidation()` for its own
+endpoints (the `probe` query parameter of `/health`) and the `Catalog` library's
 [`AddCatalogValidation()`](Catalog/CatalogValidationExtensions.cs) for the library's endpoints (the
-`caption` multipart field). `Billing` and `Inventory.Api` do not register validation, so their
-endpoints are not validated. This also works with Native AOT; the host only sets
+`caption` multipart field). On .NET 11 every endpoint-generating project also gets a generated
+registration, which `AddMinimalOpenApi()` runs, so `Billing` and `Inventory.Api` are validated there
+too; on .NET 10 they are not. `Catalog` sets
+`<MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>` because it keeps
+its own registration on both target frameworks; the setting applies to `Catalog` only and does not
+change the host's or the other libraries' registrations. This also works with Native AOT; the host only sets
 `<PublishAot>true</PublishAot>`, and each library that generates endpoints enables the Request
 Delegate Generator for itself.
 

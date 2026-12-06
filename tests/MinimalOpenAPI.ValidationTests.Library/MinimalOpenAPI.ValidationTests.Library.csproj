@@ -17,6 +17,10 @@
     <NoWarn>$(NoWarn);MOA031</NoWarn>
   </PropertyGroup>
 
+  <!-- The library-only opt-out variant of MinimalOpenAPI.ValidationTests (see its project file). -->
+  <PropertyGroup Condition="'$(ValidationTestsLibraryRegistration)' == 'false'">
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
+  </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

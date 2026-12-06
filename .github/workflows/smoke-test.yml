@@ -80,6 +80,9 @@ jobs:
       - name: Class-library smoke test (build, publish and run the host)
         run: bash scripts/smoke-test-class-library.sh
 
+      - name: Validation registration opt-out (host, library and both)
+        run: bash scripts/test-validation-registration.sh Release
+
       - name: Install Native AOT prerequisites
         run: |
           sudo apt-get update
@@ -92,6 +95,9 @@ jobs:
         run: |
           bash scripts/smoke-test-native.sh net10.0 "$RUNNER_TEMP/native-net10"
           bash scripts/smoke-test-native.sh net11.0 "$RUNNER_TEMP/native-net11"
+          # MinimalOpenApiValidationRegistration=false: only the explicit AddValidation() call validates.
+          MINIMALOPENAPI_SMOKE_VALIDATION_REGISTRATION=false \
+            bash scripts/smoke-test-native.sh net11.0 "$RUNNER_TEMP/native-net11-no-registration" 5197
 
       - name: Native AOT class-library smoke tests
         # Library-hosted endpoints, intercepted in each library compilation that opts into the Request Delegate

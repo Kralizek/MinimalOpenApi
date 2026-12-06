@@ -10,6 +10,9 @@
       as the negative control (the native host then fails with MOA028).
     -->
     <EnableRequestDelegateGenerator Condition="'$(SmokeLibraryRequestDelegateGenerator)' != 'false'">true</EnableRequestDelegateGenerator>
+    <!-- As in sample/ClassLibrary: this library keeps its own AddCatalogValidation() and opts out of the generated
+         .NET 11 registration. The setting is per project; the host and the other libraries keep theirs. -->
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
   </PropertyGroup>
 
   <ItemGroup>
