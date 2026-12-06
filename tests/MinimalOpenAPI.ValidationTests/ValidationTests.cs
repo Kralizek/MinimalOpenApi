@@ -20,6 +20,15 @@ public sealed class ValidationTests
     private static readonly bool GeneratedEndpointsValidated = true;
 #endif
 
+    // On .NET 11 and later, with two-phase generation, every endpoint-generating project registers its own validation
+    // through AddMinimalOpenApi() (#168): a host without an explicit AddValidation() call is validated too, for its
+    // generated and handwritten endpoints, and so is a class library that maps endpoints.
+#if NET11_0_OR_GREATER && !MOA_SINGLE_PHASE
+    private static readonly bool AutomaticRegistration = true;
+#else
+    private static readonly bool AutomaticRegistration = false;
+#endif
+
     private const string ValidUpload = "title=abc&count=3&status=in-progress&scores=1&tags=x&@document=d.bin&@attachments=a.bin&details.name=n";
     private const string InvalidUpload = "title=ab&count=30&scores=1&scores=2&scores=3&tags=x&tags=y&tags=z&@document=d.bin&@attachments=a.bin&@attachments=b.bin&details.name=toolong";
     private const string Guid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
@@ -130,13 +139,20 @@ public sealed class ValidationTests
     }
 
     [TestCaseSource(nameof(InvalidRequests))]
-    public async Task Without_AddValidation_constraints_are_not_enforced(Request request, string handler, string expected)
+    public async Task Without_AddValidation_constraints_are_enforced_only_by_automatic_registration(Request request, string handler, string expected)
     {
-        _ = expected;
         var calls = HandlerCalls.Count(handler);
 
-        Assert.That(await SendAsync(_unvalidated, request), Does.StartWith("200 "));
-        Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls + 1));
+        if (AutomaticRegistration)
+        {
+            Assert.That(await SendAsync(_unvalidated, request), Is.EqualTo(expected), "registered by AddMinimalOpenApi() on .NET 11");
+            Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls), "the handler must not run");
+        }
+        else
+        {
+            Assert.That(await SendAsync(_unvalidated, request), Does.StartWith("200 "));
+            Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls + 1));
+        }
     }
 
     [TestCase("/items", "/handwritten/items", """{"name":"ab","quantity":500,"tags":["a","b","c"]}""", null, null)]
@@ -177,7 +193,8 @@ public sealed class ValidationTests
         {
             Assert.That(await SendAsync(_validated, incompleteAndInvalid),
                 Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Count,Details_Name,Title" : "400 errors:document"), "with AddValidation()");
-            Assert.That(await SendAsync(_unvalidated, incompleteAndInvalid), Is.EqualTo("400 errors:document"), "without AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, incompleteAndInvalid),
+                Is.EqualTo(AutomaticRegistration ? "400 errors:Count,Details_Name,Title" : "400 errors:document"), "without AddValidation()");
             Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=abc")), Is.EqualTo("400 errors:document"), "once valid, the missing fields are reported");
             Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls), "the handler must not run");
         });
@@ -218,6 +235,10 @@ public sealed class ValidationTests
     [TestCase(true, "title=ab", "400 errors:Title")]
     public async Task Consumer_filters_are_ordered_like_handwritten_endpoints(bool validation, string form, string expected)
     {
+        // Without an explicit call, .NET 11 validates through the generated registration (the host's handwritten
+        // endpoints included), exactly as with the call.
+        if (!validation && AutomaticRegistration && form == "title=ab")
+            expected = "400 errors:Title";
         await using var host = await TestHost.StartAsync(validation, consumerFilter: true);
         var calls = HandlerCalls.Count("UploadEndpoint");
 
@@ -268,14 +289,22 @@ public sealed class ValidationTests
         Assert.That(await SendAsync(_validated, Request.Get("/codes/ab")), Is.EqualTo("200 code=ab"));
     }
 
-    [TestCase("/library/items", """{"name":"ab"}""", "200 name=ab")]
-    [TestCase("/library/filter?status=active&term=ab", null, "200 status=Active;term=ab")]
-    [TestCase("/library/handwritten/items", """{"name":"ab"}""", "200 name=ab")]
-    public async Task Endpoints_mapped_in_a_class_library_are_not_validated_by_the_host(string url, string? json, string expected)
+    [TestCase("/library/items", """{"name":"ab"}""", "200 name=ab", "400 errors:Name")]
+    [TestCase("/library/filter?status=active&term=ab", null, "200 status=Active;term=ab", "400 errors:Term")]
+    [TestCase("/library/handwritten/items", """{"name":"ab"}""", "200 name=ab", "400 errors:Name")]
+    public async Task Endpoints_mapped_in_a_class_library_are_validated_only_by_its_own_registration(
+        string url, string? json, string unregistered, string registered)
     {
         // ASP.NET Core's validation generator only discovers endpoints mapped in the compilation that calls
-        // AddValidation(); a class library that maps endpoints is outside it, for handwritten endpoints too.
-        Assert.That(await SendAsync(_validated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected));
+        // AddValidation(); a class library that maps endpoints is outside the host's, for handwritten endpoints too.
+        // This library has no explicit call: on .NET 10 it is not validated; on .NET 11 its generated registration,
+        // run by AddMinimalOpenApi(), validates the endpoints it maps, the handwritten one included.
+        var expected = AutomaticRegistration ? registered : unregistered;
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await SendAsync(_validated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected), "host calls AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected), "host does not");
+        });
     }
 
     private static async Task<string> SendAsync(TestHost host, Request request)

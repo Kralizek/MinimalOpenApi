@@ -264,9 +264,12 @@ public class TwoPhaseOrchestrationTests
         }
     }
 
-    [TestCase("PublishAot")]
-    [TestCase("EnableRequestDelegateGenerator")]
-    public void SinglePhaseAotBuildReportsMoa027(string property)
+    // Native publishing that the single phase cannot support fails the build; an explicit Request Delegate
+    // Generator request in a JIT build, which still runs, is a warning.
+    [TestCase("PublishAot", DiagnosticSeverity.Error)]
+    [TestCase("PublishTrimmed", DiagnosticSeverity.Error)]
+    [TestCase("EnableRequestDelegateGenerator", DiagnosticSeverity.Warning)]
+    public void SinglePhaseAotBuildReportsMoa027(string property, DiagnosticSeverity severity)
     {
         var properties = new Dictionary<string, string>(SinglePhase) { [property] = "true" };
         var (singlePhase, _) = GeneratorTestHelper.RunGenerator(HandlerSource, [("openapi.yaml", OpenApiFixtures.GetClientYaml)], specNameOverride: "Clients", globalProperties: properties);
@@ -278,11 +281,19 @@ public class TwoPhaseOrchestrationTests
         {
             var moa027 = singlePhase.Diagnostics.Where(d => d.Id == "MOA027").ToList();
             Assert.That(moa027, Has.Count.EqualTo(1));
-            Assert.That(moa027[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+            Assert.That(moa027[0].Severity, Is.EqualTo(severity));
             Assert.That(moa027[0].GetMessage(), Does.Contain("MinimalOpenApiPreCompilation is set to false"));
             Assert.That(twoPhase.Diagnostics.Select(d => d.Id), Has.None.EqualTo("MOA027"));
             Assert.That(designTime.Diagnostics.Select(d => d.Id), Has.None.EqualTo("MOA027"));
         });
+    }
+
+    [Test]
+    public void AnOrdinarySinglePhaseJitBuildReportsNoMoa027()
+    {
+        var (singlePhase, _) = GeneratorTestHelper.RunGenerator(HandlerSource, [("openapi.yaml", OpenApiFixtures.GetClientYaml)], specNameOverride: "Clients", globalProperties: SinglePhase);
+
+        Assert.That(singlePhase.Diagnostics.Select(d => d.Id), Has.None.EqualTo("MOA027"));
     }
 
     private static void RunWithProbe(VisibilityProbe probe, IReadOnlyDictionary<string, string>? globalProperties)
@@ -305,7 +316,9 @@ public class TwoPhaseOrchestrationTests
         => result.Results
             .Where(r => r.Generator.GetGeneratorType() == typeof(MinimalOpenApiGenerator))
             .SelectMany(r => r.GeneratedSources)
-            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal))
+            // Two-phase only: the JSON contexts and the .NET 11 validation registration (ValidationRegistrationTests).
+            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal)
+                && s.HintName != "MinimalOpenApi/ValidationRegistration.g.cs")
             .Select(s => s.HintName + "\n" + string.Join("\n", s.SourceText.ToString().Split('\n')
                 .Where(line => !line.Contains("AddGeneratedJsonTypeInfoResolver", StringComparison.Ordinal))))
             .Order(StringComparer.Ordinal)
