@@ -151,22 +151,24 @@ internal sealed class EnumBindingEmitter
             return null;
 
         var codec = EnumCodecEmitter.CodecTypeName(_contractsNamespace, element.Substring($"global::{_contractsNamespace}.".Length));
+        var acceptsEmpty = AcceptsEmpty(element);
         if (isArray)
-            return new BindingType($"{Adapter}<{element}, {codec}>[]{(nullable ? "?" : string.Empty)}", IsArray: true);
+            return new BindingType($"{Adapter}<{element}, {codec}>[]{(nullable ? "?" : string.Empty)}", IsArray: true, acceptsEmpty);
 
         // An optional form field binds a non-nullable OptionalEnumParameter: a missing field leaves the
         // default adapter, an empty one binds an adapter without value, and both convert to null.
         if (nullable && optionalForm)
-            return new BindingType($"{OptionalAdapter}<{element}, {codec}>", IsArray: false);
+            return new BindingType($"{OptionalAdapter}<{element}, {codec}>", IsArray: false, AcceptsEmpty: true);
 
-        return new BindingType($"{Adapter}<{element}, {codec}>{(nullable ? "?" : string.Empty)}", IsArray: false);
+        return new BindingType($"{Adapter}<{element}, {codec}>{(nullable ? "?" : string.Empty)}", IsArray: false, acceptsEmpty);
     }
 }
 
 /// <summary>The adapter type bound for a generated enum input.</summary>
 /// <param name="Type">The C# type the mapping binds (an adapter, an adapter array, nullable or not).</param>
 /// <param name="IsArray">Whether the input is an array of the enum.</param>
-internal sealed record BindingType(string Type, bool IsArray)
+/// <param name="AcceptsEmpty">Whether the adapter parses an empty scalar or array element successfully.</param>
+internal sealed record BindingType(string Type, bool IsArray, bool AcceptsEmpty)
 {
     /// <summary>
     /// The expression projecting the bound <paramref name="value"/> to the handler's enum type: the
@@ -222,7 +224,19 @@ internal sealed class OperationBinding
     /// <summary>Whether the <c>[AsParameters]</c> record is bound through a binding model.</summary>
     public bool BindsParameters => _parameters is not null;
 
+    internal IEnumerable<OpenApiParameter> EnumParametersRejectingEmpty()
+    {
+        if (_parameters is null)
+            yield break;
 
+        foreach (var entry in _parameters)
+        {
+            if (entry.Parameter.Location is ParameterLocation.Query or ParameterLocation.Header
+                && entry.Binding is { AcceptsEmpty: false } binding
+                && (!binding.IsArray || entry.Parameter.Location == ParameterLocation.Query))
+                yield return entry.Parameter;
+        }
+    }
 
     /// <summary>
     /// The generated static class, in the endpoints namespace, that holds the binding models of every operation.

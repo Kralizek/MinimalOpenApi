@@ -94,6 +94,8 @@ internal static class EndpointMappingGenerator
         sb.AppendLine("    }");
         if (operations.Any(op => TypeMapper.ShouldGenerateMultipartFormBody(op.RequestBody)))
             MultipartRequiredFieldsFilterEmitter.EmitHelpers(sb);
+        if (bindings.Any(binding => binding.EnumParametersRejectingEmpty().Any()))
+            EmptyEnumParameterGuardEmitter.EmitHelper(sb);
         foreach (var (binding, _, _) in runtimeForms)
             MappedFormConstruction.EmitDeclarations(sb, binding, mapRuntimeFormsEarly);
         sb.AppendLine("}");
@@ -245,6 +247,9 @@ internal static class EndpointMappingGenerator
         {
             sb.AppendLine("            ;");
         }
+
+        if (enumBinding is not null)
+            EmptyEnumParameterGuardEmitter.EmitConvention(sb, varName, enumBinding);
 
         if (enumBinding?.Form is { } form)
         {
