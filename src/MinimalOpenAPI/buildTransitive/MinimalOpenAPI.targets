@@ -63,6 +63,13 @@
       generates everything in the regular phase instead, as with older compilers.
     -->
     <CompilerVisibleProperty Include="MinimalOpenApiPreCompilation" />
+    <!--
+      On .NET 11 and later, with two-phase generation, each compilation that generates endpoints registers its own
+      AddValidation() call through AddMinimalOpenApi(). MinimalOpenApiValidationRegistration=false omits that
+      registration in this project only: validation attributes are still generated, an explicit AddValidation() call
+      still works, and the registrations of referenced libraries are unaffected.
+    -->
+    <CompilerVisibleProperty Include="MinimalOpenApiValidationRegistration" />
     <!-- MOA027: a Native AOT / Request Delegate Generator build without pre-compilation output. -->
     <CompilerVisibleProperty Include="PublishAot" />
     <CompilerVisibleProperty Include="PublishTrimmed" />

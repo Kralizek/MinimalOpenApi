@@ -12,6 +12,9 @@
 #
 # MINIMALOPENAPI_SMOKE_SDK=<version> builds with that installed SDK (a global.json in the output directory,
 # rollForward disabled) instead of the repository's, for example 10.0.404 (Roslyn 5.9).
+#
+# MINIMALOPENAPI_SMOKE_VALIDATION_REGISTRATION=false publishes with MinimalOpenApiValidationRegistration=false: the
+# generated AddValidation() registration is omitted, so only the binary's explicit AddValidation() call validates.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,12 +23,14 @@ out="${2:-$repo_root/artifacts/native-$tfm}"
 port="${3:-5198}"
 mode="${5:-native}"
 project="$repo_root/tests/MinimalOpenAPI.NativeAotSmoke/MinimalOpenAPI.NativeAotSmoke.csproj"
+registration="${MINIMALOPENAPI_SMOKE_VALIDATION_REGISTRATION:-true}"
 case "$tfm" in net10.0|net11.0) ;; *) echo "Unsupported TFM: $tfm" >&2; exit 1 ;; esac
 case "$mode" in
   native) publish_mode=(-p:PublishAot=true -p:IlcTreatWarningsAsErrors=true) ;;
   trimmed) publish_mode=(-p:PublishTrimmed=true -p:SelfContained=true -p:TrimmedStartupWorkaround=true) ;;
   *) echo "Unsupported mode: $mode" >&2; exit 1 ;;
 esac
+case "$registration" in true|false) ;; *) echo "Unsupported registration: $registration" >&2; exit 1 ;; esac
 command -v jq > /dev/null || { echo "jq is required" >&2; exit 1; }
 if [[ -e "$out" ]]; then
   echo "Output path already exists; choose a new directory: $out" >&2
@@ -56,11 +61,12 @@ fi
 cd "$out"
 dotnet --info > "$out/sdk.txt"
 rid="$(sed -n 's/^[[:space:]]*RID:[[:space:]]*//p' "$out/sdk.txt" | tr -d '\r')"
-printf 'TFM: %s\nRID: %s\nMode: %s\nPackage: MinimalOpenAPI %s\n' "$tfm" "$rid" "$mode" "$version" | tee "$out/target.txt"
+printf 'TFM: %s\nRID: %s\nMode: %s\nPackage: MinimalOpenAPI %s\nValidation registration: %s\n' \
+  "$tfm" "$rid" "$mode" "$version" "$registration" | tee "$out/target.txt"
 dotnet publish "$project" -c Release -f "$tfm" -p:TargetFrameworks="$tfm" \
   -p:MinimalOpenAPIVersion="$version" -p:RestoreAdditionalProjectSources="$feed" \
   -r "$rid" "${publish_mode[@]}" -p:TrimmerSingleWarn=false -p:ILLinkTreatWarningsAsErrors=true \
-  -p:CompilerGeneratedFilesOutputPath="$generated" \
+  -p:CompilerGeneratedFilesOutputPath="$generated" -p:MinimalOpenApiValidationRegistration="$registration" \
   --output "$out/publish" --warnaserror > "$out/publish.log" 2>&1 || {
     cat "$out/publish.log" >&2
     exit 1
@@ -81,6 +87,14 @@ expected=14
 [[ "$count" == "$expected" ]] || { echo "Expected $expected RDG interceptions, got $count" >&2; exit 1; }
 echo "RDG interceptions: $count"
 python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$generated"
+registrations="$(find "$generated" -name 'ValidationRegistration.g.cs' | wc -l | tr -d ' ')"
+expected_registrations=1
+[[ "$registration" == true ]] || expected_registrations=0
+[[ "$registrations" == "$expected_registrations" ]] || {
+  echo "Expected $expected_registrations generated validation registration(s), got $registrations" >&2
+  exit 1
+}
+echo "Generated validation registrations: $registrations"
 
 binary="$out/publish/MinimalOpenAPI.NativeAotSmoke"
 [[ -f "$binary.exe" ]] && binary="$binary.exe"
@@ -120,9 +134,10 @@ expect() {
 }
 
 for validation in false true; do
-  # On .NET 11 the generated registration validates without an explicit AddValidation() call (#168).
+  # On .NET 11 the generated registration validates without an explicit AddValidation() call (#168), unless the
+  # project opts out with MinimalOpenApiValidationRegistration=false.
   validates="$validation"
-  [[ "$tfm" != net11.0 ]] || validates=true
+  [[ "$tfm" != net11.0 || "$registration" != true ]] || validates=true
   if (: > "/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     echo "Port $port is already in use; choose another port" >&2
     exit 1
@@ -169,7 +184,7 @@ for validation in false true; do
   expect POST /forms/contacts 200 '.text == "Ann/-1//abc:anonymous"' -F contact.name=Ann -F pass.code=abc
   expect POST /forms/contacts 400 '.errors["pass.code"] | length > 0' -F contact.name=Ann -F pass.holder=Bo
   # On .NET 11 the generated assembly-local registration run by AddMinimalOpenApi() validates without an explicit
-  # AddValidation() call (#168); on .NET 10 only the explicit call does.
+  # AddValidation() call (#168), unless the project opts out; on .NET 10 only the explicit call does.
   if [[ "$validates" == true ]]; then
     expect POST /forms/contacts 400 '.errors["Contact.Name"] | length > 0' -F contact.name=Annabel
     expect POST /forms/contacts 400 '.errors["Pass.Code"] | length > 0' -F contact.name=Ann -F pass.code=toolong
@@ -264,4 +279,4 @@ for validation in false true; do
   wait "$pid" || true
   pid=""
 done
-echo "Native HTTP smoke passed ($tfm, $mode, unions $unions, with and without an explicit AddValidation() call)"
+echo "Native HTTP smoke passed ($tfm, $mode, unions $unions, validation registration $registration, with and without an explicit AddValidation() call)"

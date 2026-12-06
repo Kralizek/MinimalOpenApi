@@ -8,6 +8,7 @@ namespace MinimalOpenAPI.Generator.Tests;
 /// guarded by <c>NET11_0_OR_GREATER</c> and registered for <c>AddMinimalOpenApi()</c>. On .NET 10 nothing is
 /// generated (a second call site fails ASP.NET Core's validation generator there) and MOA031/MOA032 report a missing
 /// or duplicated registration; MOA033 reports a call that single-phase generation cannot honour.
+/// <c>MinimalOpenApiValidationRegistration=false</c> omits the generated registration of that project only.
 /// </summary>
 [TestFixture]
 public class ValidationRegistrationTests
@@ -187,6 +188,64 @@ public class ValidationRegistrationTests
                 Assert.That(calls, Is.EqualTo(symbols == Net11 ? 1 : 0), "the call is compiled only on .NET 11 and later");
             });
         }
+    }
+
+    [TestCase("false")]
+    [TestCase(" False ")]
+    public void MinimalOpenApiValidationRegistration_false_omits_only_the_registration(string value)
+    {
+        var result = Run(OneCall, Net11, [("notes.yaml", ConstrainedRequestYaml), ("search.yaml", ConstrainedQueryYaml)],
+            properties: ("MinimalOpenApiValidationRegistration", value));
+        var sources = result.Results.SelectMany(static r => r.GeneratedSources).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RegistrationSource(result), Is.Null, "no generated AddValidation() call");
+            Assert.That(sources.Count(static s => s.HintName.EndsWith(".EndpointMapping.g.cs", StringComparison.Ordinal)), Is.EqualTo(2),
+                "both documents still generate their endpoints");
+            Assert.That(sources.Select(static s => s.SourceText.ToString()), Has.Some.Contain("StringLength(20)"),
+                "validation attributes are still generated");
+            Assert.That(sources.Select(static s => s.SourceText.ToString()), Has.Some.Contain("StringLength(int.MaxValue, MinimumLength = 3)"),
+                "query parameter constraints are still generated");
+        });
+    }
+
+    [Test]
+    public void An_opted_out_project_with_an_explicit_AddValidation_call_compiles_on_net10_and_net11()
+    {
+        foreach (var symbols in new[] { Net10, Net11 })
+        {
+            var (result, output) = GeneratorTestHelper.RunGenerator(
+                OneCall, [("notes.yaml", ConstrainedRequestYaml)], rootNamespace: "App",
+                additionalReferences: GeneratorTestHelper.FrameworkReferences,
+                globalProperties: new Dictionary<string, string> { ["OutputType"] = "Library", ["MinimalOpenApiValidationRegistration"] = "false" },
+                preprocessorSymbols: symbols);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+                Assert.That(RegistrationSource(result), Is.Null);
+                Assert.That(Find(result, "MOA031"), Is.Empty);
+                Assert.That(Find(result, "MOA032"), Is.Empty);
+            });
+        }
+    }
+
+    [TestCase("true")]
+    [TestCase("")]
+    public void Other_values_keep_the_registration(string value)
+        => Assert.That(RegistrationSource(Run("", Net11, properties: ("MinimalOpenApiValidationRegistration", value))), Is.Not.Null);
+
+    [Test]
+    public void The_opt_out_does_not_change_the_net10_diagnostics()
+    {
+        var result = Run("", Net10, properties: ("MinimalOpenApiValidationRegistration", "false"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Find(result, "MOA031"), Has.Count.EqualTo(1), "an opted-out .NET 10 project without a call is still reported");
+            Assert.That(Find(Run(TwoCalls, Net10, properties: ("MinimalOpenApiValidationRegistration", "false")), "MOA032"), Has.Count.EqualTo(1));
+        });
     }
 
     [Test]

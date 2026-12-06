@@ -22,11 +22,18 @@ public sealed class ValidationTests
 
     // On .NET 11 and later, with two-phase generation, every endpoint-generating project registers its own validation
     // through AddMinimalOpenApi() (#168): a host without an explicit AddValidation() call is validated too, for its
-    // generated and handwritten endpoints, and so is a class library that maps endpoints.
-#if NET11_0_OR_GREATER && !MOA_SINGLE_PHASE
+    // generated and handwritten endpoints, and so is a class library that maps endpoints. The registration is
+    // assembly-local: MinimalOpenApiValidationRegistration=false in the host omits the host's only (the library's
+    // still validates the library's endpoints), and in the library the library's only.
+#if NET11_0_OR_GREATER && !MOA_SINGLE_PHASE && !MOA_HOST_REGISTRATION_OFF
     private static readonly bool AutomaticRegistration = true;
 #else
     private static readonly bool AutomaticRegistration = false;
+#endif
+#if NET11_0_OR_GREATER && !MOA_SINGLE_PHASE && !MOA_LIBRARY_REGISTRATION_OFF
+    private static readonly bool LibraryAutomaticRegistration = true;
+#else
+    private static readonly bool LibraryAutomaticRegistration = false;
 #endif
 
     private const string ValidUpload = "title=abc&count=3&status=in-progress&scores=1&tags=x&@document=d.bin&@attachments=a.bin&details.name=n";
@@ -298,8 +305,9 @@ public sealed class ValidationTests
         // ASP.NET Core's validation generator only discovers endpoints mapped in the compilation that calls
         // AddValidation(); a class library that maps endpoints is outside the host's, for handwritten endpoints too.
         // This library has no explicit call: on .NET 10 it is not validated; on .NET 11 its generated registration,
-        // run by AddMinimalOpenApi(), validates the endpoints it maps, the handwritten one included.
-        var expected = AutomaticRegistration ? registered : unregistered;
+        // run by AddMinimalOpenApi(), validates the endpoints it maps, the handwritten one included, whatever the host
+        // sets, unless the library itself opts out.
+        var expected = LibraryAutomaticRegistration ? registered : unregistered;
         await Assert.MultipleAsync(async () =>
         {
             Assert.That(await SendAsync(_validated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected), "host calls AddValidation()");
