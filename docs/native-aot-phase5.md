@@ -551,20 +551,46 @@ unique IL warning lines, against 75 in the original master baseline):
 |---|---:|---|
 | MOA runtime | 0 | |
 | MOA generated sources | 0 | was 8 (unintercepted library mappings): fixed by WP-B/WP-C |
-| Compiler-engine shim (`src/MinimalOpenAPI/Engine/PreCompilationSupport.cs`) | 3 | IL2060/IL2065/IL3050, only when the analyzers inspect the runtime TFM; never rooted in an application (native publishes are warning-free) |
+| Compiler-engine shim (`src/MinimalOpenAPI/Engine/PreCompilationSupport.cs`) | 3 | IL2060/IL2065/IL3050, only when the analyzers inspect the runtime TFM; never rooted in an application (native publishes are warning-free). **0 after the runtime/generator split**: the runtime TFMs no longer compile it |
 | Handwritten test code | 16 | `ValidationTests/Handwritten.cs` and the library's handwritten handlers (IL2026: reflection-annotated attributes and binding), test reflection (IL2075) |
 
 No suppressions were added.
 
-**`IsAotCompatible`: not declared, decision needed.** The net10.0/net11.0 runtime assemblies compile every
-source file, including the generator engine (and the public `MinimalOpenApiGenerator` type), which is never
-used at run time. Building them with `IsAotCompatible=true` reports only the three shim warnings. A probe that
-excluded `Engine/`, `CodeGen/`, `Diagnostics/` and `MinimalOpenApiGenerator.cs` from those TFMs built with no
-IL warnings on either TFM: the runtime code itself (registration through the generated `[ModuleInitializer]`,
-binding helpers, attributes, `IMinimalOpenApiFactory`) is analyzer-clean. Declaring it requires either that
-packaging change, which removes generator types from the `lib/` assemblies (technically a public API
-removal), or annotating the shim. The declaration would describe only the runtime assembly, not the generated
-code of unsupported configurations (MOA027/028/029).
+**`IsAotCompatible`: declared after the runtime/generator split (maintainer-approved).** Until then the
+net10.0/net11.0 runtime assemblies compiled every source file, including the generator engine (and the public
+`MinimalOpenApiGenerator` type), which is never used at run time; building them with `IsAotCompatible=true`
+reported only the three shim warnings. The maintainer approved removing the compiler code from the runtime
+assemblies, with no shims or type forwarding, in one package. The split (branch `feat/128-aot-runtime-split`):
+
+- `src/MinimalOpenAPI` compiles `MinimalOpenApiGenerator.cs`, `Engine/`, `CodeGen/` and `Diagnostics/` only for
+  netstandard2.0 (the analyzer), and `Runtime/` only for net10.0/net11.0 (conditional compile inputs). Roslyn,
+  PolySharp, YamlDotNet and the parser projects are referenced only by the netstandard2.0 target.
+- The runtime targets set `IsAotCompatible=true` and build with `--warnaserror` and no IL warnings, with no
+  suppressions and no annotations of compiler code.
+- The analyzer keeps its assembly name and contents, so the package layout, the targets (including
+  project-reference development) and generated-file paths are unchanged. `lib/*/MinimalOpenAPI.dll` drops from
+  about 480 KB to 43 KB and contains no generator, Roslyn or parser types; the nuspec still declares no
+  package dependencies.
+- The boundary is a durable packed-package assertion: `scripts/validate-package.sh` (CI and release) runs
+  `scripts/check-package-assemblies.cs`, a metadata-only check (System.Reflection.Metadata, nothing loaded) that
+  both `lib/` assemblies reference no Roslyn, parser or YamlDotNet assembly, contain no `MinimalOpenAPI.Generator*`
+  type or `[Generator]`, keep the public runtime API (`ServiceCollectionExtensions` with `AddMinimalOpenApi`,
+  `MapMinimalOpenApiEndpoints` and `MapOpenApiSchemas`, `IMinimalOpenApiFactory<,>`, `IHandlerArgument<>`,
+  `MinimalOpenApiDocumentAttribute`, the schema endpoint records) and are marked trimmable; that the analyzer is
+  the netstandard2.0 `MinimalOpenAPI` assembly declaring exactly `MinimalOpenAPI.Generator.MinimalOpenApiGenerator`;
+  and that the nuspec has no package dependency and only the `Microsoft.AspNetCore.App` framework reference per
+  runtime target. A package with the analyzer copied into `lib/net10.0` fails it.
+- **Release decision (maintainer):** this ships in 1.2, not as a forced 2.0. The changelog says explicitly that
+  references to the generator implementation type through `lib/` no longer compile, a technical packaging removal
+  distinct from the supported runtime and handler API, which is unchanged.
+- The generator test suites load the generator next to the runtime services that generated code calls, which
+  two assemblies named `MinimalOpenAPI` cannot do in one process. They reference
+  `tests/MinimalOpenAPI.Generator.TestAssembly`: the same compiler sources and Roslyn floor (4.11), built for
+  netstandard2.0 as `MinimalOpenAPI.Generator`. (Before the split they used the net10.0/net11.0 build of the
+  generator.)
+
+The declaration describes the runtime assembly only, not the generated code of unsupported configurations
+(MOA027/028/029).
 
 ## Work package F: certification matrix
 
@@ -582,6 +608,20 @@ maintainer decisions on #167–#169 (rows marked *updated*); CI repeats them on 
 | Class-library layouts native (two full API libraries, Contracts/Endpoints split, host document) | `scripts/smoke-test-class-library.sh <dir> <port> native <tfm>` | passed (d2, net10.0; CI both TFMs) |
 | Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100, default / opt-out / reflection-free | `scripts/generator-orchestration-probe.sh` | passed: interception and reflection-free JSON on 5.9+ only, MOA027 elsewhere |
 | JIT, RDG on/off, two-phase and single phase, reflection-free | `dotnet test` (FormBindingTests(.Rdg), ValidationTests(.Rdg), ReflectionFreeJsonTests, ...) | passed |
+
+**Re-run on the final stack head** (runtime/generator split merged with the maintainer decisions round, `ed93874`,
+package `1.2.0-preview.56`, linux-x64, SDKs 10.0.100 / 10.0.404 / 11.0.100 installed, all runs serial):
+
+| Configuration | Result |
+|---|---|
+| Native AOT net10.0 / net11.0, SDK 11.0.100 | passed: 14/14 generated mappings intercepted (+1 handwritten), 0 IL warnings, HTTP with and without an explicit `AddValidation()` call |
+| Trimmed CoreCLR net10.0 / net11.0, SDK 11.0.100 | passed: 0 IL warnings, same HTTP checks |
+| Native AOT net10.0, SDK 10.0.404 | passed: 13/13 (no unions) |
+| Library compiled by SDK 10.0.100, host on SDK 11.0.100 | passed: JIT host serves it; `PublishAot` of the host fails with error MOA028 and the legacy reason |
+| Class-library layouts: JIT, native net10.0 / net11.0, native with prebuilt libraries (net10.0) | passed: every endpoint-generating compilation verified separately (Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1) |
+| Class-library layouts without `EnableRequestDelegateGenerator` in the libraries, native net10.0 / net11.0 | passed: the publish fails with error MOA028 for each of the three libraries |
+| Orchestration probe, SDK 10.0.100 / 10.0.404 / 11.0.100 | passed: interceptors and reflection-free JSON on Roslyn 5.9+ only, MOA027 (a warning under JIT) elsewhere |
+| `sample/SmokeTest` build (`--warnaserror`) and publish against the package | passed; the OpenAPI document is published |
 
 **Functional coverage of the native/trimmed fixture** (`tests/MinimalOpenAPI.NativeAotSmoke`):
 - **Parameters:** route, query (repeated array values) and required header binding.

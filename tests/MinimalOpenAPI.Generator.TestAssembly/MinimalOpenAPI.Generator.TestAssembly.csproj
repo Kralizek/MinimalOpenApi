@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The generator, built for the generator test suites from the same sources and with the same Roslyn floor
+    as the analyzer that ships under analyzers/dotnet/cs (the netstandard2.0 target of src/MinimalOpenAPI).
+
+    The shipped runtime assemblies (lib/net10.0, lib/net11.0) contain no compiler code, and the shipped analyzer
+    has the same assembly name (MinimalOpenAPI) as the runtime. A test process loads both the generator and the
+    runtime services that generated code calls, so it uses this build, named MinimalOpenAPI.Generator, instead.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>MinimalOpenAPI.Generator</AssemblyName>
+    <RootNamespace>MinimalOpenAPI.Generator</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../src/MinimalOpenAPI/MinimalOpenApiGenerator.cs;../../src/MinimalOpenAPI/Engine/**/*.cs;../../src/MinimalOpenAPI/CodeGen/**/*.cs;../../src/MinimalOpenAPI/Diagnostics/**/*.cs"
+             LinkBase="Generator" />
+    <AdditionalFiles Include="../../src/MinimalOpenAPI/AnalyzerReleases.Shipped.md;../../src/MinimalOpenAPI/AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="PolySharp" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/MinimalOpenAPI.Abstractions/MinimalOpenAPI.Abstractions.csproj" />
+    <ProjectReference Include="../../src/MinimalOpenAPI.Parser.Yaml/MinimalOpenAPI.Parser.Yaml.csproj" />
+    <ProjectReference Include="../../src/MinimalOpenAPI.Parser.Json/MinimalOpenAPI.Parser.Json.csproj" />
+  </ItemGroup>
+
+</Project>
