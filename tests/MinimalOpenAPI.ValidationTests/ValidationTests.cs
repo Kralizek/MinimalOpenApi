@@ -61,8 +61,11 @@ public sealed class ValidationTests
     {
         yield return new TestCaseData(Request.PostJson("/items", """{"name":"widget","quantity":5,"tags":["a"]}"""), "200 name=widget;quantity=5;tags=[a]").SetName("JSON body");
         yield return new TestCaseData(Request.Get("/search?term=abc&limit=5", "trace"), "200 term=abc;limit=5;trace=trace").SetName("Grouped parameters");
+        yield return new TestCaseData(Request.Get("/referenced-parameters?session-id=query"), "200 limit=12;trace=trace;cookie=token;numbers=0").SetName("Omitted referenced parameters use defaults");
+        yield return new TestCaseData(Request.Get("/referenced-parameters?limit=7&numbers=1&numbers=2", "valid", "session-id=other"), "200 limit=7;trace=valid;cookie=other;numbers=2").SetName("Supplied referenced parameters override defaults");
         yield return new TestCaseData(Request.Get("/filter?status=in-progress&term=abc&limit=5", "trace"), "200 status=InProgress;term=abc;limit=5;trace=trace").SetName("Enum-bound grouped parameters");
         yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
+        yield return new TestCaseData(Request.Get("/codes/ab"), "200 code=ab").SetName("Path constraints leave route matching and binding unchanged");
         yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
         yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&exact=9007199254740993&level=10&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
@@ -76,6 +79,8 @@ public sealed class ValidationTests
     {
         yield return new TestCaseData(Request.PostJson("/items", """{"name":"ab","quantity":500,"tags":["a","b","c"]}"""), "CreateItemEndpoint", "400 errors:Name,Quantity,Tags").SetName("JSON body");
         yield return new TestCaseData(Request.Get("/search?term=ab&limit=99", "too-long"), "SearchEndpoint", "400 errors:Limit,Term,XTrace").SetName("Grouped parameters");
+        yield return new TestCaseData(Request.Get("/referenced-parameters?limit=99&numbers=1&numbers=2&numbers=3", "too-long", "session-id=ab"),
+            "ReadReferencedParametersEndpoint", "400 errors:Limit,Numbers,SessionId.Value,XTrace").SetName("Referenced query, header and cookie constraints");
         yield return new TestCaseData(Request.Get("/filter?status=in-progress&term=ab&limit=99", "too-long"), "FilterEndpoint", "400 errors:Limit,Term,XTrace").SetName("Enum-bound grouped parameters");
         yield return new TestCaseData(Request.Get("/states/in-progress?term=ab"), "GetByStatusEndpoint", "400 errors:Term").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", InvalidUpload), "UploadEndpoint", "400 errors:Attachments,Count,Details_Name,Scores,Tags,Title").SetName("Multipart body");
@@ -265,13 +270,6 @@ public sealed class ValidationTests
             Is.EqualTo(ExpectedInterception));
     }
 
-    [Test]
-    public async Task Path_parameter_constraints_are_not_enforced()
-    {
-        // MinimalOpenAPI emits no validation attribute for path parameters (reported separately in #151).
-        Assert.That(await SendAsync(_validated, Request.Get("/codes/ab")), Is.EqualTo("200 code=ab"));
-    }
-
     [TestCase("/library/items", """{"name":"ab"}""", "200 name=ab", "400 errors:Name")]
     [TestCase("/library/filter?status=active&term=ab", null, "200 status=Active;term=ab", "400 errors:Term")]
     [TestCase("/library/handwritten/items", """{"name":"ab"}""", "200 name=ab", "400 errors:Name")]
@@ -301,7 +299,9 @@ public sealed class ValidationTests
     /// <summary>A request to send to every host.</summary>
     public sealed record Request(string Url, string? Json, string? FormData, string? Trace)
     {
-        public static Request Get(string url, string? trace = null) => new(url, null, null, trace);
+        private string? Cookie { get; init; }
+
+        public static Request Get(string url, string? trace = null, string? cookie = null) => new(url, null, null, trace) { Cookie = cookie };
 
         public static Request PostJson(string url, string json) => new(url, json, null, null);
 
@@ -318,6 +318,8 @@ public sealed class ValidationTests
                 message.Content = global::MinimalOpenAPI.ValidationTests.Form.Parse(FormData);
             if (Trace is not null)
                 message.Headers.Add("X-Trace", Trace);
+            if (Cookie is not null)
+                message.Headers.Add("Cookie", Cookie);
             return message;
         }
 

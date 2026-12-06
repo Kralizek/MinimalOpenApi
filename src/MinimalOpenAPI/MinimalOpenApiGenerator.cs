@@ -293,15 +293,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         var targetsNet10 = context.ParseOptionsProvider.Select(static (options, _) =>
             options.PreprocessorSymbolNames.Contains("NET10_0_OR_GREATER")
             && !options.PreprocessorSymbolNames.Contains("NET11_0_OR_GREATER"));
-        context.RegisterSourceOutput(
-            parsedDocuments.Collect().Combine(validationCallSites).Combine(orchestration.Combine(targetsNet10)),
-            static (spc, input) => ReportValidationRegistration(
-                spc, input.Left.Left, input.Left.Right, input.Right.Left, input.Right.Right));
-
         // 7. Generate source files and report diagnostics (regular phase)
-        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport).Combine(orchestration.Combine(hasJsonSerializerContext)), static (spc, pair) =>
+        context.RegisterSourceOutput(combined.Combine(hasJsonUnionSupport).Combine(orchestration.Combine(hasJsonSerializerContext))
+            .Combine(validationCallSites.Combine(targetsNet10)), static (spc, pair) =>
         {
-            var ((input, supportsJsonUnions), (mode, hasJsonContexts)) = pair;
+            var (((input, supportsJsonUnions), (mode, hasJsonContexts)), (callSites, net10)) = pair;
             var isLibrary = input.Right.Left.Left.IsLibrary;
             var referenced = input.Right.Left.Right;
             var pipeline = input.Left;
@@ -309,11 +305,14 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             var classes = pipeline.Left.Left.Right.ToArray();
             var duplicates = pipeline.Left.Right;
 
+            var diagnosticPlans = new List<DocumentPlan>();
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
                 emitUnionPolyfills: mode.EmitUnionPolyfills,
                 mapRuntimeFormsEarly: !mode.RequestsRequestDelegateGenerator,
-                twoPhase: mode.TwoPhase);
+                twoPhase: mode.TwoPhase,
+                diagnosticPlans: diagnosticPlans);
+            ReportValidationRegistration(spc, diagnosticPlans, callSites, mode, net10);
 
             if (!mode.TwoPhase)
             {
@@ -394,7 +393,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool emitJsonContexts,
         bool emitUnionPolyfills,
         bool mapRuntimeFormsEarly,
-        bool twoPhase)
+        bool twoPhase,
+        List<DocumentPlan>? diagnosticPlans = null)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
@@ -421,7 +421,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts, shapes, mapRuntimeFormsEarly, twoPhase);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, shapes, mapRuntimeFormsEarly, twoPhase, diagnosticPlans);
         }
 
         if (emitUnionPolyfills && needsUnionPolyfills)
@@ -471,7 +471,8 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool emitJsonContexts,
         IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
         bool mapRuntimeFormsEarly,
-        bool twoPhase)
+        bool twoPhase,
+        List<DocumentPlan>? diagnosticPlans)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -488,10 +489,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         if (!input.Layers.HasFlag(GenerationLayers.Endpoints))
             return hasUnionTypes;
 
+        diagnosticPlans?.Add(plan);
         var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
         var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes, mapRuntimeFormsEarly, twoPhase);
-
         if (includeRegistration)
             HandlerRegistration.Emit(output, plan, classes, isLibrary, jsonContext);
         DocumentGenerationEngine.EmitEndpointMapping(output, plan, mapping);
@@ -560,25 +561,17 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
     private static void ReportValidationRegistration(
         SourceProductionContext context,
-        System.Collections.Immutable.ImmutableArray<ParsedOpenApiFile> documents,
+        IReadOnlyList<DocumentPlan> endpointDocuments,
         System.Collections.Immutable.ImmutableArray<Location> callSites,
         Orchestration mode,
         bool targetsNet10)
     {
-        if (mode.IsDesignTimeBuild || documents.IsDefaultOrEmpty)
-            return;
-
-        var endpointDocuments = documents
-            .Where(static document => document.CanGenerate
-                && DocumentGenerationEngine.TryParseGenerationLayers(document.Generate, out var layers)
-                && layers.HasFlag(GenerationLayers.Endpoints))
-            .ToList();
-        if (endpointDocuments.Count == 0)
+        if (mode.IsDesignTimeBuild || endpointDocuments.Count == 0)
             return;
 
         var validated = endpointDocuments
-            .Where(static document => RequestValidationScanner.HasValidatedRequestInputs(document.Document!))
-            .Select(static document => System.IO.Path.GetFileName(document.Path))
+            .Where(RequestValidationScanner.HasValidatedRequestInputs)
+            .Select(static document => System.IO.Path.GetFileName(document.Input.Path))
             .ToList();
         var sites = callSites.IsDefault
             ? []
@@ -612,7 +605,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 sites[0],
                 sites.Skip(1),
                 sites.Count,
-                string.Join("', '", endpointDocuments.Select(static document => System.IO.Path.GetFileName(document.Path)))));
+                string.Join("', '", endpointDocuments.Select(static document => System.IO.Path.GetFileName(document.Input.Path)))));
         }
     }
 

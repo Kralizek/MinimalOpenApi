@@ -111,29 +111,6 @@ internal static class TypeMapper
         => schema.OneOf is not null || schema.AnyOf is not null;
 
     /// <summary>
-    /// Returns <see langword="true"/> when values of <paramref name="schema"/> may be <c>null</c>:
-    /// the schema itself is nullable, or it is a <c>$ref</c> (or chain of them) to a component that is
-    /// nullable (OpenAPI 3.0 <c>nullable: true</c> or an OpenAPI 3.1 <c>"null"</c> type).
-    /// </summary>
-    public static bool IsNullableSchema(OpenApiSchema schema, IReadOnlyDictionary<string, OpenApiSchema> components)
-    {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        var current = schema;
-        while (true)
-        {
-            if (current.Nullable)
-                return true;
-
-            if (current.Reference is null
-                || !visited.Add(current.Reference)
-                || !components.TryGetValue(current.Reference, out var referenced))
-                return false;
-
-            current = referenced;
-        }
-    }
-
-    /// <summary>
     /// Returns <see langword="true"/> when the schema is an inline object definition —
     /// i.e. it declares properties, an explicit <c>object</c> type, or one or more
     /// <c>allOf</c> entries, but has no <c>$ref</c> and is not a pure dictionary schema
@@ -281,30 +258,31 @@ internal static class TypeMapper
             return nullable || schema.Nullable ? $"{je}?" : je;
         }
 
-        if (schema.Reference is not null)
+        if (schema.Reference is { } reference)
         {
             nullable |= schema.Nullable;
-
-            // A component mapped to an existing CLR type (<MinimalOpenApiType>) is that type, in every
-            // scope; usage-site nullability still applies (Nullable<T> for value types).
-            if (resolveReference?.ResolveMapped(schema.Reference) is { } mapped)
-                return nullable ? mapped.TypeName + "?" : mapped.TypeName;
-
-            // A named scalar, array or dictionary component generates no type: map its schema instead.
-            if (resolveReference?.ResolveAlias(schema.Reference) is { } alias)
+            if (resolveReference is not null)
             {
-                // An alias that (indirectly) contains itself, e.g. an array of itself, has no finite
-                // C# type: represent the recursive part as raw JSON.
-                var marker = $"|{schema.Reference}|";
-                if (aliasChain is not null && aliasChain.Contains(marker))
-                    return nullable ? "global::System.Text.Json.JsonElement?" : "global::System.Text.Json.JsonElement";
+                var resolved = resolveReference.Resolve(schema);
+                nullable |= resolved.ClrNullable;
+                if (resolved.Mapping is { } mapped)
+                    return nullable ? mapped.TypeName + "?" : mapped.TypeName;
 
-                return MapSchema(alias, nullable, contractsNamespace, resolveInline, resolveReference, (aliasChain ?? "|") + schema.Reference + "|");
+                if (resolved.NamedReference is { } named)
+                    reference = named;
+                else if (resolved.TerminalReference is { } alias)
+                {
+                    // A scalar, array or dictionary generates no named type. An array or dictionary
+                    // containing itself has no finite CLR type; represent that recursive part as JSON.
+                    var marker = $"|{alias}|";
+                    if (!resolved.IsResolved || (aliasChain is not null && aliasChain.Contains(marker)))
+                        return nullable ? "global::System.Text.Json.JsonElement?" : "global::System.Text.Json.JsonElement";
+
+                    return MapSchema(resolved.Schema, nullable, contractsNamespace, resolveInline, resolveReference, (aliasChain ?? "|") + alias + "|");
+                }
             }
 
-            var referenceName = resolveReference is not null
-                ? resolveReference.ResolveTypeName(schema.Reference)
-                : schema.Reference;
+            var referenceName = resolveReference?.ResolveTypeName(reference) ?? reference;
             var typeName = contractsNamespace is not null
                 ? $"global::{contractsNamespace}.{referenceName}"
                 : referenceName;

@@ -30,6 +30,20 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Echo' }
+  /referenced-parameters:
+    get:
+      operationId: readReferencedParameters
+      parameters:
+        - { name: limit, in: query, schema: { $ref: '#/components/schemas/LimitAlias' } }
+        - { name: X-Trace, in: header, schema: { $ref: '#/components/schemas/TraceValue' } }
+        - { name: session-id, in: cookie, schema: { $ref: '#/components/schemas/SessionAlias' } }
+        - { name: numbers, in: query, schema: { $ref: '#/components/schemas/NumbersAlias' } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
   /filter:
     get:
       operationId: filter
@@ -205,8 +219,13 @@ components:
         code: { type: string, pattern: 'b' }
         id: { type: string, format: uuid, maxLength: 36 }
         numbers: { $ref: '#/components/schemas/NumbersAlias' }
+    LimitAlias: { $ref: '#/components/schemas/Limit' }
+    Limit: { type: integer, format: int32, minimum: 1, maximum: 50, default: 12 }
+    TraceValue: { type: string, maxLength: 5, default: trace }
+    SessionAlias: { $ref: '#/components/schemas/SessionValue' }
+    SessionValue: { type: string, minLength: 3, default: token }
     NumbersAlias: { $ref: '#/components/schemas/Numbers' }
-    Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
+    Numbers: { type: array, minItems: 1, maxItems: 2, items: { type: integer, format: int32 } }
     # Mapped to ProfileCard, whose own data annotations validate the constructed value.
     Profile:
       type: object

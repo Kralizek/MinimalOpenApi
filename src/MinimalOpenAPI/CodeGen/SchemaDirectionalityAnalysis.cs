@@ -153,10 +153,9 @@ internal sealed class SchemaDirectionalityAnalysis
     };
 
     /// <summary>
-    /// Whether values of <paramref name="schema"/> may be <c>null</c>, following <c>$ref</c>s to the
-    /// document's component schemas (see <see cref="TypeMapper.IsNullableSchema"/>).
+    /// Whether values of <paramref name="schema"/> may be <c>null</c>, following its component references.
     /// </summary>
-    public bool IsNullable(OpenApiSchema schema) => TypeMapper.IsNullableSchema(schema, _schemas);
+    public bool IsNullable(OpenApiSchema schema) => References(SchemaGenerationScope.Neutral).Resolve(schema).Nullable;
 
     /// <summary>
     /// Resolves a <c>$ref</c> schema name to the C# type name that will be emitted for

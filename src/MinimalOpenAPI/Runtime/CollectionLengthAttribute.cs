@@ -23,6 +23,9 @@ public sealed class CollectionLengthAttribute(int minimum, int maximum)
     /// <summary>The inclusive maximum number of items.</summary>
     public int Maximum { get; } = maximum;
 
+    /// <summary>Accepts an empty array when the framework represents an omitted optional parameter as empty.</summary>
+    public bool AllowEmpty { get; set; }
+
     /// <inheritdoc />
     public override bool IsValid(object? value)
     {
@@ -34,7 +37,7 @@ public sealed class CollectionLengthAttribute(int minimum, int maximum)
             IReadOnlyCollection<IFormFile> files => files.Count,
             _ => throw new InvalidOperationException("CollectionLength supports arrays, ICollection and multipart file lists.")
         };
-        return count >= Minimum && count <= Maximum;
+        return (AllowEmpty && count == 0) || (count >= Minimum && count <= Maximum);
     }
 
     /// <inheritdoc />

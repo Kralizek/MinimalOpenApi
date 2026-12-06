@@ -134,22 +134,25 @@ public class MultipartRuntimeBindingTests
         });
     }
 
-    [Test]
-    public void Head_multipart_uses_MapMethods_in_both_mapping_phases()
+    [TestCase("head", false)]
+    [TestCase("head", true)]
+    [TestCase("options", false)]
+    [TestCase("options", true)]
+    public void Nonstandard_methods_with_a_mapped_form_fallback_compile_with_and_without_RDG(string method, bool rdg)
     {
-        var contract = Contract.Replace("post:", "head:", StringComparison.Ordinal);
-        var (earlyResult, earlyOutput) = Run(NotConstructible, contract: contract);
-        var (lateResult, lateOutput) = Run(NotConstructible,
-            new() { ["OutputType"] = "Exe", ["EnableRequestDelegateGenerator"] = "true" }, contract: contract);
+        var properties = new Dictionary<string, string> { ["OutputType"] = "Exe", ["EnableRequestDelegateGenerator"] = rdg ? "true" : "false" };
+        var contract = Contract.Replace("\"3.0.0\"", "\"3.1.0\"").Replace("post:", $"{method}:");
+        var (result, output) = Run(NotConstructible, properties, contract: contract);
+        var early = GeneratorTestHelper.GetGeneratedSource(result, "Contacts.EndpointMapping.g.cs");
+        var late = MappedForms(result);
+        var methods = $"new[] {{ \"{method.ToUpperInvariant()}\" }}";
 
         Assert.Multiple(() =>
         {
-            Assert.That(GeneratorTestHelper.GetCompilationErrors(earlyOutput), Is.Empty);
-            Assert.That(GeneratorTestHelper.GetCompilationErrors(lateOutput), Is.Empty);
-            Assert.That(GeneratorTestHelper.GetGeneratedSource(earlyResult, "Contacts.EndpointMapping.g.cs"),
-                Does.Contain("? group.MapMethods(").And.Contain("new[] { \"HEAD\" }"));
-            Assert.That(MappedForms(lateResult),
-                Does.Contain("EndpointRouteBuilderExtensions.MapMethods(").And.Contain("new[] { \"HEAD\" }"));
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
+            Assert.That(early, Does.Contain(": group.MapMethods(").And.Contain(methods));
+            Assert.That(rdg ? late : early, Does.Contain(rdg ? "EndpointRouteBuilderExtensions.MapMethods(" : "? group.MapMethods(")
+                .And.Contain(methods));
         });
     }
 

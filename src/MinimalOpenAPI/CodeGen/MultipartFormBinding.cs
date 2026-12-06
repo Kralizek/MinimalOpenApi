@@ -44,6 +44,7 @@ internal sealed class MultipartFormBinding
     private readonly List<Leaf> _orderedLeaves = new();
     private readonly IReadOnlyDictionary<string, OpenApiSchema> _schemas;
     private readonly Func<string, bool> _isMapped;
+    private readonly SchemaReferenceResolver _references;
     private readonly SchemaDirectionalityAnalysis? _directionality;
     private readonly string? _contractsNamespace;
     private readonly string _typePrefix;
@@ -57,6 +58,7 @@ internal sealed class MultipartFormBinding
     /// <param name="records">The form records, the request record last.</param>
     /// <param name="schemas">The document's component schemas.</param>
     /// <param name="isMapped">Whether a component is mapped to an existing CLR type.</param>
+    /// <param name="references">The resolver shared by the form's CLR types and validation attributes.</param>
     /// <param name="directionality">
     /// The document's directionality analysis, to bind mapped components field by field; <see langword="null"/> binds
     /// them through the framework's complex form mapper.
@@ -66,7 +68,8 @@ internal sealed class MultipartFormBinding
     /// <param name="bindingClass">The operation's binding class, which names the generated construction methods.</param>
     public MultipartFormBinding(EnumBindingEmitter enums, string handlerType, IReadOnlyList<MultipartFormRecord> records,
         IReadOnlyDictionary<string, OpenApiSchema> schemas, Func<string, bool> isMapped,
-        SchemaDirectionalityAnalysis? directionality = null, string? contractsNamespace = null, string typePrefix = "", string bindingClass = "")
+        SchemaReferenceResolver references, SchemaDirectionalityAnalysis? directionality = null,
+        string? contractsNamespace = null, string typePrefix = "", string bindingClass = "")
     {
         _enums = enums;
         _handlerType = handlerType;
@@ -74,6 +77,7 @@ internal sealed class MultipartFormBinding
         _root = records[records.Count - 1];
         _schemas = schemas;
         _isMapped = isMapped;
+        _references = references;
         _directionality = directionality;
         _contractsNamespace = contractsNamespace;
         _typePrefix = typePrefix;
@@ -176,7 +180,7 @@ internal sealed class MultipartFormBinding
     {
         if (leaf.Kind is LeafKind.ScalarArray or LeafKind.EnumArray
             && !leaf.Opaque
-            && Validations(field.Schema, string.Empty).Any())
+            && Validations(field.Schema, field.CSharpType).Any())
         {
             var bound = leaf.Property + "Bound";
             for (var i = 2; !names.Add(bound); i++)
@@ -326,19 +330,8 @@ internal sealed class MultipartFormBinding
             || (schema.Items is { } items && IsComplex(items, visited));
     }
 
-    // Constraints of a field declared as a reference are those of the referenced component. A component mapped
-    // to an existing CLR type is opaque: its schema does not describe the bound value.
-    private IEnumerable<string> Validations(OpenApiSchema schema, string indent)
-    {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (schema.Reference is { } reference)
-        {
-            if (!visited.Add(reference) || _isMapped(reference) || !_schemas.TryGetValue(reference, out var resolved))
-                return [];
-            schema = resolved;
-        }
-        return ValidationAttributeEmitter.GetAttributes(schema, indent);
-    }
+    private IEnumerable<string> Validations(OpenApiSchema schema, string clrType, string indent = "")
+        => ValidationAttributeEmitter.GetPropertyAttributes(schema, _references, clrType, indent);
 
     /// <summary>Emits the binding model, nested in the operation's binding class.</summary>
     public void Emit(StringBuilder sb, bool markComplexFormsForValidation)
@@ -361,7 +354,10 @@ internal sealed class MultipartFormBinding
         {
             // Constraints are enforced by ASP.NET Core validation when the application opts in with AddValidation().
             // Fields of mapped components are opaque: the consumer's type owns their validation.
-            var validations = leaf.Opaque ? [] : Validations(leaf.Field.Schema, indent).ToList();
+            var type = leaf.Kind == LeafKind.FileArray
+                ? "global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile>?"
+                : leaf.BoundProperty != leaf.Property || leaf.BoundType is null ? leaf.Field.CSharpType : leaf.BoundType;
+            var validations = leaf.Opaque ? [] : Validations(leaf.Field.Schema, type, indent).ToList();
             if (leaf.BoundType is null || leaf.BoundProperty != leaf.Property)
             {
                 // Validate presence-aware projections, not the empty arrays the framework binds for missing fields.
@@ -371,9 +367,6 @@ internal sealed class MultipartFormBinding
                 sb.AppendLine();
                 foreach (var validation in validations)
                     sb.AppendLine(validation);
-                var type = leaf.Kind == LeafKind.FileArray
-                    ? "global::System.Collections.Generic.IReadOnlyList<global::Microsoft.AspNetCore.Http.IFormFile>?"
-                    : leaf.Field.CSharpType;
                 var value = leaf.Kind == LeafKind.FileArray
                     ? $"{FormProperty}.Files.GetFiles({Literal(leaf.Path)}) is {{ Count: > 0 }} files ? files : null"
                     : ProjectLeaf(leaf);
@@ -492,7 +485,7 @@ internal sealed class MultipartFormBinding
                 ? _typePrefix + nested + "?"
                 : _enums.Resolve(field.CSharpType, optionalForm: field.Nullable)?.Type ?? field.CSharpType;
             sb.AppendLine($"{indent}[global::Microsoft.AspNetCore.Mvc.FromForm(Name = {Literal(field.Name)})]");
-            foreach (var validation in Validations(field.Schema, indent))
+            foreach (var validation in Validations(field.Schema, type, indent))
                 sb.AppendLine(validation);
             sb.AppendLine($"{indent}public {type} {field.CSharpName} {{ get; init; }} = default!;");
         }

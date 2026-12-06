@@ -37,6 +37,13 @@ public sealed class SearchEndpoint : SearchEndpointBase
         => CreateItemEndpoint.Echo(nameof(SearchEndpoint), $"term={parameters.Term};limit={CreateItemEndpoint.Show(parameters.Limit)};trace={CreateItemEndpoint.Show(parameters.XTrace)}");
 }
 
+public sealed class ReadReferencedParametersEndpoint : ReadReferencedParametersEndpointBase
+{
+    public override Task<Ok<Echo>> HandleAsync(Parameters parameters, CancellationToken cancellationToken)
+        => CreateItemEndpoint.Echo(nameof(ReadReferencedParametersEndpoint),
+            $"limit={CreateItemEndpoint.Show(parameters.Limit)};trace={parameters.XTrace};cookie={parameters.SessionId};numbers={parameters.Numbers?.Length ?? 0}");
+}
+
 public sealed class FilterEndpoint : FilterEndpointBase
 {
     public override Task<Ok<Echo>> HandleAsync(Parameters parameters, CancellationToken cancellationToken)

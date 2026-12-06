@@ -35,7 +35,7 @@ paths:
     get:
       operationId: bindRequired
       parameters:
-        - { name: qr, in: query, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: qr, in: query, required: true, schema: { $ref: '#/components/schemas/NullableShipmentState' } }
         - { name: X-Required, in: header, required: true, schema: { $ref: '#/components/schemas/ShipmentState' } }
       responses:
         "200":
@@ -143,6 +143,9 @@ components:
   schemas:
     Device: { type: string, enum: [desktop, mobile] }
     ShipmentState: { type: string, enum: [in-transit, delivered] }
+    NullableShipmentState:
+      nullable: true
+      allOf: [{ $ref: '#/components/schemas/ShipmentState' }]
     NumericCode: { type: string, enum: ["1", "2", "10"], default: "10" }
     EmptyValue: { type: string, enum: ["", none] }
     Accented: { type: string, enum: [café, naïve] }

@@ -29,7 +29,7 @@ Run `dotnet build` after modifying the OpenAPI contract or MSBuild metadata. Do 
 | MOA031 | On .NET 10 with two-phase generation, add one `AddValidation()` call in the project that maps the endpoints. For a class library, put it in a method the host calls. |
 | MOA032 | On .NET 10, keep only one `AddValidation()` call site per project. |
 | MOA033 | `AddValidation()` cannot see generated endpoints in a single-phase build. Use a compiler that supports two-phase generation and remove `MinimalOpenApiPreCompilation=false`. |
-| MOA034 | Invalid or unsupported referenced query/header default: match the schema's scalar type and use the authored string wire value for a generated enum. Alternatively, remove the default and handle omission in application code. |
+| MOA034 | Invalid or unsupported referenced query/header/cookie default: match the schema's scalar type and supported constraints, and use the authored string wire value for a generated enum. Alternatively, remove the default and handle omission in application code. |
 | MOA035 | Unsupported cookie schema: use a scalar cookie parameter, a generated string enum, or a scalar schema mapped to a CLR type with a public static `TryParse(string, IFormatProvider, out T)` method. |
 
 Other MOA diagnostics are documented in the [architecture guide](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md); this quick table intentionally focuses on consumer actions rather than guessing remaining codes. Missing types often mean a failed generator run, a wrong document path or namespace, or a signature changed after regeneration.
