@@ -373,8 +373,9 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
 - JSON contexts: in the two-phase orchestration, when System.Text.Json is referenced, each document that
   generates endpoints gets `{SpecName}MinimalOpenApiJsonContext_{hash}` (`JsonContextGenerator`, a contract
   source) listing the payload types the endpoint mapping names (`EndpointMappingGenerator.GetJsonPayloadTypes`:
-  JSON request bodies, response bodies including problems, `HttpValidationProblemDetails` for multipart
-  bodies). The System.Text.Json generator names its files after the context's simple name and fails for every
+  JSON request bodies, response bodies including typed and untyped problems, and `HttpValidationProblemDetails`
+  for framework validation and multipart required-field checks). Problem results resolve their metadata from the
+  application's HTTP JSON options. The System.Text.Json generator names its files after the context's simple name and fails for every
   context of the compilation on a duplicate, so the name carries eight hex digits of the SHA-256 of
   `{RootNamespace}.{SpecName}`. Each entry has an explicit `TypeInfoPropertyName` derived from the full type
   name (SYSLIB1031 otherwise), except bare `System`/`System.Text.Json` types, which keep their simple name

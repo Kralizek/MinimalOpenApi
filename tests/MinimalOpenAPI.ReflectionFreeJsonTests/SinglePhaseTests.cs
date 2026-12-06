@@ -17,7 +17,7 @@ public class SinglePhaseTests
 #if MOA_SINGLE_PHASE
         Assert.That(contexts, Is.Empty);
 #else
-        Assert.That(contexts, Has.Count.EqualTo(2));
+        Assert.That(contexts, Has.Count.EqualTo(3));
 #endif
     }
 }
