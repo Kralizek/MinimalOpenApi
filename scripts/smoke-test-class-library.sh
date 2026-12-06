@@ -101,6 +101,19 @@ else
   for project in Catalog Billing Inventory.Api Host; do
     python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$sample_root/$project/obj"
   done
+  # The generated validation registration is per compilation (#168): Catalog sets
+  # MinimalOpenApiValidationRegistration=false and keeps its own AddCatalogValidation(); the host and the other
+  # endpoint-generating libraries keep the generated one (it compiles to nothing on .NET 10).
+  for project in Catalog Billing Inventory.Api Host; do
+    expected=1
+    [[ "$project" == Catalog ]] && expected=0
+    actual="$(find "$sample_root/$project/obj" -name 'ValidationRegistration.g.cs' -path '*MinimalOpenApi*' | wc -l | tr -d ' ')"
+    [[ "$actual" == "$expected" ]] || {
+      echo "Expected $expected generated validation registration(s) in $project, found $actual" >&2
+      exit 1
+    }
+  done
+  echo "Generated validation registrations: Catalog opted out; Billing, Inventory.Api and Host registered"
   [[ -f "$publish_dir/Host" || -f "$publish_dir/Host.exe" ]] && [[ ! -f "$publish_dir/Host.dll" ]] || {
     echo "Publish did not produce a native binary" >&2
     exit 1
@@ -159,6 +172,9 @@ expect /inventory/stock/unknown 404 ''
 # Sku is mapped to an existing type with MinimalOpenApiType (#111): invalid values are rejected by binding.
 expect /inventory/stock/abc123 400 ''
 expect /health 200 '"status":"ok"'
+# Validation is per project: the host's AddValidation() covers its own endpoints...
+expect '/health?probe=12345678' 200 '"status":"ok"'
+expect '/health?probe=123456789' 400 '"Probe"'
 
 # Authored documents copied from the referenced libraries into the publish output (#106);
 # billing's and the host's documents are both named openapi.yaml.
@@ -200,6 +216,9 @@ fi
 expect_form /catalog/items/7/images 200 '"kind":"full-size"' "image=@$image_file;filename=front.png" "kind=full-size" "tags=a" "tags=b" "crop.width=640"
 expect_form /catalog/items/7/images 400 '"crop.width"' "image=@$image_file;filename=front.png" "kind=thumbnail" "crop.height=1"
 expect_form /catalog/items/7/images 400 '' "image=@$image_file;filename=front.png" "kind=huge"
+# ...and the library's AddCatalogValidation() covers the endpoints mapped in the library.
+expect_form /catalog/items/7/images 200 '"caption":"twenty characters ok"' "image=@$image_file;filename=front.png" "kind=thumbnail" "caption=twenty characters ok"
+expect_form /catalog/items/7/images 400 '"Caption"' "image=@$image_file;filename=front.png" "kind=thumbnail" "caption=twenty-one characters!"
 rm -f "$image_file"
 
 if [[ $failures -ne 0 ]]; then

@@ -316,7 +316,9 @@ public class TwoPhaseOrchestrationTests
         => result.Results
             .Where(r => r.Generator.GetGeneratorType() == typeof(MinimalOpenApiGenerator))
             .SelectMany(r => r.GeneratedSources)
-            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal))
+            // Two-phase only: the JSON contexts and the .NET 11 validation registration (ValidationRegistrationTests).
+            .Where(s => !s.HintName.EndsWith(".JsonContext.g.cs", StringComparison.Ordinal)
+                && s.HintName != "MinimalOpenApi/ValidationRegistration.g.cs")
             .Select(s => s.HintName + "\n" + string.Join("\n", s.SourceText.ToString().Split('\n')
                 .Where(line => !line.Contains("AddGeneratedJsonTypeInfoResolver", StringComparison.Ordinal))))
             .Order(StringComparer.Ordinal)

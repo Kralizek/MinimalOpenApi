@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Focused packed-package native regression gate, not the complete #128 certification matrix.
 # Usage: scripts/smoke-test-native.sh [net10.0|net11.0] [new-output-directory] [port] [package-feed]
+# MINIMALOPENAPI_SMOKE_VALIDATION_REGISTRATION=false publishes with MinimalOpenApiValidationRegistration=false: the
+# generated AddValidation() registration is omitted, so only the binary's explicit AddValidation() call validates.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,7 +10,9 @@ tfm="${1:-net10.0}"
 out="${2:-$repo_root/artifacts/native-$tfm}"
 port="${3:-5198}"
 project="$repo_root/tests/MinimalOpenAPI.NativeAotSmoke/MinimalOpenAPI.NativeAotSmoke.csproj"
+registration="${MINIMALOPENAPI_SMOKE_VALIDATION_REGISTRATION:-true}"
 case "$tfm" in net10.0|net11.0) ;; *) echo "Unsupported TFM: $tfm" >&2; exit 1 ;; esac
+case "$registration" in true|false) ;; *) echo "Unsupported registration: $registration" >&2; exit 1 ;; esac
 command -v jq > /dev/null || { echo "jq is required" >&2; exit 1; }
 if [[ -e "$out" ]]; then
   echo "Output path already exists; choose a new directory: $out" >&2
@@ -32,12 +36,13 @@ fi
 
 dotnet --info > "$out/sdk.txt"
 rid="$(sed -n 's/^[[:space:]]*RID:[[:space:]]*//p' "$out/sdk.txt" | tr -d '\r')"
-printf 'TFM: %s\nRID: %s\nPackage: MinimalOpenAPI %s\n' "$tfm" "$rid" "$version" | tee "$out/target.txt"
+printf 'TFM: %s\nRID: %s\nPackage: MinimalOpenAPI %s\nValidation registration: %s\n' "$tfm" "$rid" "$version" "$registration" \
+  | tee "$out/target.txt"
 dotnet publish "$project" -c Release -f "$tfm" -p:TargetFrameworks="$tfm" \
   -p:MinimalOpenAPIVersion="$version" -p:RestoreAdditionalProjectSources="$feed" \
   -p:PublishAot=true -p:TrimmerSingleWarn=false \
   -p:ILLinkTreatWarningsAsErrors=true -p:IlcTreatWarningsAsErrors=true \
-  -p:CompilerGeneratedFilesOutputPath="$generated" \
+  -p:CompilerGeneratedFilesOutputPath="$generated" -p:MinimalOpenApiValidationRegistration="$registration" \
   --output "$out/publish" --warnaserror > "$out/publish.log" 2>&1 || {
     cat "$out/publish.log" >&2
     exit 1
@@ -51,6 +56,14 @@ rdg="$(find "$out/generated" -path '*RequestDelegateGenerator*' -name '*.cs' | h
 count="$(grep -c 'InterceptsLocationAttribute(1,' "$rdg")"
 [[ "$count" == 6 ]] || { echo "Expected 6 RDG interceptions, got $count" >&2; exit 1; }
 echo "RDG interceptions: $count"
+registrations="$(find "$out/generated" -name 'ValidationRegistration.g.cs' | wc -l | tr -d ' ')"
+expected_registrations=1
+[[ "$registration" == true ]] || expected_registrations=0
+[[ "$registrations" == "$expected_registrations" ]] || {
+  echo "Expected $expected_registrations generated validation registration(s), got $registrations" >&2
+  exit 1
+}
+echo "Generated validation registrations: $registrations"
 
 binary="$out/publish/MinimalOpenAPI.NativeAotSmoke"
 [[ -f "$binary.exe" ]] && binary="$binary.exe"
@@ -116,7 +129,9 @@ for validation in false true; do
   expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid","small":2,"negative":-2}'
   expect POST /validated 204 '' -H 'content-type: application/json' \
     --data '{"name":"valid","shortName":"ok","code":"abc","items":[1,2],"tags":["x"]}'
-  if [[ "$validation" == true ]]; then
+  # On .NET 11 the generated assembly-local registration run by AddMinimalOpenApi() validates without an explicit
+  # AddValidation() call (#168), unless the project opts out; on .NET 10 only the explicit call does.
+  if [[ "$validation" == true || ( "$tfm" == net11.0 && "$registration" == true ) ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \
       -H 'content-type: application/json' --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
@@ -136,4 +151,4 @@ for validation in false true; do
   wait "$pid" || true
   pid=""
 done
-echo "Native HTTP smoke passed ($tfm, validation enabled and disabled)"
+echo "Native HTTP smoke passed ($tfm, validation registration $registration, with and without an explicit AddValidation() call)"

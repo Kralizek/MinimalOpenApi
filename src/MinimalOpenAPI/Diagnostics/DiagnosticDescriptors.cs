@@ -296,4 +296,40 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA031: on .NET 10, generated endpoints have validated request inputs but the project contains no
+    /// <c>AddValidation()</c> call site, so ASP.NET Core does not validate them.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ValidationNotRegistered = new(
+        id: "MOA031",
+        title: "Generated endpoints are not registered for validation",
+        messageFormat: "The endpoints generated from '{0}' have request inputs with generated validation attributes, but no AddValidation() call was found in this project. On .NET 10, ASP.NET Core only validates the endpoints of the project whose code calls AddValidation(), and MinimalOpenAPI does not call it for you there, so these constraints are not enforced. Call builder.Services.AddValidation() in this project; in a class library, call it from an extension method that the host calls. On .NET 11 and later MinimalOpenAPI registers validation itself. Suppress this warning if the constraints are intentionally not enforced.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA032: on .NET 10, the project has several <c>AddValidation()</c> call sites, which fails ASP.NET Core's
+    /// validation generator (CS8785), so none of the project's endpoints are validated.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MultipleValidationRegistrations = new(
+        id: "MOA032",
+        title: "Several AddValidation() call sites in one project",
+        messageFormat: "This project calls AddValidation() at {0} call sites. On .NET 10, ASP.NET Core's validation generator fails for a project with more than one call site (warning CS8785), and then validates none of this project's endpoints, including the endpoints generated from '{1}'. Keep a single AddValidation() call site in this project.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA033: the project calls <c>AddValidation()</c>, but single-phase generation hides the generated endpoints
+    /// from ASP.NET Core's validation generator, so they are not validated.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SinglePhaseValidationNotApplied = new(
+        id: "MOA033",
+        title: "Generated endpoints are not validated in single-phase generation",
+        messageFormat: "This project calls AddValidation(), but MinimalOpenAPI generated its code in a single phase because {0}, so ASP.NET Core's validation generator cannot see the endpoints generated from '{1}' and does not validate their request inputs. Build with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later) and without setting MinimalOpenApiPreCompilation to false. Registering validation again does not change this.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 }
