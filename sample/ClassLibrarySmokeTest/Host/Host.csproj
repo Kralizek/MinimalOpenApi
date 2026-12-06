@@ -6,7 +6,7 @@
     <!--
       scripts/smoke-test-class-library.sh native sets SmokePublishAot rather than a global PublishAot, so that only
       this host requests Native AOT, as an application would: a global PublishAot would also reach the libraries
-      and let the SDK enable the Request Delegate Generator there by itself.
+      and let the SDK enable the Request Delegate Generator there by itself. The libraries enable it explicitly.
     -->
     <PublishAot Condition="'$(SmokePublishAot)' == 'true'">true</PublishAot>
   </PropertyGroup>
