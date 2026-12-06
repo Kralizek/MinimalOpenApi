@@ -83,9 +83,10 @@ internal sealed class EnumBindingEmitter
         var nonPath = operation.Parameters.Where(static p => p.Location != ParameterLocation.Path).ToList();
         var parameters = nonPath
             .Select(p => (Parameter: p, Type: TypeMapper.MapSchema(p.Schema, nullable: !p.Required, contractsNamespace: _contractsNamespace, resolveReference: references)))
-            .Select(entry => (entry.Parameter, entry.Type, Binding: Resolve(entry.Type, optionalForm: false)))
+            .Select(entry => (entry.Parameter, entry.Type, Binding: Resolve(entry.Type, optionalForm: false),
+                ReferencedDefault: HandlerBaseGenerator.GetReferencedParameterDefault(entry.Parameter, entry.Type, references).Expression))
             .ToList();
-        var bindParameters = parameters.Any(static entry => entry.Binding is not null);
+        var bindParameters = parameters.Any(static entry => entry.Binding is not null || entry.ReferencedDefault is not null);
 
         // A multipart body is always bound field by field (see MultipartFormBinding).
         MultipartFormBinding? form = null;
@@ -104,7 +105,7 @@ internal sealed class EnumBindingEmitter
             handlerType,
             operation.OperationId,
             path,
-            bindParameters ? parameters.Select(static entry => (entry.Parameter, entry.Type, entry.Binding)).ToList() : null,
+            bindParameters ? parameters : null,
             form);
     }
 
@@ -150,14 +151,14 @@ internal sealed class OperationBinding
     private readonly string _handlerType;
     private readonly string _operationId;
     private readonly IReadOnlyDictionary<string, BindingType> _path;
-    private readonly IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? _parameters;
+    private readonly IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding, string? ReferencedDefault)>? _parameters;
 
     public OperationBinding(
         string className,
         string handlerType,
         string operationId,
         IReadOnlyDictionary<string, BindingType> path,
-        IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? parameters,
+        IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding, string? ReferencedDefault)>? parameters,
         MultipartFormBinding? form)
     {
         ClassName = className;
@@ -266,7 +267,7 @@ internal sealed class OperationBinding
         sb.AppendLine($"        {EditorBrowsableNever}");
         sb.AppendLine($"        public sealed class Parameters : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.Parameters>");
         sb.AppendLine("        {");
-        foreach (var (parameter, type, binding) in _parameters!)
+        foreach (var (parameter, type, binding, _) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);
             if (HandlerBaseGenerator.GetBindingAttribute(parameter) is { } attribute)
@@ -287,10 +288,13 @@ internal sealed class OperationBinding
 
         sb.AppendLine($"{indent}{_handlerType}.Parameters {HandlerArgument($"{_handlerType}.Parameters")}.ToHandlerArgument() => new()");
         sb.AppendLine($"{indent}{{");
-        foreach (var (parameter, _, binding) in _parameters!)
+        foreach (var (parameter, type, binding, referencedDefault) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);
-            sb.AppendLine($"{indent}    {name} = {binding?.Project(name) ?? name},");
+            var value = binding?.Project(name) ?? name;
+            if (referencedDefault is not null)
+                value = $"({type}){value} ?? {referencedDefault}";
+            sb.AppendLine($"{indent}    {name} = {value},");
         }
 
         sb.AppendLine($"{indent}}};");

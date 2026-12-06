@@ -617,6 +617,35 @@ internal static class DocumentGenerationEngine
             return false;
         }
 
+        if (input.Layers.HasFlag(GenerationLayers.Endpoints))
+        {
+            var references = directionality.References(SchemaGenerationScope.Neutral);
+            var hasInvalidDefaults = false;
+            foreach (var operation in operations)
+            {
+                foreach (var parameter in operation.Parameters)
+                {
+                    if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header)
+                        || parameter.Schema.Reference is null)
+                        continue;
+
+                    var typeName = TypeMapper.MapSchema(parameter.Schema, nullable: true,
+                        contractsNamespace: contractsNamespace, resolveReference: references);
+                    if (HandlerBaseGenerator.GetReferencedParameterDefault(parameter, typeName, references).Error is not { } error)
+                        continue;
+
+                    hasInvalidDefaults = true;
+                    output.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.UnsupportedReferencedParameterDefault,
+                        CreateOpenApiLocation(openApiFilePath),
+                        parameter.Name, operation.OperationId, openApiFilePath, error));
+                }
+            }
+
+            if (hasInvalidDefaults)
+                return false;
+        }
+
         plan = new DocumentPlan(input, operations, contractsNamespace, schemaNameMap, directionality, unionAnalysis, handlerResponses, mappedTypes);
         return true;
     }

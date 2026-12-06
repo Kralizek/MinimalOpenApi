@@ -111,4 +111,7 @@ public sealed class OpenApiSchema
     /// Used to emit property initializers on generated <c>Parameters</c> record properties.
     /// </summary>
     public string? Default { get; init; }
+
+    /// <summary>Whether an explicit default is null or a non-scalar value.</summary>
+    public bool HasNonScalarDefault { get; init; }
 }

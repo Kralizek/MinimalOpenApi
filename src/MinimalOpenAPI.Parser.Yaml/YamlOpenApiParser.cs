@@ -29,14 +29,15 @@ public sealed class YamlOpenApiParser : IOpenApiParser
 
     private static OpenApiDocument ExtractDocument(YamlMappingNode root)
     {
+        var openApiVersion = ParseVersion(GetString(root, "openapi"));
         return new OpenApiDocument
         {
-            OpenApiVersion = ParseVersion(GetString(root, "openapi")),
+            OpenApiVersion = openApiVersion,
             Title = GetString(root, "info", "title") ?? string.Empty,
             Version = GetString(root, "info", "version") ?? "1.0.0",
-            Schemas = ExtractSchemas(root),
-            ComponentParameters = ExtractComponentParameters(root),
-            Operations = ExtractOperations(root)
+            Schemas = ExtractSchemas(root, openApiVersion),
+            ComponentParameters = ExtractComponentParameters(root, openApiVersion),
+            Operations = ExtractOperations(root, openApiVersion)
         };
     }
 
@@ -50,7 +51,7 @@ public sealed class YamlOpenApiParser : IOpenApiParser
 
     // ── Schemas ───────────────────────────────────────────────────────────
 
-    private static Dictionary<string, OpenApiSchema> ExtractSchemas(YamlMappingNode root)
+    private static Dictionary<string, OpenApiSchema> ExtractSchemas(YamlMappingNode root, Version? version)
     {
         var result = new Dictionary<string, OpenApiSchema>(StringComparer.Ordinal);
         var schemasNode = GetMapping(root, "components", "schemas");
@@ -58,14 +59,14 @@ public sealed class YamlOpenApiParser : IOpenApiParser
 
         foreach (var entry in schemasNode.Children)
         {
-            result[Scalar(entry.Key)] = ExtractSchema((YamlMappingNode)entry.Value);
+            result[Scalar(entry.Key)] = ExtractSchema((YamlMappingNode)entry.Value, version);
         }
         return result;
     }
 
     // ── Component parameters ──────────────────────────────────────────────
 
-    private static Dictionary<string, OpenApiParameter> ExtractComponentParameters(YamlMappingNode root)
+    private static Dictionary<string, OpenApiParameter> ExtractComponentParameters(YamlMappingNode root, Version? version)
     {
         var result = new Dictionary<string, OpenApiParameter>(StringComparer.Ordinal);
         var paramsNode = GetMapping(root, "components", "parameters");
@@ -75,12 +76,12 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         {
             var key = Scalar(entry.Key);
             if (entry.Value is YamlMappingNode paramNode)
-                result[key] = ExtractInlineParameter(paramNode);
+                result[key] = ExtractInlineParameter(paramNode, version);
         }
         return result;
     }
 
-    private static OpenApiSchema ExtractSchema(YamlMappingNode node)
+    private static OpenApiSchema ExtractSchema(YamlMappingNode node, Version? version = null)
     {
         var refValue = GetString(node, "$ref");
         if (refValue is not null)
@@ -88,6 +89,8 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             {
                 Reference = ResolveRef(refValue),
                 RawReference = refValue,
+                Default = version is { Major: 3, Minor: 1 } ? GetString(node, "default") : null,
+                HasNonScalarDefault = version is { Major: 3, Minor: 1 } && HasNonScalarDefault(node),
                 OneOf = ExtractCompositionSchemas(node, "oneOf"),
                 AnyOf = ExtractCompositionSchemas(node, "anyOf")
             };
@@ -146,7 +149,8 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             MaxItems = GetNullableInt(node, "maxItems"),
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node),
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
-            Default = GetString(node, "default")
+            Default = GetString(node, "default"),
+            HasNonScalarDefault = HasNonScalarDefault(node)
         };
     }
 
@@ -237,7 +241,7 @@ public sealed class YamlOpenApiParser : IOpenApiParser
     private static readonly string[] HttpMethods =
         { "get", "post", "put", "patch", "delete", "head", "options" };
 
-    private static List<OpenApiOperation> ExtractOperations(YamlMappingNode root)
+    private static List<OpenApiOperation> ExtractOperations(YamlMappingNode root, Version? version)
     {
         var result = new List<OpenApiOperation>();
         var pathsNode = GetMapping(root, "paths");
@@ -249,14 +253,14 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         {
             var route = Scalar(pathEntry.Key);
             var pathItem = (YamlMappingNode)pathEntry.Value;
-            var pathParameters = ExtractParameters(pathItem);
+            var pathParameters = ExtractParameters(pathItem, version);
 
             foreach (var method in HttpMethods)
             {
                 var opNode = GetMapping(pathItem, method);
                 if (opNode is null) continue;
 
-                result.Add(ExtractOperation(opNode, method.ToUpperInvariant(), route, pathParameters, componentResponses));
+                result.Add(ExtractOperation(opNode, method.ToUpperInvariant(), route, pathParameters, componentResponses, version));
             }
         }
 
@@ -268,7 +272,8 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         string method,
         string route,
         IReadOnlyList<OpenApiParameter> pathParameters,
-        YamlMappingNode? componentResponses)
+        YamlMappingNode? componentResponses,
+        Version? version)
     {
         var tagsNode = GetSequence(opNode, "tags");
         var tags = new List<string>();
@@ -278,7 +283,7 @@ public sealed class YamlOpenApiParser : IOpenApiParser
                 tags.Add(Scalar(item));
         }
 
-        var operationParameters = ExtractParameters(opNode);
+        var operationParameters = ExtractParameters(opNode, version);
         var parameters = new List<OpenApiParameter>(pathParameters.Count + operationParameters.Count);
         parameters.AddRange(pathParameters);
         parameters.AddRange(operationParameters);
@@ -297,7 +302,7 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         };
     }
 
-    private static List<OpenApiParameter> ExtractParameters(YamlMappingNode opNode)
+    private static List<OpenApiParameter> ExtractParameters(YamlMappingNode opNode, Version? version)
     {
         var result = new List<OpenApiParameter>();
         var paramsNode = GetSequence(opNode, "parameters");
@@ -315,13 +320,13 @@ public sealed class YamlOpenApiParser : IOpenApiParser
                 continue;
             }
 
-            result.Add(ExtractInlineParameter(paramNode));
+            result.Add(ExtractInlineParameter(paramNode, version));
         }
 
         return result;
     }
 
-    private static OpenApiParameter ExtractInlineParameter(YamlMappingNode paramNode)
+    private static OpenApiParameter ExtractInlineParameter(YamlMappingNode paramNode, Version? version)
     {
         var inStr = GetString(paramNode, "in") ?? "query";
         var location = inStr.ToLowerInvariant() switch
@@ -338,7 +343,7 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             Name = GetString(paramNode, "name") ?? string.Empty,
             Location = location,
             Required = GetBool(paramNode, "required"),
-            Schema = schemaNode is not null ? ExtractSchema(schemaNode) : new OpenApiSchema()
+            Schema = schemaNode is not null ? ExtractSchema(schemaNode, version) : new OpenApiSchema()
         };
     }
 
@@ -580,6 +585,13 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         }
         return current is YamlScalarNode scalar ? scalar.Value : null;
     }
+
+    private static bool HasNonScalarDefault(YamlMappingNode node)
+        => node.Children.TryGetValue(new YamlScalarNode("default"), out var value)
+            && (value is not YamlScalarNode scalar
+                || (scalar.Tag.IsEmpty
+                    ? scalar.Style == YamlDotNet.Core.ScalarStyle.Plain && scalar.Value is null or "" or "~" or "null" or "Null" or "NULL"
+                    : scalar.Tag.Value == "tag:yaml.org,2002:null"));
 
     private static bool GetBool(YamlMappingNode node, string key)
     {

@@ -26,6 +26,7 @@ Run `dotnet build` after modifying the OpenAPI contract or MSBuild metadata. Do 
 | MOA025 | Unsupported schema union: check the schema/operation path, case classification, and whether the union is used in a supported JSON payload. |
 | MOA026 | Missing System.Text.Json union API: add a System.Text.Json 11 or later package reference on .NET 10, or target .NET 11 or later. |
 | MOA027 | A `PublishAot`/`EnableRequestDelegateGenerator` build whose generated code other source generators cannot see: build with the .NET SDK 10.0.400 or later (or the .NET 11 SDK), or remove `MinimalOpenApiPreCompilation=false`. This does not make the application Native AOT compatible; MinimalOpenAPI does not support Native AOT yet. |
+| MOA034 | Invalid or unsupported referenced query/header default: use a supported scalar value, use the authored wire value for a generated enum, or remove the default and handle omission in application code. |
 
 Other MOA diagnostics are documented in the [architecture guide](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md); this quick table intentionally focuses on consumer actions rather than guessing remaining codes. Missing types often mean a failed generator run, a wrong document path or namespace, or a signature changed after regeneration.
 

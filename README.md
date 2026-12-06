@@ -355,7 +355,7 @@ merely to reduce the union size.
 | Constraints | Data annotations for string, number, and array constraints, enforced by ASP.NET Core's `AddValidation()` (see [Validation](#validation)). |
 | Directionality | `readOnly` and `writeOnly` properties can produce request/response-specific contract graphs. |
 | Parameters | Typed path parameters with route constraints; query, header, reusable component, and path-level parameters. |
-| Defaults | Supported parameter defaults generate C# property initializers. |
+| Defaults | Supported parameter defaults generate C# property initializers. Optional query and header parameters use a supported referenced schema's default when omitted; malformed input is still rejected. |
 | JSON bodies | Component and inline request/response schemas with typed handler signatures. |
 | JSON responses | Body-bearing 200, 201, 202, 400, 404, 409, 422, and 500 responses use status-specific typed results; schema-less 500 uses `InternalServerError`. Combinations without a compatible typed payload result use `IResult` rather than an incorrect `Ok<T>`. |
 | Problem details | `application/problem+json` responses generate status-specific typed wrappers. |
@@ -581,7 +581,7 @@ See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the d
 
 ## Diagnostics
 
-The generator reports stable `MOA001`–`MOA027` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, and Native AOT builds whose generated code other source generators cannot see.
+The generator reports stable diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, builds whose generated code other source generators cannot see, and invalid or unsupported referenced parameter defaults.
 
 See [`docs/architecture.md`](docs/architecture.md) for the complete diagnostic table and internal design.
 

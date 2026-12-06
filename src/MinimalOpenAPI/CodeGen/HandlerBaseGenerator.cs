@@ -464,7 +464,8 @@ internal static class HandlerBaseGenerator
                 sb.AppendLine($"        {bindingAttr}");
             foreach (var attr in ValidationAttributeEmitter.GetAttributes(p.Schema, "        "))
                 sb.AppendLine(attr);
-            var defaultInitializer = GetDefaultInitializer(p.Schema);
+            var defaultInitializer = GetReferencedParameterDefault(p, type, resolveReference).Expression
+                ?? GetDefaultInitializer(p.Schema);
             if (defaultInitializer is not null)
                 sb.AppendLine($"        public {type} {propName} {{ get; init; }} = {defaultInitializer};");
             else if (p.Required && !type.EndsWith("?"))
@@ -494,9 +495,61 @@ internal static class HandlerBaseGenerator
     internal static string? GetDefaultInitializer(OpenApiSchema schema)
     {
         if (schema.Default is null) return null;
-        if (schema.Reference is not null) return null; // $ref parameters — skip
+        if (schema.Reference is not null) return null;
 
-        var raw = schema.Default;
+        return FormatDefaultLiteral(schema, schema.Default);
+    }
+
+    internal static (string? Expression, string? Error) GetReferencedParameterDefault(
+        OpenApiParameter parameter, string typeName, SchemaReferenceResolver? references)
+    {
+        if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header)
+            || parameter.Schema.Reference is null || references is null)
+            return default;
+
+        var schema = parameter.Schema;
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        OpenApiSchema? authoredDefault = null;
+        var mapped = false;
+        var terminalReference = schema.Reference;
+        while (schema.Reference is { } reference)
+        {
+            if (!visited.Add(reference) || references.ResolveComponent(reference) is not { } target)
+                return default;
+
+            mapped |= references.ResolveMapped(reference) is not null;
+            terminalReference = reference;
+            if (authoredDefault is null && (schema.Default is not null || schema.HasNonScalarDefault))
+                authoredDefault = schema;
+            schema = target;
+        }
+
+        authoredDefault ??= schema;
+        if (authoredDefault.HasNonScalarDefault)
+            return (null, "null, array and object defaults are not supported");
+        if (authoredDefault.Default is not { } value)
+            return default;
+        if (mapped)
+            return (null, "defaults for mapped CLR types are not supported");
+
+        if (schema.Enum is { } values)
+        {
+            if (!typeName.TrimEnd('?').EndsWith("." + references.ResolveTypeName(terminalReference), StringComparison.Ordinal))
+                return (null, "the reference does not resolve to the generated enum type");
+
+            var member = EnumCodecModel.Create(values).MemberForValue(value);
+            return member is not null
+                ? ($"{typeName.TrimEnd('?')}.{member}", null)
+                : (null, $"'{value}' is not an authored enum value");
+        }
+
+        var expression = typeName.TrimEnd('?') is "string" or "int" or "long" or "float" or "double" or "bool"
+            or "global::System.Guid" or "global::System.DateOnly" ? FormatDefaultLiteral(schema, value) : null;
+        return expression is not null ? (expression, null) : (null, $"'{value}' cannot be represented as a supported default");
+    }
+
+    private static string? FormatDefaultLiteral(OpenApiSchema schema, string raw)
+    {
         var type = schema.Type?.ToLowerInvariant();
         var format = schema.Format?.ToLowerInvariant();
 
@@ -537,12 +590,13 @@ internal static class HandlerBaseGenerator
 
         if (type == "number")
         {
-            if (!double.TryParse(raw, System.Globalization.NumberStyles.Any,
-                    System.Globalization.CultureInfo.InvariantCulture, out var d))
+            if (!double.TryParse(raw, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var d)
+                || double.IsNaN(d) || double.IsInfinity(d))
                 return null;
 
             if (format == "float")
-                return FormatFloat((float)d);
+                return float.IsInfinity((float)d) ? null : FormatFloat((float)d);
 
             return FormatDouble(d);
         }
@@ -581,7 +635,7 @@ internal static class HandlerBaseGenerator
 
     private static string FormatFloat(float value)
     {
-        if (value == (float)Math.Floor(value))
+        if (value == (float)Math.Floor(value) && value > (float)long.MinValue && value < (float)long.MaxValue)
             return ((long)value).ToString(System.Globalization.CultureInfo.InvariantCulture) + "f";
         return value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "f";
     }
