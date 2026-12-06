@@ -101,6 +101,19 @@ else
   for project in Catalog Billing Inventory.Api Host; do
     python3 "$repo_root/scripts/verify-rdg-interceptions.py" "$sample_root/$project/obj"
   done
+  # The generated validation registration is per compilation (#168): Catalog sets
+  # MinimalOpenApiValidationRegistration=false and keeps its own AddCatalogValidation(); the host and the other
+  # endpoint-generating libraries keep the generated one (it compiles to nothing on .NET 10).
+  for project in Catalog Billing Inventory.Api Host; do
+    expected=1
+    [[ "$project" == Catalog ]] && expected=0
+    actual="$(find "$sample_root/$project/obj" -name 'ValidationRegistration.g.cs' -path '*MinimalOpenApi*' | wc -l | tr -d ' ')"
+    [[ "$actual" == "$expected" ]] || {
+      echo "Expected $expected generated validation registration(s) in $project, found $actual" >&2
+      exit 1
+    }
+  done
+  echo "Generated validation registrations: Catalog opted out; Billing, Inventory.Api and Host registered"
   [[ -f "$publish_dir/Host" || -f "$publish_dir/Host.exe" ]] && [[ ! -f "$publish_dir/Host.dll" ]] || {
     echo "Publish did not produce a native binary" >&2
     exit 1
