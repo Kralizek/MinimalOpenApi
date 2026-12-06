@@ -78,7 +78,7 @@ Every workflow-driven release, including a dry run, performs the important relea
 
 The package-layout and downstream-consumption checks are MOA-specific release gates. They intentionally remain in this repository rather than in the shared GitHub Actions.
 
-To exercise an integrated 1.2 candidate locally, stage its package as the only `.nupkg` in `artifacts/` and run `bash scripts/test-packed-jit.sh`. This runs the packed consumer with JSON reflection disabled on .NET 10 and .NET 11, with RDG on and off and both framework validation modes. It uses a fresh NuGet cache and the HTTP assertions can also be run against another compatible host. It does not publish a package, trim, or compile the application natively.
+To exercise an integrated 1.2 candidate locally, stage its package as the only `.nupkg` in `artifacts/` and run `bash scripts/test-packed-jit.sh`. This runs the packed consumer with JSON reflection disabled on .NET 10 and .NET 11, with RDG on and off and both framework validation modes. It uses a fresh NuGet cache and compares the restored package bytes with the staged archive. On failure it reports where the failing configuration, host logs and HTTP output were preserved. Set `MINIMALOPENAPI_JIT_EVIDENCE_DIR` to keep that evidence at a known location. The HTTP assertions can also be run against another compatible host. This gate does not publish a package, trim, or compile the application natively.
 
 To inspect the generator pipeline with the same package, install SDKs 10.0.100, 10.0.404 and 11.0.100 and use a new output directory:
 

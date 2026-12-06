@@ -34,7 +34,7 @@ expect PUT /labels 204 '' -H 'content-type: application/json' \
 expect GET /openapi/schema.yaml 200 ''
 cmp "$repo_root/sample/SmokeTest/openapi.yaml" "$body"
 expect GET /openapi/schema.yaml 203 '' -H 'x-replace-schema: true'
-grep -qx 'replaced PhysicalFileHttpResult' "$body"
+grep -qx 'replaced schema file' "$body"
 
 expect GET '/cert/items/7?color=dark-red&tags=a&tags=b' 200 '. == {"itemId":7,"color":"dark-red","tags":["a","b"],"trace":"t1"}' -H 'X-Trace: t1'
 grep -qi '^x-group-filter: on' "$headers"

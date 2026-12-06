@@ -37,7 +37,7 @@ foreach (var schema in schemas.Schemas)
     {
         var result = await next(context);
         return context.HttpContext.Request.Headers["x-replace-schema"] == "true"
-            ? Results.Text($"replaced {result?.GetType().Name}", "text/plain", statusCode: 203)
+            ? Results.Text(result is IFileHttpResult ? "replaced schema file" : "unexpected schema result", "text/plain", statusCode: 203)
             : result;
     });
 }
