@@ -19,9 +19,7 @@ This sample concentrates all parameter-related behavior in one place.
 
 ## Cookie parameter binding limitation
 
-Cookie parameters (`in: cookie`) appear in the generated `Parameters` record, but **ASP.NET Core Minimal APIs do not automatically bind cookie parameters** the way they do path/query/header parameters. You must read cookie values manually from `HttpContext.Request.Cookies` in your handler.
-
-The generator emits the cookie parameter in the record for visibility and documentation, but binding at runtime requires extra work.
+Cookie parameters (`in: cookie`) bind from the authored HTTP cookie name. Read the bound value from the generated `Parameters` record; a query parameter with the same name does not substitute for the cookie.
 
 ## Interesting files
 

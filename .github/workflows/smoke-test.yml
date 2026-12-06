@@ -49,6 +49,9 @@ jobs:
       - name: Test generated union endpoints against the packed package
         run: bash scripts/test-packed-unions.sh
 
+      - name: Test reflection-free JSON endpoints against the packed package
+        run: bash scripts/test-packed-reflection-free-json.sh
+
       - name: Restore smoke-test consumer
         run: dotnet restore sample/SmokeTest/SmokeTest.csproj --force --no-cache
 
@@ -79,3 +82,6 @@ jobs:
 
       - name: Class-library smoke test (build, publish and run the host)
         run: bash scripts/smoke-test-class-library.sh
+
+      - name: Validation registration opt-out (host, library and both)
+        run: bash scripts/test-validation-registration.sh Release

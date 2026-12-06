@@ -372,6 +372,30 @@ public sealed class UnionGenerationTests
     }
 
     [Test]
+    public void Nested_union_alternatives_report_MOA025_before_emitting_contracts()
+    {
+        const string spec = """
+            openapi: "3.1.0"
+            components:
+              schemas:
+                Inner:
+                  anyOf:
+                    - type: integer
+                    - type: boolean
+                Outer:
+                  oneOf:
+                    - $ref: '#/components/schemas/Inner'
+                    - type: object
+            """;
+
+        var (result, _) = RunGenerator(spec, "openapi.yaml");
+
+        Assert.That(result.Diagnostics.Single(diagnostic => diagnostic.Id == "MOA025").GetMessage(),
+            Does.Contain("nested union alternatives are not supported"));
+        Assert.That(result.GeneratedTrees.Any(source => source.FilePath.EndsWith("Dtos.g.cs", StringComparison.Ordinal)), Is.False);
+    }
+
+    [Test]
     public void Nullable_union_schema_reports_MOA025()
     {
         const string spec = """

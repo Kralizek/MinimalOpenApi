@@ -22,6 +22,7 @@ public sealed class BindParametersEndpoint : BindParametersEndpointBase
             E = parameters.E,
             U = parameters.U,
             Header = parameters.XState,
+            HeaderCode = parameters.XCode,
             Headers = parameters.XStates,
             Cookie = parameters.SessionState,
             Text = parameters.Tag,
@@ -33,6 +34,27 @@ public sealed class BindRequiredEndpoint : BindRequiredEndpointBase
 {
     public override Task<Ok<BindingEcho>> HandleAsync(Parameters parameters, CancellationToken cancellationToken)
         => Task.FromResult(TypedResults.Ok(new BindingEcho { Q = parameters.Qr, Header = parameters.XRequired }));
+}
+
+public sealed class BindCookieCountEndpoint : BindCookieCountEndpointBase
+{
+    public override Task<Ok<int>> HandleAsync(Parameters parameters, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(parameters.VisitCount));
+}
+
+public readonly record struct Device(string Name)
+{
+    public static bool TryParse(string value, IFormatProvider? provider, out Device device)
+    {
+        device = new(value);
+        return value is "desktop" or "mobile";
+    }
+}
+
+public sealed class BindCookieDeviceEndpoint : BindCookieDeviceEndpointBase
+{
+    public override Task<Ok<BindingEcho>> HandleAsync(Parameters parameters, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(new BindingEcho { Text = parameters.DeviceId?.Name }));
 }
 
 public sealed class BindFormEndpoint : BindFormEndpointBase

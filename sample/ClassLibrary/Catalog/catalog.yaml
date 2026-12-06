@@ -31,7 +31,7 @@ paths:
               properties:
                 image: { type: string, format: binary }
                 kind: { $ref: '#/components/schemas/ImageKind' }
-                caption: { type: string }
+                caption: { type: string, maxLength: 20 }
                 tags: { type: array, items: { type: string } }
                 crop:
                   type: object

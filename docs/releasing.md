@@ -71,7 +71,7 @@ Every workflow-driven release, including a dry run, performs the important relea
 2. shared restore, format verification, build, and tests;
 3. pack `MinimalOpenAPI` with the calculated release version;
 4. run `scripts/validate-package.sh` against the produced package;
-5. run `bash scripts/test-packed-unions.sh` to test generated union endpoints against the exact package on .NET 10 and .NET 11;
+5. run `bash scripts/test-packed-unions.sh` and `bash scripts/test-packed-reflection-free-json.sh` to test generated union endpoints and reflection-free JSON, including problem responses and schema publishing, against the exact package on .NET 10 and .NET 11;
 6. restore `sample/SmokeTest/SmokeTest.csproj` using `sample/SmokeTest/nuget.config`, whose `local-artifacts` source points to `../../artifacts`, and require the exact version calculated for this release;
 7. build and publish the smoke-test application;
 8. verify that an authored OpenAPI schema is present below the publish output's `openapi/schemas/` directory.

@@ -8,6 +8,8 @@
   -->
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <!-- Binding tests: the host deliberately does not register validation on .NET 10 (MOA031); .NET 11 registers it automatically. See ValidationTests. -->
+    <NoWarn>$(NoWarn);MOA031</NoWarn>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -34,6 +36,9 @@
   <ItemGroup>
     <OpenApi Include="multipart.yaml" Namespace="Multipart" />
     <MinimalOpenApiType Include="Address" ClrType="MinimalOpenAPI.FormBindingTests.PostalAddress" />
+    <MinimalOpenApiType Include="HomeAddress" ClrType="MinimalOpenAPI.FormBindingTests.PostalAddress" />
+    <MinimalOpenApiType Include="Contact" ClrType="MinimalOpenAPI.FormBindingTests.ContactCard" />
+    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.FormBindingTests.Badge" />
     <MinimalOpenApiType Include="NumberList" ClrType="MinimalOpenAPI.FormBindingTests.NumberList" />
   </ItemGroup>
 

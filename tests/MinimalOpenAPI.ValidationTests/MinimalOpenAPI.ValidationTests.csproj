@@ -17,6 +17,21 @@
     <DefineConstants>$(DefineConstants);MOA_SINGLE_PHASE</DefineConstants>
   </PropertyGroup>
 
+  <!--
+    Validation registration opt-out (MinimalOpenApiValidationRegistration=false) variants, with the same tests:
+    -p:ValidationTestsHostRegistration=false opts out this project only, -p:ValidationTestsLibraryRegistration=false
+    the referenced library only, and -p:MinimalOpenApiValidationRegistration=false both. The library constant is
+    evaluated before this project sets the property for itself.
+  -->
+  <PropertyGroup Condition="'$(ValidationTestsLibraryRegistration)' == 'false' Or '$(MinimalOpenApiValidationRegistration)' == 'false'">
+    <DefineConstants>$(DefineConstants);MOA_LIBRARY_REGISTRATION_OFF</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ValidationTestsHostRegistration)' == 'false'">
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MinimalOpenApiValidationRegistration)' == 'false'">
+    <DefineConstants>$(DefineConstants);MOA_HOST_REGISTRATION_OFF</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
@@ -32,6 +47,9 @@
 
   <ItemGroup>
     <OpenApi Include="validation.yaml" Namespace="Validation" />
+    <MinimalOpenApiType Include="Line" ClrType="MinimalOpenAPI.ValidationTests.LineCard" />
+    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.ValidationTests.BadgeCard" />
+    <MinimalOpenApiType Include="Profile" ClrType="MinimalOpenAPI.ValidationTests.ProfileCard" />
   </ItemGroup>
 
 </Project>

@@ -140,7 +140,7 @@ public class TypeMappingTests
         var (result, _) = Run(DomainMappings);
         var dtos = GeneratorTestHelper.GetGeneratedSource(result, "Mapping.Dtos.g.cs");
 
-        Assert.That(dtos, Does.Not.Contain("RegularExpression").And.Not.Contain("MinLength"));
+        Assert.That(dtos, Does.Not.Contain("RegularExpression").And.Not.Contain("StringLength").And.Not.Contain("CollectionLength"));
     }
 
     [Test]

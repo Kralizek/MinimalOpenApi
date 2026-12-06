@@ -262,6 +262,13 @@ internal sealed class SchemaUnionAnalysis
         if (alternatives.Count < 2)
             return Fail("at least two alternatives are required", out reason);
 
+        if (schema.OneOf is not null && alternatives.Count == 2
+            && alternatives.Any(static item => item.Type == "null")
+            && alternatives.Any(static item => item.Reference is not null))
+        {
+            return Fail("a oneOf with a reference and a null alternative is not supported; use OpenAPI 3.1 anyOf if the intended schema accepts both null and the referenced type", out reason);
+        }
+
         var cases = new List<UnionCaseDefinition>(alternatives.Count);
         var objectSchemas = new List<OpenApiSchema>();
 
@@ -288,7 +295,21 @@ internal sealed class SchemaUnionAnalysis
                 // declares a string enum converter; other mapped scalars have no verifiable JSON token kind.
                 // A mapped component can itself be a pure $ref alias: the mapping wins over the alias, and
                 // the alias's target describes the wire shape.
-                var mapped = directionality.ResolveMapped(reference);
+                var caseReference = reference;
+                var mapped = directionality.ResolveMapped(caseReference);
+                // Follow aliases that do not emit their own CLR type, but stop at the
+                // first explicit mapping. Object copies still have their original identity.
+                while (mapped is null
+                       && directionality.ResolveAlias(caseReference) is { Reference: { } target }
+                       && schemas.TryGetValue(target, out var targetSchema))
+                {
+                    caseReference = target;
+                    referencedSchema = targetSchema;
+                    mapped = directionality.ResolveMapped(caseReference);
+                    if (referencedSchema.Nullable)
+                        return Fail($"referenced alternative '{reference}' is nullable", out reason);
+                }
+
                 if (mapped is not null)
                 {
                     referencedSchema = FollowPureReferences(referencedSchema, schemas);
@@ -297,6 +318,9 @@ internal sealed class SchemaUnionAnalysis
                     if (referencedSchema.OneOf is not null || referencedSchema.AnyOf is not null)
                         return Fail("nested union alternatives are not supported", out reason);
                 }
+
+                if (TypeMapper.IsUnionSchema(referencedSchema))
+                    return Fail("nested union alternatives are not supported", out reason);
 
                 if (mapped is not null && !TypeMapper.IsInlineObject(referencedSchema))
                 {
@@ -319,7 +343,7 @@ internal sealed class SchemaUnionAnalysis
                     if (referencedSchema.Type != "string")
                         return Fail($"enum alternative '{reference}' must be a string enum declaring `type: string`", out reason);
                     cases.Add(new UnionCaseDefinition(
-                        mapped?.TypeName ?? schemaNameMap.GetTypeName(reference),
+                        mapped?.TypeName ?? schemaNameMap.GetTypeName(caseReference),
                         null,
                         ScalarKind: EnumKind,
                         EnumSchema: mapped is null ? referencedSchema : null));
