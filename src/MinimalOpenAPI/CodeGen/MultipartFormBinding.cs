@@ -341,12 +341,12 @@ internal sealed class MultipartFormBinding
     }
 
     /// <summary>Emits the binding model, nested in the operation's binding class.</summary>
-    public void Emit(StringBuilder sb)
+    public void Emit(StringBuilder sb, bool markComplexFormsForValidation)
     {
         if (RequiresComplexBinding)
         {
             foreach (var record in _records.Values)
-                EmitComplexRecord(sb, record);
+                EmitComplexRecord(sb, record, markComplexFormsForValidation && record.TypeName == _root.TypeName);
             return;
         }
 
@@ -474,14 +474,18 @@ internal sealed class MultipartFormBinding
 
     // Keep the pre-existing complex-form path for opaque mapped objects, including enum adapters and
     // nested records. Do not infer the CLR object's members from the authored schema.
-    private void EmitComplexRecord(StringBuilder sb, MultipartFormRecord record)
+    private void EmitComplexRecord(StringBuilder sb, MultipartFormRecord record, bool markForValidation)
     {
         const string indent = "            ";
         var handlerRequest = $"{_handlerType}.{record.TypeName}";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{handlerRequest}\"/> through the framework's complex form mapper.</summary>");
+        if (markForValidation)
+            ValidationAttributeEmitter.MarkValidatableType(sb);
         sb.AppendLine($"        {OperationBinding.EditorBrowsableNever}");
         sb.AppendLine($"        public sealed class {_typePrefix}{record.TypeName} : global::MinimalOpenAPI.IHandlerArgument<{handlerRequest}>");
         sb.AppendLine("        {");
+        if (markForValidation)
+            ValidationAttributeEmitter.RestoreValidatableTypeWarnings(sb);
         foreach (var field in record.Fields)
         {
             var type = field.NestedRecord is { } nested

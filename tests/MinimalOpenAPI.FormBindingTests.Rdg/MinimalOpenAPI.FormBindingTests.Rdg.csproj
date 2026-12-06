@@ -13,8 +13,6 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>MinimalOpenAPI.FormBindingTests</RootNamespace>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-    <!-- The fallback operations intentionally keep complex form binding, without framework validation under RDG. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);MOA036</WarningsNotAsErrors>
     <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
   </PropertyGroup>
 

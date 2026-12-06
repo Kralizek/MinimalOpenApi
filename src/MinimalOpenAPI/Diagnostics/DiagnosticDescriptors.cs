@@ -257,13 +257,4 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
-
-    /// <summary>RDG requires a late multipart mapping that the framework's validation generator cannot see.</summary>
-    public static readonly DiagnosticDescriptor MultipartRuntimeBindingNotValidated = new(
-        id: "MOA036",
-        title: "Framework validation is unavailable for a multipart fallback",
-        messageFormat: "The multipart form of operation '{0}' uses the framework's complex form mapper because {1}. With the Request Delegate Generator enabled, this mapping is generated too late for AddValidation() to validate the form. Use a mapped type that can be constructed field by field, simplify the form, or disable the Request Delegate Generator in this project.",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
 }

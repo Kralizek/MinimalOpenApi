@@ -125,7 +125,7 @@ public sealed class LineCard
 
 public sealed class SubmitOrderEndpoint : SubmitOrderEndpointBase
 {
-    public override Task<Ok<Echo>> HandleAsync(Request request, CancellationToken cancellationToken)
+    public override Task<Ok<Echo>> HandleAsync(Parameters parameters, Request request, CancellationToken cancellationToken)
         => CreateItemEndpoint.Echo(nameof(SubmitOrderEndpoint), $"reference={CreateItemEndpoint.Show(request.Reference)};lines={CreateItemEndpoint.List(request.Lines?.Select(static l => l.Name))}");
 }
 
@@ -137,6 +137,7 @@ public sealed class SubmitOrderEndpointConfiguration : SubmitOrderEndpointConfig
 /// <summary>Mapped to the Badge schema: its optional init-only member cannot be assigned conditionally.</summary>
 public sealed class BadgeCard
 {
+    [System.ComponentModel.DataAnnotations.StringLength(5)]
     public string? Label { get; init; } = "none";
 }
 

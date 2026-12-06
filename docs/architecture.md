@@ -858,8 +858,8 @@ reading `GetHandlerArgument<T>()` before the required-field filter does not cons
 When this plan is unavailable, the operation keeps complex `[FromForm]` binding of a recursive
 binding model, preserving indexed arrays and enum projection without placing complex leaves in
 `[AsParameters]`. This fallback binds by CLR member name. Without RDG its mapping remains visible to
-the validation generator; with RDG it moves to regular generation, out of sight of both framework
-generators, and MOA036 warns about the missing framework validation.
+the validation generator. With RDG it moves to regular generation; the early binding models are
+explicitly marked with ASP.NET Core's `ValidatableType` so the framework can still validate them.
 
 Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
 (the inline object of a component referenced under two names), and each occurrence binds its own values.
@@ -934,7 +934,6 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
-| **MOA036** | Warning | In a two-phase build with RDG enabled, a multipart operation uses the complex form mapper and its mapping is not visible to the framework's validation generator. |
 
 ---
 

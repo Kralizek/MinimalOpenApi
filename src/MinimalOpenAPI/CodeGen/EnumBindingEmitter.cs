@@ -68,7 +68,8 @@ internal sealed class EnumBindingEmitter
         OpenApiOperation operation,
         string handlerType,
         SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> schemas)
+        IReadOnlyDictionary<string, OpenApiSchema> schemas,
+        bool markComplexFormsForValidation)
     {
         var references = directionality.References(SchemaGenerationScope.Neutral);
 
@@ -120,7 +121,8 @@ internal sealed class EnumBindingEmitter
             handlerType,
             operation.OperationId,
             path,
-            bindParameters ? parameters.Select(static entry => (entry.Parameter, entry.Type, entry.Binding)).ToList() : null,
+            bindParameters || (markComplexFormsForValidation && form?.Mode == MultipartBindingMode.Runtime && parameters.Count != 0)
+                ? parameters : null,
             form,
             runtimeForm);
     }
@@ -246,7 +248,7 @@ internal sealed class OperationBinding
     internal const string EditorBrowsableNever = "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
 
     /// <summary>Emits the container class holding the binding models of <paramref name="bindings"/>.</summary>
-    public static void EmitContainer(StringBuilder sb, IReadOnlyList<OperationBinding> bindings)
+    public static void EmitContainer(StringBuilder sb, IReadOnlyList<OperationBinding> bindings, bool markComplexFormsForValidation)
     {
         if (bindings.Count == 0)
             return;
@@ -258,7 +260,7 @@ internal sealed class OperationBinding
         sb.AppendLine($"public static class {ContainerName}");
         sb.AppendLine("{");
         foreach (var binding in bindings)
-            binding.Emit(sb);
+            binding.Emit(sb, markComplexFormsForValidation);
         sb.AppendLine("}");
     }
 
@@ -270,7 +272,7 @@ internal sealed class OperationBinding
             : $"(({HandlerArgument(handlerType)}){variable}).ToHandlerArgument()";
 
     /// <summary>Emits the operation's binding models.</summary>
-    public void Emit(StringBuilder sb)
+    private void Emit(StringBuilder sb, bool markComplexFormsForValidation)
     {
         sb.AppendLine();
         sb.AppendLine($"    /// <summary>Binding models of the <c>{_operationId}</c> operation, projected to the handler's types.</summary>");
@@ -280,7 +282,7 @@ internal sealed class OperationBinding
         var first = true;
         if (_parameters is not null)
         {
-            EmitParameters(sb);
+            EmitParameters(sb, markComplexFormsForValidation && Form?.Mode == MultipartBindingMode.Runtime);
             first = false;
         }
 
@@ -288,25 +290,29 @@ internal sealed class OperationBinding
         {
             if (!first)
                 sb.AppendLine();
-            Form.Emit(sb);
+            Form.Emit(sb, markComplexFormsForValidation);
         }
 
         if (RuntimeForm is not null)
         {
             sb.AppendLine();
-            RuntimeForm.Emit(sb);
+            RuntimeForm.Emit(sb, markComplexFormsForValidation);
         }
 
         sb.AppendLine("    }");
     }
 
-    private void EmitParameters(StringBuilder sb)
+    private void EmitParameters(StringBuilder sb, bool markForValidation)
     {
         const string indent = "            ";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{_handlerType}.Parameters\"/>.</summary>");
+        if (markForValidation)
+            ValidationAttributeEmitter.MarkValidatableType(sb);
         sb.AppendLine($"        {EditorBrowsableNever}");
         sb.AppendLine($"        public sealed class Parameters : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.Parameters>");
         sb.AppendLine("        {");
+        if (markForValidation)
+            ValidationAttributeEmitter.RestoreValidatableTypeWarnings(sb);
         foreach (var (parameter, type, binding) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);

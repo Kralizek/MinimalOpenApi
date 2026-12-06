@@ -263,7 +263,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
                 mapRuntimeFormsEarly: !mode.RequestsRequestDelegateGenerator,
-                reportHiddenFormValidation: mode.TwoPhase && mode.RequestsRequestDelegateGenerator && !mode.IsDesignTimeBuild);
+                twoPhase: mode.TwoPhase);
 
             if (!mode.TwoPhase)
             {
@@ -318,7 +318,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
-                includeRegistration: false, emitJsonContexts: hasJsonContexts, mapRuntimeFormsEarly: mapRuntimeFormsEarly);
+                includeRegistration: false, emitJsonContexts: hasJsonContexts, mapRuntimeFormsEarly: mapRuntimeFormsEarly, twoPhase: twoPhase);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
         });
     }
@@ -340,7 +340,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool includeRegistration,
         bool emitJsonContexts,
         bool mapRuntimeFormsEarly,
-        bool reportHiddenFormValidation = false)
+        bool twoPhase)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
@@ -367,7 +367,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts, shapes, mapRuntimeFormsEarly, reportHiddenFormValidation);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, shapes, mapRuntimeFormsEarly, twoPhase);
         }
 
         if (needsUnionPolyfills)
@@ -417,7 +417,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool emitJsonContexts,
         IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
         bool mapRuntimeFormsEarly,
-        bool reportHiddenFormValidation)
+        bool twoPhase)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -436,12 +436,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
         var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
-        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes, mapRuntimeFormsEarly);
-        if (reportHiddenFormValidation)
-        {
-            foreach (var (operationId, reason) in mapping.RuntimeBindings)
-                output.ReportDiagnostic(Diagnostic.Create(Diagnostics.DiagnosticDescriptors.MultipartRuntimeBindingNotValidated, Location.None, operationId, reason));
-        }
+        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes, mapRuntimeFormsEarly, twoPhase);
 
         if (includeRegistration)
             HandlerRegistration.Emit(output, plan, classes, isLibrary, jsonContext);

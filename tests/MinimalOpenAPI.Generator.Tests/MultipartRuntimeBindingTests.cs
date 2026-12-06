@@ -105,8 +105,7 @@ public class MultipartRuntimeBindingTests
         });
     }
 
-    // Without the Request Delegate Generator, the complex form mapping is emitted with the other endpoints, where the
-    // validation generator sees it; with it, in the regular phase, where neither generator does (no RDG003).
+    // RDG cannot generate complex form binders (RDG003), so only the model is visible in the early phase with RDG.
     [TestCase(null, true)]
     [TestCase("EnableRequestDelegateGenerator", false)]
     public void The_complex_form_mapping_is_emitted_with_the_other_endpoints_unless_the_Request_Delegate_Generator_runs(
@@ -270,8 +269,7 @@ public class MultipartRuntimeBindingTests
     [TestCase(null, false)]
     [TestCase("EnableRequestDelegateGenerator", true)]
     [TestCase("Library", true)]
-    [TestCase("DesignTime", false)]
-    public void A_JIT_build_reports_MOA036_only_when_RDG_hides_a_fallback_from_validation(string? setting, bool loses)
+    public void Late_multipart_fallback_exposes_its_model_for_framework_validation(string? setting, bool lateMapping)
     {
         var properties = new Dictionary<string, string> { ["OutputType"] = "Exe" };
         switch (setting)
@@ -283,31 +281,16 @@ public class MultipartRuntimeBindingTests
                 properties["OutputType"] = "Library";
                 properties["EnableRequestDelegateGenerator"] = "true";
                 break;
-            case "DesignTime":
-                properties["EnableRequestDelegateGenerator"] = "true";
-                properties["DesignTimeBuild"] = "true";
-                break;
         }
 
         var (result, _) = Run(NotConstructible, properties, root: setting == "Library" ? "Lib" : "App");
-        var diagnostics = result.Diagnostics.Where(static d => d.Id == "MOA036").ToList();
-#if PRECOMPILATION
-        var expected = loses;
-#else
-        var expected = false;
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "Contacts.EndpointMapping.g.cs");
+#if !PRECOMPILATION
+        lateMapping = false;
 #endif
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(diagnostics, Has.Count.EqualTo(expected ? 1 : 0));
-            if (expected)
-            {
-                var message = diagnostics[0].GetMessage();
-                Assert.That(diagnostics[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
-                Assert.That(message, Does.Contain("uploadContact").And.Contain("'Domain.ContactCard' (form field 'contact') cannot be constructed"));
-                Assert.That(message, Does.Contain("too late for AddValidation() to validate the form"));
-            }
-        });
+        Assert.That(mapping, lateMapping
+            ? Does.Contain("[global::Microsoft.Extensions.Validation.ValidatableType]")
+            : Does.Not.Contain("[global::Microsoft.Extensions.Validation.ValidatableType]"));
     }
 
     [Test]

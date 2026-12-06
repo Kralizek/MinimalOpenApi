@@ -13,8 +13,6 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>MinimalOpenAPI.ValidationTests</RootNamespace>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-    <!-- The fallback endpoints deliberately exercise the unavailable validation reported by MOA036. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);MOA036</WarningsNotAsErrors>
     <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
   </PropertyGroup>
 

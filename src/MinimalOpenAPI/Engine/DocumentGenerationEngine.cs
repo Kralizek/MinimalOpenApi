@@ -750,11 +750,11 @@ internal static class DocumentGenerationEngine
     /// implementation of its partial methods. Returns the operations bound by the framework's complex form mapper.
     /// </summary>
     internal static EndpointMappingGenerator.Result PlanEndpointMapping(
-        DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes, bool mapRuntimeFormsEarly)
+        DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes, bool mapRuntimeFormsEarly, bool twoPhase)
     {
         var input = plan.Input;
         return EndpointMappingGenerator.Generate(plan.Operations, input.RootNamespace, input.SpecName, plan.Directionality,
-            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis, shapes, mapRuntimeFormsEarly);
+            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis, shapes, mapRuntimeFormsEarly, twoPhase);
     }
 
     internal static void EmitEndpointMapping(GenerationOutput output, DocumentPlan plan, EndpointMappingGenerator.Result mapping)

@@ -68,31 +68,11 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.PostForm("/constraints", "big=-1&code=xyz&numbers=1&numbers=2&numbers=3"), "SubmitConstraintsEndpoint", "400 errors:Big,Code,Numbers").SetName("Multipart constraints");
         // The constructed value is validated with the mapped type's annotations (StringLength(5), Range(0, 150)).
         yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=toolong&profile.age=200"), "SubmitProfileEndpoint", "400 errors:Profile.Age,Profile.Name").SetName("Mapped multipart component");
+        yield return new TestCaseData(Request.PostForm("/orders?reference-code=toolong", "reference=toolong&lines[0].name=Ann"),
+            "SubmitOrderEndpoint", "400 errors:Reference,ReferenceCode").SetName("Complex multipart body and grouped query parameters");
+        yield return new TestCaseData(Request.PostForm("/badges", "note=toolong&badge.label=toolong"),
+            "SubmitBadgeEndpoint", "400 errors:Badge.Label,Note").SetName("Mapped multipart component bound by the complex form mapper");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code").SetName("JSON constraints");
-    }
-
-    // Forms bound by the framework's complex form mapper (#128): mapped with the other endpoints when the Request
-    // Delegate Generator does not run, so the validation generator sees and validates them, as before field-by-field
-    // construction. When it runs, they are mapped in the regular phase, hidden from it (it cannot build them, RDG003)
-    // and from the validation generator: AddValidation() does not validate them.
-    [TestCase("/orders", "reference=toolong&lines[0].name=Ann", "SubmitOrderEndpoint", "400 errors:Reference", TestName = "Multipart body bound by the complex form mapper")]
-    [TestCase("/badges", "note=toolong&badge.label=gold", "SubmitBadgeEndpoint", "400 errors:Note", TestName = "Mapped multipart component bound by the complex form mapper")]
-    public async Task Forms_bound_by_the_complex_form_mapper_are_validated_when_the_Request_Delegate_Generator_does_not_run(
-        string path, string form, string handler, string expected)
-    {
-        var calls = HandlerCalls.Count(handler);
-        var actual = await SendAsync(_validated, Request.PostForm(path, form));
-
-#if MOA_RDG || MOA_SINGLE_PHASE
-        _ = expected;
-        Assert.That(actual, Does.StartWith("200 "), "not validated");
-#else
-        Assert.Multiple(() =>
-        {
-            Assert.That(actual, Is.EqualTo(expected));
-            Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls), "the handler must not run");
-        });
-#endif
     }
 
     [TestCaseSource(nameof(ValidRequests))]

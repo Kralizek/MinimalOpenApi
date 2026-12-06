@@ -139,6 +139,8 @@ paths:
   /orders:
     post:
       operationId: submitOrder
+      parameters:
+        - { name: reference-code, in: query, schema: { type: string, maxLength: 5 } }
       requestBody:
         required: true
         content:

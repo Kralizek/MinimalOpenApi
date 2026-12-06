@@ -450,7 +450,7 @@ Antiforgery, request-size limits, file validation, and storage policies remain a
 
 Compatible objects and collections mapped through `<MinimalOpenApiType>` bind using the authored multipart field names. MinimalOpenAPI constructs the mapped values through accessible constructors and assignable members, including nested mapped values. Optional settable members retain their initializers when omitted. A present mapped object must contain its required wire fields. The handler still receives the mapped CLR type; framework validation, when active, validates that type's own attributes.
 
-Unmapped array-of-object and dictionary form fields still report `MOA011`. If a mapped shape cannot be constructed field by field, the operation keeps ASP.NET Core's complex form mapper. This fallback uses CLR member names, not property-level `FromForm(Name)`, and a required mapped field is present only when at least one member binds. In a two-phase build with RDG enabled, the fallback is mapped after the framework's validation generator runs: `MOA036` warns that `AddValidation()` cannot validate that form. Use compatible mapped shapes or disable RDG in the endpoint-owning project to retain framework validation on fallback forms.
+Unmapped array-of-object and dictionary form fields still report `MOA011`. If a mapped shape cannot be constructed field by field, the operation keeps ASP.NET Core's complex form mapper. This fallback uses CLR member names, not property-level `FromForm(Name)`, and a required mapped field is present only when at least one member binds. With two-phase generation, the fallback retains ASP.NET Core validation when `AddValidation()` is used, even with RDG enabled.
 
 ## Publishing authored schemas
 
