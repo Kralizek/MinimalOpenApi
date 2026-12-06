@@ -62,8 +62,8 @@ internal sealed class EnumBindingEmitter
 
     internal bool CanBindCookie(OpenApiSchema schema, SchemaReferenceResolver references)
     {
-        if (schema.Reference is { } reference && references.ResolveMapped(reference) is not null)
-            return true;
+        if (schema.Reference is { } reference && references.ResolveMapped(reference) is { } mapped)
+            return mapped.SupportsCookieBinding is not false;
 
         var type = TypeMapper.MapSchema(schema, contractsNamespace: _contractsNamespace, resolveReference: references).TrimEnd('?');
         return _generatedEnums.Contains(type)
@@ -341,12 +341,12 @@ internal sealed class OperationBinding
         sb.AppendLine($"                if (!context.Request.Cookies.TryGetValue({cookieName}, out var raw))");
         sb.AppendLine($"                    return new {valueTask}({missing});");
         var parseType = boundType.TrimEnd('?');
-        if (parseType == "string")
+        if (parseType is "string" or "global::System.String")
             sb.AppendLine($"                return new {valueTask}(new {className}(raw));");
         else
         {
-            var provider = parseType == "bool" ? string.Empty : "global::System.Globalization.CultureInfo.InvariantCulture, ";
-            sb.AppendLine($"                return {parseType}.TryParse(raw, {provider}out var parsed) ? new {valueTask}(new {className}(parsed)) : new {valueTask}(({className}?)null);");
+            var provider = parseType is "bool" or "global::System.Boolean" ? string.Empty : "global::System.Globalization.CultureInfo.InvariantCulture, ";
+            sb.AppendLine($"                return {parseType}.TryParse(raw, {provider}out {parseType} parsed) ? new {valueTask}(new {className}(parsed)) : new {valueTask}(({className}?)null);");
         }
         sb.AppendLine("            }");
         sb.AppendLine("        }");

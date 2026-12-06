@@ -923,7 +923,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
-| **MOA035** | Error | Cookie parameter schema has no supported scalar representation. Use a scalar or a supported mapped type rather than an array or object. |
+| **MOA035** | Error | Cookie parameter schema has no supported scalar representation. Use a supported scalar, a generated enum, or a mapped type with `public static bool TryParse(string, IFormatProvider, out T)`. |
 
 ---
 
