@@ -885,9 +885,14 @@ absent file list is null for validation (handlers still receive the existing emp
 `minItems` from making optional fields required. Binding failures are answered first (with the runtime
 binder, a failed enum binding still runs the filters before its 400), then the validation filter, then
 application filters and the required-field filter (see above), as for a handwritten endpoint.
-Endpoints mapped in another
-project, such as a class library, are not seen by the host's validation generator, and neither is
-single-phase generation.
+Validation metadata is assembly-local. In two-phase .NET 11 builds, every compilation that emits
+endpoint mappings emits one guarded `AddValidation()` call before compilation, so the framework
+generator supplies the assembly's own resolver. A module initializer contributes the call via
+`RegisterGeneratedServices`; the host's `AddMinimalOpenApi()` runs it. Contracts-only or failed
+documents do not cause a registration. `MinimalOpenApiValidationRegistration=false` omits only the
+current compilation's generated call. In .NET 10 builds each endpoint-owning project instead needs
+its own explicit call, exactly once per project. Single-phase generation cannot provide the
+framework with generated endpoint metadata.
 
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
@@ -923,6 +928,9 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
+| **MOA031** | Warning | A two-phase .NET 10 project maps generated endpoints with validation attributes but has no local `AddValidation()` call site. |
+| **MOA032** | Warning | An endpoint-generating .NET 10 project has multiple `AddValidation()` call sites. Keep only one to avoid disabling the framework's generator. |
+| **MOA033** | Warning | The project calls `AddValidation()` but single-phase generation prevents ASP.NET Core from seeing its generated endpoints with validation attributes. |
 
 ---
 
