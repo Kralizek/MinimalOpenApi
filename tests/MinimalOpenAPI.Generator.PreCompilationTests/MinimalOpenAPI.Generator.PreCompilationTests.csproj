@@ -35,7 +35,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The runtime services that generated code calls, and the generator itself (see MinimalOpenAPI.Generator.TestAssembly). -->
     <ProjectReference Include="../../src/MinimalOpenAPI/MinimalOpenAPI.csproj" />
+    <ProjectReference Include="../MinimalOpenAPI.Generator.TestAssembly/MinimalOpenAPI.Generator.TestAssembly.csproj" />
     <ProjectReference Include="../../src/MinimalOpenAPI.Abstractions/MinimalOpenAPI.Abstractions.csproj" />
     <ProjectReference Include="../../src/MinimalOpenAPI.Parser.Yaml/MinimalOpenAPI.Parser.Yaml.csproj" />
     <ProjectReference Include="../../src/MinimalOpenAPI.Parser.Json/MinimalOpenAPI.Parser.Json.csproj" />
