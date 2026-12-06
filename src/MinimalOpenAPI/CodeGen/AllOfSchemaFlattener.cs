@@ -71,7 +71,9 @@ internal static class AllOfSchemaFlattener
                 MaxItems = schema.MaxItems,
                 AdditionalProperties = resolvedAdditionalProperties,
                 AdditionalPropertiesAllowed = schema.AdditionalPropertiesAllowed,
-                Default = schema.Default
+                Default = schema.Default,
+                DefaultKind = schema.DefaultKind,
+                HasNonScalarDefault = schema.HasNonScalarDefault
             };
         }
 
@@ -143,7 +145,9 @@ internal static class AllOfSchemaFlattener
             Required = mergedRequired.ToList(),
             AdditionalProperties = mergedAdditionalProperties,
             AdditionalPropertiesAllowed = mergedAdditionalPropertiesAllowed,
-            Default = schema.Default
+            Default = schema.Default,
+            DefaultKind = schema.DefaultKind,
+            HasNonScalarDefault = schema.HasNonScalarDefault
         };
     }
 

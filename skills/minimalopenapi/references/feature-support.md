@@ -14,7 +14,7 @@ Check the [repository feature matrix](https://github.com/Kralizek/MinimalOpenApi
 | Other request media types | Deferred. JSON and multipart have explicit support; when both are declared JSON is preferred and selection is limited. |
 | Parameter `style` / `explode` | Not generated; application-specific binding may be needed. |
 | Response headers | Not generated as typed response contracts; set headers in application code using `HttpContext`. |
-| DTO-property `default` | Not generated; operation-parameter scalar defaults are supported. |
+| `default` | Not generated on DTO properties. Supported scalar defaults on schemas referenced by optional query/header parameters are used when omitted; enum defaults use authored wire values. Null, array and object defaults on referenced query/header schemas report MOA034. |
 | `example` / `examples` | Not generated into C#; keep them in the authored document for documentation tools. |
 | `deprecated` | No generated `[Obsolete]` equivalent yet. |
 

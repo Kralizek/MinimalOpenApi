@@ -208,6 +208,15 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    /// <summary>A referenced parameter default cannot be emitted as its generated CLR type.</summary>
+    public static readonly DiagnosticDescriptor UnsupportedReferencedParameterDefault = new(
+        id: "MOA034",
+        title: "Unsupported referenced parameter default",
+        messageFormat: "Default for parameter '{0}' of operation '{1}' in '{2}' is invalid or unsupported: {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <summary>
     /// A response declares content, but none of its media types is supported, so the generated
     /// result and endpoint metadata describe the response without a body.

@@ -17,15 +17,18 @@ internal sealed class SchemaReferenceResolver
     private readonly Func<string, string> _resolveTypeName;
     private readonly Func<string, OpenApiSchema?> _resolveAlias;
     private readonly Func<string, MappedClrType?> _resolveMapped;
+    private readonly Func<string, OpenApiSchema?> _resolveComponent;
 
     public SchemaReferenceResolver(
         Func<string, string> resolveTypeName,
         Func<string, OpenApiSchema?>? resolveAlias = null,
-        Func<string, MappedClrType?>? resolveMapped = null)
+        Func<string, MappedClrType?>? resolveMapped = null,
+        Func<string, OpenApiSchema?>? resolveComponent = null)
     {
         _resolveTypeName = resolveTypeName;
         _resolveAlias = resolveAlias ?? (static _ => null);
         _resolveMapped = resolveMapped ?? (static _ => null);
+        _resolveComponent = resolveComponent ?? (static _ => null);
     }
 
     /// <summary>
@@ -42,4 +45,6 @@ internal sealed class SchemaReferenceResolver
     /// the component generates one.
     /// </summary>
     public OpenApiSchema? ResolveAlias(string referenceName) => _resolveAlias(referenceName);
+
+    public OpenApiSchema? ResolveComponent(string referenceName) => _resolveComponent(referenceName);
 }

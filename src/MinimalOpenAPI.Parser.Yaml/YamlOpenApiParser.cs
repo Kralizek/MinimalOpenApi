@@ -92,7 +92,9 @@ public sealed class YamlOpenApiParser : IOpenApiParser
                 Nullable = true,
                 ReadOnly = GetBool(node, "readOnly"),
                 WriteOnly = GetBool(node, "writeOnly"),
-                Default = GetString(node, "default")
+                Default = GetString(node, "default"),
+                DefaultKind = GetDefaultKind(node),
+                HasNonScalarDefault = HasNonScalarDefault(node)
             };
         }
 
@@ -102,6 +104,9 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             {
                 Reference = ResolveRef(refValue),
                 RawReference = refValue,
+                Default = version is { Major: 3, Minor: 1 } ? GetString(node, "default") : null,
+                DefaultKind = version is { Major: 3, Minor: 1 } ? GetDefaultKind(node) : null,
+                HasNonScalarDefault = version is { Major: 3, Minor: 1 } && HasNonScalarDefault(node),
                 OneOf = ExtractCompositionSchemas(node, "oneOf", version),
                 AnyOf = ExtractCompositionSchemas(node, "anyOf", version)
             };
@@ -162,7 +167,9 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             MaxItems = GetNullableInt(node, "maxItems"),
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node, version),
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
-            Default = GetString(node, "default")
+            Default = GetString(node, "default"),
+            DefaultKind = GetDefaultKind(node),
+            HasNonScalarDefault = HasNonScalarDefault(node)
         };
     }
 
@@ -627,6 +634,43 @@ public sealed class YamlOpenApiParser : IOpenApiParser
         }
         return current is YamlScalarNode scalar ? scalar.Value : null;
     }
+
+    private static bool HasNonScalarDefault(YamlMappingNode node)
+        => node.Children.TryGetValue(new YamlScalarNode("default"), out var value)
+            && (value is not YamlScalarNode scalar
+                || (scalar.Tag.IsEmpty
+                    ? scalar.Style == YamlDotNet.Core.ScalarStyle.Plain && scalar.Value is null or "" or "~" or "null" or "Null" or "NULL"
+                    : scalar.Tag.Value == "tag:yaml.org,2002:null"));
+
+    private static SchemaDefaultKind? GetDefaultKind(YamlMappingNode node)
+    {
+        if (!node.Children.TryGetValue(new YamlScalarNode("default"), out var child) || child is not YamlScalarNode scalar)
+            return null;
+
+        if (!scalar.Tag.IsEmpty)
+            return scalar.Tag.Value switch
+            {
+                "tag:yaml.org,2002:int" or "tag:yaml.org,2002:float" => SchemaDefaultKind.Number,
+                "tag:yaml.org,2002:bool" => SchemaDefaultKind.Boolean,
+                "tag:yaml.org,2002:null" => null,
+                _ => SchemaDefaultKind.String
+            };
+
+        if (scalar.Style != YamlDotNet.Core.ScalarStyle.Plain)
+            return SchemaDefaultKind.String;
+
+        return scalar.Value switch
+        {
+            "true" or "True" or "TRUE" or "false" or "False" or "FALSE" => SchemaDefaultKind.Boolean,
+            null or "" or "~" or "null" or "Null" or "NULL" => null,
+            { } text when IsYamlNumber(text) => SchemaDefaultKind.Number,
+            _ => SchemaDefaultKind.String
+        };
+    }
+
+    private static bool IsYamlNumber(string text)
+        => System.Text.RegularExpressions.Regex.IsMatch(text,
+            @"\A(?:0o[0-7]+|0x[0-9a-fA-F]+|[-+]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|\.(?:inf|Inf|INF))|\.(?:nan|NaN|NAN))\z");
 
     private static bool GetBool(YamlMappingNode node, string key)
     {

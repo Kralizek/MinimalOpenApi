@@ -90,7 +90,9 @@ public sealed class JsonOpenApiParser : IOpenApiParser
                 Nullable = true,
                 ReadOnly = GetBool(node, "readOnly"),
                 WriteOnly = GetBool(node, "writeOnly"),
-                Default = GetDefaultAsString(node)
+                Default = GetDefaultAsString(node),
+                DefaultKind = GetDefaultKind(node),
+                HasNonScalarDefault = HasNonScalarDefault(node)
             };
         }
 
@@ -100,6 +102,9 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             {
                 Reference = ResolveRef(refValue),
                 RawReference = refValue,
+                Default = AllowsSchemaReferenceSiblings(node) ? GetDefaultAsString(node) : null,
+                DefaultKind = AllowsSchemaReferenceSiblings(node) ? GetDefaultKind(node) : null,
+                HasNonScalarDefault = AllowsSchemaReferenceSiblings(node) && HasNonScalarDefault(node),
                 OneOf = ExtractCompositionSchemas(node, "oneOf"),
                 AnyOf = ExtractCompositionSchemas(node, "anyOf")
             };
@@ -169,7 +174,9 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             MaxItems = GetNullableInt(node, "maxItems"),
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node),
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
-            Default = GetDefaultAsString(node)
+            Default = GetDefaultAsString(node),
+            DefaultKind = GetDefaultKind(node),
+            HasNonScalarDefault = HasNonScalarDefault(node)
         };
     }
 
@@ -677,6 +684,21 @@ public sealed class JsonOpenApiParser : IOpenApiParser
         if (!node.TryGetPropertyValue(key, out var value)) return null;
         return value as JsonArray;
     }
+
+    private static bool AllowsSchemaReferenceSiblings(JsonObject node)
+        => node.ContainsKey("default") && node.Root is JsonObject root
+            && ParseVersion(GetString(root, "openapi")) is { Major: 3, Minor: 1 };
+
+    private static bool HasNonScalarDefault(JsonObject node)
+        => node.TryGetPropertyValue("default", out var value) && value is null or JsonArray or JsonObject;
+
+    private static SchemaDefaultKind? GetDefaultKind(JsonObject node) => node["default"]?.GetValueKind() switch
+    {
+        JsonValueKind.String => SchemaDefaultKind.String,
+        JsonValueKind.Number => SchemaDefaultKind.Number,
+        JsonValueKind.True or JsonValueKind.False => SchemaDefaultKind.Boolean,
+        _ => null
+    };
 
     private static string? GetDefaultAsString(JsonObject node)
     {
