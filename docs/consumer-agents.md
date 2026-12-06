@@ -380,7 +380,7 @@ The following are limitations of MinimalOpenAPI's generator, **not** invalid Ope
 - **OpenAPI 2.0:** not supported; use OpenAPI 3.0 or 3.1.
 - **Request media types:** JSON and multipart are supported; other media types are deferred. Multiple request media types are limited, with JSON preferred where JSON and multipart coexist.
 - **Response media types:** non-JSON text and multiple response media types are not generated; a response whose media types are all unsupported reports MOA018.
-- **Multipart form shapes:** arrays of objects and dictionaries are unsupported (MOA011), unlike JSON inline object arrays.
+- **Multipart form shapes:** unmapped arrays of objects and dictionaries are unsupported (MOA011), unlike JSON inline object arrays. Compatible mapped objects and collections bind by authored field name. Other mapped shapes keep ASP.NET Core's CLR-name form mapper and retain framework validation in two-phase generation with or without RDG.
 - **Parameter serialization:** `style` and `explode` configuration is not generated.
 - **Response headers:** not generated as typed response contracts.
 - **DTO property `default`:** not generated; supported operation parameter defaults are generated.
@@ -391,7 +391,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 
 ## Other runtime limitations
 
-- Runtime `DataAnnotations` validation is not automatically executed by ASP.NET Core Minimal APIs. With `builder.Services.AddValidation()` and two-phase generation, ASP.NET Core enforces the generated constraints on JSON bodies, query/header parameters and multipart fields before the handler runs, on .NET 10 and .NET 11. Not validated: single-phase generation, endpoints mapped in a referenced class library (an ASP.NET Core limitation), and path parameters. Error keys are C# property names (`Details_Name` for the multipart field `details.name`). Do not add a custom validation framework to work around these; document the gap instead.
+- With two-phase generation, ASP.NET Core validates JSON bodies, query/header parameters and multipart fields before the handler runs. On .NET 10, call `AddValidation()` exactly once in each endpoint-owning project (and invoke that registration from the host). On .NET 11, each endpoint-generating project registers automatically through `AddMinimalOpenApi()` unless it sets `MinimalOpenApiValidationRegistration=false`. This does not disable explicit calls or another project's registration. Single-phase generated endpoints and path constraints are not validated. Framework error keys use CLR names (`Details_Name` for `details.name`); document limitations rather than adding a custom validation framework.
 - Cookie parameters require application-specific binding or `HttpContext` access.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.

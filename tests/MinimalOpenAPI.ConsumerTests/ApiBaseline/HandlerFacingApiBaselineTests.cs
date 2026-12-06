@@ -106,7 +106,10 @@ public sealed class HandlerFacingApiBaselineTests
     public void InfrastructureTypes_AreNotHandlerFacing()
     {
         var infrastructure = HandlerFacingApi.GetNonHandlerFacingTypes(SampleAssemblies.All);
-        var bindings = SampleAssemblies.All.SelectMany(static assembly => assembly.GetTypes())
+        // Exported types only: the bindings are public, and on net11.0 the net10.0 samples also hold internal types
+        // that ASP.NET Core's validations generator derived from .NET 10 validation types, which the .NET 11 runtime
+        // cannot load.
+        var bindings = SampleAssemblies.All.SelectMany(static assembly => assembly.GetExportedTypes())
             .Where(static type => type.FullName?.Contains(".MinimalOpenApiEndpointBindings", StringComparison.Ordinal) == true)
             .ToArray();
 

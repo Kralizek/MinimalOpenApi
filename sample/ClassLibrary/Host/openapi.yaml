@@ -6,6 +6,8 @@ paths:
   /health:
     get:
       operationId: getHealth
+      parameters:
+        - { name: probe, in: query, schema: { type: string, maxLength: 8 } }
       responses:
         "200":
           description: Healthy.

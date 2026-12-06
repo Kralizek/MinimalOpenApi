@@ -107,9 +107,70 @@ paths:
               type: object
               properties:
                 big: { type: integer, format: int64, minimum: 0 }
+                exact: { type: integer, format: int64, minimum: 9007199254740992.1, maximum: 9007199254740994.9 }
+                empty: { type: integer, format: int32, minimum: 0.1, maximum: 0.9 }
+                level: { type: integer, format: int64, enum: [5, 10], minimum: 5, maximum: 10 }
                 code: { type: string, pattern: 'b' }
                 id: { type: string, format: uuid, maxLength: 36 }
                 numbers: { $ref: '#/components/schemas/Numbers' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /profiles:
+    post:
+      operationId: submitProfile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [profile]
+              properties:
+                profile: { $ref: '#/components/schemas/Profile' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  # Forms bound by the framework's complex form mapper (#128): an array of mapped objects, and a mapped type that
+  # cannot be constructed field by field (an optional init-only member). Their constraints are validated as before.
+  /orders:
+    post:
+      operationId: submitOrder
+      parameters:
+        - { name: reference-code, in: query, schema: { type: string, maxLength: 5 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                reference: { type: string, maxLength: 5 }
+                lines: { type: array, items: { $ref: '#/components/schemas/Line' } }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Echo' }
+  /badges:
+    post:
+      operationId: submitBadge
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 5 }
+                badge: { $ref: '#/components/schemas/Badge' }
       responses:
         "200":
           description: The bound values
@@ -138,11 +199,30 @@ components:
       type: object
       properties:
         big: { type: integer, format: int64, minimum: 0 }
+        exact: { type: integer, format: int64, minimum: 9007199254740992.1, maximum: 9007199254740994.9 }
+        empty: { type: integer, format: int32, minimum: 0.1, maximum: 0.9 }
+        level: { type: integer, format: int64, enum: [5, 10], minimum: 5, maximum: 10 }
         code: { type: string, pattern: 'b' }
         id: { type: string, format: uuid, maxLength: 36 }
         numbers: { $ref: '#/components/schemas/NumbersAlias' }
     NumbersAlias: { $ref: '#/components/schemas/Numbers' }
     Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
+    # Mapped to ProfileCard, whose own data annotations validate the constructed value.
+    Profile:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100 }
+        age: { type: integer, format: int32 }
+    # Mapped to LineCard; an array of it is bound by the complex form mapper.
+    Line:
+      type: object
+      properties:
+        name: { type: string }
+    # Mapped to BadgeCard, whose optional init-only member makes the form fall back to the complex form mapper.
+    Badge:
+      type: object
+      properties:
+        label: { type: string }
     Item:
       type: object
       required: [name]

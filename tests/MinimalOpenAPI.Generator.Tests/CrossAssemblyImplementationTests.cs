@@ -79,11 +79,12 @@ public class CrossAssemblyImplementationTests
         bool withDocument = true,
         Dictionary<string, string>? properties = null,
         Dictionary<string, string>? metadata = null,
-        MetadataReference[]? references = null)
+        MetadataReference[]? references = null,
+        string document = Contract)
     {
         var (result, output) = GeneratorTestHelper.RunGenerator(
             userSource,
-            withDocument ? [("openapi.yaml", Contract)] : [],
+            withDocument ? [("openapi.yaml", document)] : [],
             rootNamespace: assemblyName,
             specNameOverride: withDocument ? "Shop" : null,
             additionalReferences: [Runtime, .. references ?? []],
@@ -338,6 +339,21 @@ public class CrossAssemblyImplementationTests
             Assert.That(Source(host.Result, "MinimalOpenApi.Implementations.g.cs"),
                 Does.Contain("AddScoped<global::Endpoints.Shop.Endpoints.GetItemEndpointBase, global::Host.GetItemHandler>(services);"));
         });
+    }
+
+    [Test]
+    public void EndpointsOnly_UsesNullableReferenceTargetsFromReferencedContracts()
+    {
+        var document = Contract.Replace(
+            """schema: { $ref: "#/components/schemas/Item" }""",
+            """schema: { nullable: true, allOf: [{ $ref: "#/components/schemas/Item" }] }""",
+            StringComparison.Ordinal);
+        var contracts = Build("Contracts", metadata: Generate("Contracts"), document: document);
+        var endpoints = Build("Endpoints", metadata: Generate("Endpoints"), references: [contracts.Reference], document: document);
+
+        Assert.That(endpoints.Result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error), Is.Empty);
+        Assert.That(Source(endpoints.Result, "Shop.GetItemEndpointBase.g.cs"),
+            Does.Contain("Ok<global::Contracts.Shop.Contracts.Item?>"));
     }
 
     [Test]

@@ -65,11 +65,15 @@ internal static class AllOfSchemaFlattener
                 Pattern = schema.Pattern,
                 Minimum = schema.Minimum,
                 Maximum = schema.Maximum,
+                MinimumLiteral = schema.MinimumLiteral,
+                MaximumLiteral = schema.MaximumLiteral,
                 MinItems = schema.MinItems,
                 MaxItems = schema.MaxItems,
                 AdditionalProperties = resolvedAdditionalProperties,
                 AdditionalPropertiesAllowed = schema.AdditionalPropertiesAllowed,
-                Default = schema.Default
+                Default = schema.Default,
+                DefaultKind = schema.DefaultKind,
+                HasNonScalarDefault = schema.HasNonScalarDefault
             };
         }
 
@@ -141,7 +145,9 @@ internal static class AllOfSchemaFlattener
             Required = mergedRequired.ToList(),
             AdditionalProperties = mergedAdditionalProperties,
             AdditionalPropertiesAllowed = mergedAdditionalPropertiesAllowed,
-            Default = schema.Default
+            Default = schema.Default,
+            DefaultKind = schema.DefaultKind,
+            HasNonScalarDefault = schema.HasNonScalarDefault
         };
     }
 
@@ -272,8 +278,7 @@ internal static class AllOfSchemaFlattener
             || left.MinLength != right.MinLength
             || left.MaxLength != right.MaxLength
             || !string.Equals(left.Pattern, right.Pattern, StringComparison.Ordinal)
-            || left.Minimum != right.Minimum
-            || left.Maximum != right.Maximum
+            || !ValidationAttributeEmitter.HaveEquivalentNumericBounds(left, right)
             || left.MinItems != right.MinItems
             || left.MaxItems != right.MaxItems
             || !string.Equals(left.Default, right.Default, StringComparison.Ordinal))

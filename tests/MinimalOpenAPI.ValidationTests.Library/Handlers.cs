@@ -42,7 +42,8 @@ public static class HandlerCalls
 }
 
 /// <summary>
-/// A handwritten endpoint mapped by the library, to show that the class-library limitation is ASP.NET Core's.
+/// A handwritten endpoint mapped by the library, to show that the class-library limitation is ASP.NET Core's (and,
+/// on .NET 11, that the library's generated validation registration covers it as an explicit call would).
 /// </summary>
 public static class LibraryHandwrittenEndpoints
 {

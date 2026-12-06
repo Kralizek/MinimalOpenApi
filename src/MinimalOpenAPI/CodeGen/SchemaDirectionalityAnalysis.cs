@@ -177,7 +177,8 @@ internal sealed class SchemaDirectionalityAnalysis
     private SchemaReferenceResolver? _responseReferences;
 
     private SchemaReferenceResolver CreateResolver(SchemaGenerationScope scope)
-        => new(referenceName => ResolveSchemaReference(referenceName, scope), ResolveAlias, ResolveMapped);
+        => new(referenceName => ResolveSchemaReference(referenceName, scope), ResolveAlias, ResolveMapped,
+            name => _schemas.TryGetValue(name, out var component) ? component : null);
 
     /// <summary>
     /// The schema of a referenced component that generates no C# type (a named scalar, array or pure

@@ -347,15 +347,15 @@ merely to reduce the union size.
 |---|---|
 | Documents | OpenAPI 3.0 and 3.1; YAML and JSON; multiple documents per project. |
 | Object schemas | Component and inline object records, nested inline objects, and inline objects used as array items. |
-| Composition | `allOf` object composition is flattened into one generated contract. |
+| Composition | `allOf` object composition is flattened into one generated contract. A 3.0 `nullable: true` wrapper with only one `$ref` in `allOf`, or a 3.1 `anyOf` containing only one `$ref` and a `type: 'null'` branch, uses the referenced CLR type with nullability. `oneOf` is not treated as equivalent: an already nullable target could make null match both branches. |
 | Schema unions | Supported `oneOf` and `anyOf` schemas generate native C# 15 unions for JSON payloads. |
-| Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. See [Generated enums](docs/enums.md). |
+| Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. Pure `$ref` aliases use the referenced enum type. See [Generated enums](docs/enums.md). |
 | Dictionaries | `additionalProperties` maps to `Dictionary<string, T>`. |
 | Formats | Includes `uuid`, `date-time`, `date`, numeric formats, `email`, and `uri`. |
 | Constraints | Data annotations for string, number, and array constraints, enforced by ASP.NET Core's `AddValidation()` (see [Validation](#validation)). |
 | Directionality | `readOnly` and `writeOnly` properties can produce request/response-specific contract graphs. |
-| Parameters | Typed path parameters with route constraints; query, header, reusable component, and path-level parameters. |
-| Defaults | Supported parameter defaults generate C# property initializers. |
+| Parameters | Typed path parameters with route constraints; query, header, scalar cookie, reusable component, and path-level parameters. Cookies use the authored cookie name, never a query fallback. |
+| Defaults | Supported parameter defaults generate C# property initializers. Optional query and header parameters use a supported referenced schema's default when omitted; malformed input is still rejected. |
 | JSON bodies | Component and inline request/response schemas with typed handler signatures. |
 | JSON responses | Body-bearing 200, 201, 202, 400, 404, 409, 422, and 500 responses use status-specific typed results; schema-less 500 uses `InternalServerError`. Combinations without a compatible typed payload result use `IResult` rather than an incorrect `Ok<T>`. |
 | Problem details | `application/problem+json` responses generate status-specific typed wrappers. |
@@ -389,6 +389,10 @@ components:
 Unions can also be inline in JSON request and response schemas, object properties, and array items. The generated handler can use a schema union as a typed result payload, such as `Results<Ok<Value>, NoContent>`; the outer `Results<>` still represents HTTP statuses.
 
 Use the .NET 11 SDK and C# 15 (`<LangVersion>15.0</LangVersion>` if not already selected). On `net11.0`, use the framework's System.Text.Json 11. On `net10.0`, add an explicit `System.Text.Json` 11 package reference to the application; MinimalOpenAPI supplies the compiler marker types for unions. If the union API is missing, MOA026 points to the OpenAPI file. Applications without schema unions don't need this additional reference.
+
+On `net10.0`, PolySharp sees MinimalOpenAPI's union markers with the default two-phase generation. With single-phase generation, both generators can emit `IUnion` and `UnionAttribute`, causing duplicate-type errors. If PolySharp (1.17.1 or later, with both markers enabled) supplies them, set `<MinimalOpenApiEmitUnionPolyfills>false</MinimalOpenApiEmitUnionPolyfills>` in that project. Leave the default unchanged unless another source supplies both markers. This setting does not disable other PolySharp features or change generated union declarations.
+
+For split `Contracts` and `Endpoints` projects, set the opt-out in the project that generates the union, not in the project that only consumes it. MinimalOpenAPI does not infer marker availability from a PolySharp package reference: PolySharp's settings and the compilation's existing types determine which markers it emits.
 
 Use a generated union through its own type: convert from a case (`Pet pet = new Dog { ... };`), read `Value`, and pattern-match on the cases (`pet switch { Dog d => ..., Cat c => ... }`). That code is the same on `net10.0` and `net11.0`. Don't depend on `System.Runtime.CompilerServices.IUnion`:
 
@@ -448,7 +452,9 @@ Endpoint filters of multipart operations see a binding model in place of the `Re
 
 Antiforgery, request-size limits, file validation, and storage policies remain application responsibilities. Configure them through normal ASP.NET Core services, middleware, and the generated endpoint configuration. A request that fails antiforgery validation is rejected with `400 Bad Request`, with or without the Request Delegate Generator.
 
-Unmapped array-of-object and dictionary form fields are not supported and produce diagnostic `MOA011`. A form containing an object or collection mapped through `<MinimalOpenApiType>` retains the framework's reflection-based complex form binding for the whole request, including enum adapters. Such mappings use CLR member names as before; the framework's complex mapper does not honor property-level `FromForm(Name)`. A required mapped field is present only when at least one of its members binds. They are not intercepted by RDG (the framework reports `RDG003`) and are not Native AOT-compatible. Other multipart operations still use field-by-field binding. This compatibility path preserves existing mapped CLR types without guessing their members from the schema.
+Compatible objects and collections mapped through `<MinimalOpenApiType>` bind using the authored multipart field names. MinimalOpenAPI constructs the mapped values through accessible constructors and assignable members, including nested mapped values. Optional settable members retain their initializers when omitted. A present mapped object must contain its required wire fields. The handler still receives the mapped CLR type; framework validation, when active, validates that type's own attributes.
+
+Unmapped array-of-object and dictionary form fields still report `MOA011`. If a mapped shape cannot be constructed field by field, the operation keeps ASP.NET Core's complex form mapper. This fallback uses CLR member names, not property-level `FromForm(Name)`, and a required mapped field is present only when at least one member binds. With two-phase generation, the fallback retains ASP.NET Core validation when `AddValidation()` is used, even with RDG enabled.
 
 ## Publishing authored schemas
 
@@ -488,13 +494,19 @@ MinimalOpenAPI organizes emitted files beneath `MinimalOpenApi/{SpecName}/`, spl
 
 ## Validation
 
-MinimalOpenAPI does not validate requests itself. It translates the contract's `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`, `maxItems` and the `email` and `uri` formats into data annotations, and ASP.NET Core's opt-in validation enforces them:
+MinimalOpenAPI translates the contract's `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`, `maxItems` and the `email` and `uri` formats into data annotations. With [two-phase generation](#compiler-support-and-other-source-generators), ASP.NET Core can enforce them, with or without the Request Delegate Generator.
 
-```csharp
-builder.Services.AddValidation();
+On **.NET 10**, call `builder.Services.AddValidation()` once in each project that maps endpoints needing validation. A class library can expose an extension method containing its own call, and the host must invoke that method. A host's own call does not validate endpoints mapped by its libraries. Multiple call sites in one .NET 10 project cause the framework's validation generator to fail.
+
+On **.NET 11**, each project that generates endpoints registers validation through `AddMinimalOpenApi()` automatically. This also covers handwritten endpoints mapped in that project. Explicit `AddValidation()` calls can coexist. Previously accepted invalid requests can now return HTTP 400. To opt out of generated registration in one project:
+
+```xml
+<MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
 ```
 
-With [two-phase generation](#compiler-support-and-other-source-generators), a request violating them is answered with a validation problem (400) before the handler runs, the same way on .NET 10 and .NET 11, with or without the Request Delegate Generator. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without `AddValidation()` nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not. With `AddValidation()`, ASP.NET Core validation can report its errors before MinimalOpenAPI's required-field check, so a multipart request that is both incomplete and invalid may get the validation problem instead of the required-field one; either way it is rejected with a 400 validation problem and the handler does not run.
+This does not remove validation attributes, suppress explicit `AddValidation()` calls, or affect other assemblies' registrations. Contracts-only projects do not register automatically.
+
+When validation is enabled, ASP.NET Core answers violations with a validation problem (400) before the handler runs. This covers JSON request bodies, query and header parameters, and multipart fields, including nested fields, arrays and file lists. Missing required multipart fields, malformed values and invalid enum values are rejected even without validation. A multipart request that is both incomplete and invalid may report the framework validation problem before the required-field check.
 
 Omitted optional multipart arrays do not violate `minItems`: validation uses presence-aware properties rather than the empty arrays produced by framework binding. Handlers retain their existing values (including an empty file list when no files were posted).
 
@@ -505,11 +517,10 @@ JSON DTO properties that reference scalar or array components inherit the compon
 Limitations:
 
 - Single-phase generation (older compilers, or `MinimalOpenApiPreCompilation=false`): generated endpoints are not validated.
-- Endpoints mapped in a referenced class library are not validated: ASP.NET Core's validation generator only sees endpoints mapped in the project that calls `AddValidation()`. This also applies to handwritten endpoints.
 - Path parameters get no data annotations, so their constraints are not enforced.
 - Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
 - Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
-- `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). `int64` bounds are checked as `double`, so bounds beyond 2^53 are approximate.
+- `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). Integer `minimum` and `maximum` are exact, including `int64` values beyond 2^53. Fractional integer bounds are rounded inward; if no value of the CLR type satisfies both bounds, validation rejects every supplied value. Generated validation uses `Int64RangeAttribute` for `int64` bounds and empty integer ranges, `StringLengthAttribute` for string lengths, and `CollectionLengthAttribute` for item counts. HTTP validation messages for these constraints may differ from earlier versions.
 - Length and pattern constraints of `uuid`, `date`, `date-time` and enum strings are not enforced: these bind `Guid`, date and enum types, not the submitted text.
 - A JSON or parameter property declared as a `$ref` to a constrained component (for example an array component with `maxItems`) does not take the component's constraints; multipart fields do.
 
@@ -549,7 +560,7 @@ A project that sets `PublishAot` or `EnableRequestDelegateGenerator` but generat
 Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
 
 - With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
-- In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400) before the handler runs. This covers JSON bodies, parameters and multipart form fields, the same way on .NET 10 and .NET 11. Single-phase generation does not, as before. See [Validation](#validation) for what is and is not validated.
+- ASP.NET Core's validation source generator can see generated endpoints and enforce generated data annotations. Registration is explicit per assembly on .NET 10 and automatic by default on .NET 11. See [Validation](#validation).
 - A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
 
 ## Samples
@@ -575,7 +586,7 @@ The repository also includes a BenchmarkDotNet comparison under [`benchmarks/`](
 
 - MinimalOpenAPI does not generate an OpenAPI document from C# at runtime.
 - Schema unions are limited to supported JSON shapes and are not a JSON Schema validator.
-- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation, and not on endpoints mapped in a referenced class library (see [Validation](#validation)).
+- Generated data annotations are enforced by ASP.NET Core only with two-phase generation and a validation registration in the assembly that maps the endpoint (see [Validation](#validation)).
 - Cookie parameters are surfaced in the generated parameter model but require application-specific binding or access through `HttpContext`.
 - OpenAPI 2.0 documents are not supported.
 
@@ -583,7 +594,7 @@ See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the d
 
 ## Diagnostics
 
-The generator reports stable `MOA001`–`MOA027` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, and Native AOT builds whose generated code other source generators cannot see.
+The generator reports stable diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, builds whose generated code other source generators cannot see, and invalid or unsupported referenced parameter defaults.
 
 See [`docs/architecture.md`](docs/architecture.md) for the complete diagnostic table and internal design.
 

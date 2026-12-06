@@ -21,8 +21,7 @@ See [`docs/architecture.md`](docs/architecture.md) for a full design walk-throug
 
 ```
 src/
-  MinimalOpenAPI/               ← NuGet entry point; contains the Roslyn source generator
-  MinimalOpenAPI.Runtime/       ← runtime services (AddMinimalOpenApi / MapMinimalOpenApiEndpoints)
+  MinimalOpenAPI/               ← NuGet entry point: analyzer (netstandard2.0) and Runtime/ services (net10.0/net11.0)
   MinimalOpenAPI.Abstractions/  ← OpenAPI document model + IOpenApiParser interface
   MinimalOpenAPI.Parser.Yaml/   ← YAML parser (IOpenApiParser implementation)
   MinimalOpenAPI.Parser.Json/   ← JSON parser (IOpenApiParser implementation)
@@ -37,6 +36,7 @@ tests/
   MinimalOpenAPI.ValidationTests.Rdg/ ← the same tests with the Request Delegate Generator enabled
   MinimalOpenAPI.ValidationTests.Library/ ← endpoints mapped in a class library (not validated by the host)
   MinimalOpenAPI.Generator.PreCompilationTests/ ← the generator suite again on Roslyn 5.9 (two-phase generation), plus two-phase tests
+  MinimalOpenAPI.Generator.TestAssembly/ ← compiler sources built as MinimalOpenAPI.Generator for the generator suites
   MinimalOpenAPI.ReflectionFreeJsonTests/ ← payloads over HTTP with reflection-based JSON disabled: generated JSON contexts only
   MinimalOpenAPI.ConsumerTests/     ← direct handler unit tests from a separate assembly (no host) on net10.0 + net11.0,
                                        and the handler-facing API baseline (ApiBaseline/handler-facing-api.txt)

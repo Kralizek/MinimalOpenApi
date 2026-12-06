@@ -20,6 +20,22 @@ public sealed class ValidationTests
     private static readonly bool GeneratedEndpointsValidated = true;
 #endif
 
+    // On .NET 11 and later, with two-phase generation, every endpoint-generating project registers its own validation
+    // through AddMinimalOpenApi() (#168): a host without an explicit AddValidation() call is validated too, for its
+    // generated and handwritten endpoints, and so is a class library that maps endpoints. The registration is
+    // assembly-local: MinimalOpenApiValidationRegistration=false in the host omits the host's only (the library's
+    // still validates the library's endpoints), and in the library the library's only.
+#if NET11_0_OR_GREATER && !MOA_SINGLE_PHASE && !MOA_HOST_REGISTRATION_OFF
+    private static readonly bool AutomaticRegistration = true;
+#else
+    private static readonly bool AutomaticRegistration = false;
+#endif
+#if NET11_0_OR_GREATER && !MOA_SINGLE_PHASE && !MOA_LIBRARY_REGISTRATION_OFF
+    private static readonly bool LibraryAutomaticRegistration = true;
+#else
+    private static readonly bool LibraryAutomaticRegistration = false;
+#endif
+
     private const string ValidUpload = "title=abc&count=3&status=in-progress&scores=1&tags=x&@document=d.bin&@attachments=a.bin&details.name=n";
     private const string InvalidUpload = "title=ab&count=30&scores=1&scores=2&scores=3&tags=x&tags=y&tags=z&@document=d.bin&@attachments=a.bin&@attachments=b.bin&details.name=toolong";
     private const string Guid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
@@ -49,8 +65,11 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/states/in-progress?term=abc"), "200 status=InProgress;term=abc").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", ValidUpload), "200 title=abc;count=3;status=InProgress;scores=[1];tags=[x];document=d.bin;attachments=[a.bin];details=n;states=null").SetName("Multipart body");
         // 64-bit bounds, a pattern matching part of the value and a length constraint on a uuid.
-        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
-        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostForm("/constraints", $"big=3000000000&exact=9007199254740993&level=10&code=abc&id={Guid}&numbers=1&numbers=2"), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("Multipart constraints");
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=Ann&profile.age=30"), "200 profile=Ann/30").SetName("Mapped multipart component");
+        yield return new TestCaseData(Request.PostForm("/orders", "reference=abc&lines[0].name=Ann"), "200 reference=abc;lines=[Ann]").SetName("Multipart body bound by the complex form mapper");
+        yield return new TestCaseData(Request.PostForm("/badges", "note=abc&badge.label=gold"), "200 note=abc;badge=gold").SetName("Mapped multipart component bound by the complex form mapper");
+        yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"exact":9007199254740994,"level":"10","code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
     }
 
     public static IEnumerable<TestCaseData> InvalidRequests()
@@ -61,7 +80,15 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.Get("/states/in-progress?term=ab"), "GetByStatusEndpoint", "400 errors:Term").SetName("Projected enum path parameter");
         yield return new TestCaseData(Request.PostForm("/uploads", InvalidUpload), "UploadEndpoint", "400 errors:Attachments,Count,Details_Name,Scores,Tags,Title").SetName("Multipart body");
         yield return new TestCaseData(Request.PostForm("/constraints", "big=-1&code=xyz&numbers=1&numbers=2&numbers=3"), "SubmitConstraintsEndpoint", "400 errors:Big,Code,Numbers").SetName("Multipart constraints");
+        // The constructed value is validated with the mapped type's annotations (StringLength(5), Range(0, 150)).
+        yield return new TestCaseData(Request.PostForm("/profiles", "profile.name=toolong&profile.age=200"), "SubmitProfileEndpoint", "400 errors:Profile.Age,Profile.Name").SetName("Mapped multipart component");
+        yield return new TestCaseData(Request.PostForm("/orders?reference-code=toolong", "reference=toolong&lines[0].name=Ann"),
+            "SubmitOrderEndpoint", "400 errors:Reference,ReferenceCode").SetName("Complex multipart body and grouped query parameters");
+        yield return new TestCaseData(Request.PostForm("/badges", "note=toolong&badge.label=toolong"),
+            "SubmitBadgeEndpoint", "400 errors:Badge.Label,Note").SetName("Mapped multipart component bound by the complex form mapper");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code,Numbers").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostForm("/constraints", "exact=9007199254740992&empty=0"), "SubmitConstraintsEndpoint", "400 errors:Empty,Exact").SetName("Multipart exact integer boundaries");
+        yield return new TestCaseData(Request.PostJson("/constrained", """{"exact":9007199254740995,"empty":1}"""), "CreateConstrainedEndpoint", "400 errors:Empty,Exact").SetName("JSON exact integer boundaries");
     }
 
     [TestCaseSource(nameof(ValidRequests))]
@@ -95,13 +122,20 @@ public sealed class ValidationTests
     }
 
     [TestCaseSource(nameof(InvalidRequests))]
-    public async Task Without_AddValidation_constraints_are_not_enforced(Request request, string handler, string expected)
+    public async Task Without_AddValidation_constraints_are_enforced_only_by_automatic_registration(Request request, string handler, string expected)
     {
-        _ = expected;
         var calls = HandlerCalls.Count(handler);
 
-        Assert.That(await SendAsync(_unvalidated, request), Does.StartWith("200 "));
-        Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls + 1));
+        if (AutomaticRegistration)
+        {
+            Assert.That(await SendAsync(_unvalidated, request), Is.EqualTo(expected), "registered by AddMinimalOpenApi() on .NET 11");
+            Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls), "the handler must not run");
+        }
+        else
+        {
+            Assert.That(await SendAsync(_unvalidated, request), Does.StartWith("200 "));
+            Assert.That(HandlerCalls.Count(handler), Is.EqualTo(calls + 1));
+        }
     }
 
     [TestCase("/items", "/handwritten/items", """{"name":"ab","quantity":500,"tags":["a","b","c"]}""", null, null)]
@@ -142,7 +176,8 @@ public sealed class ValidationTests
         {
             Assert.That(await SendAsync(_validated, incompleteAndInvalid),
                 Is.EqualTo(GeneratedEndpointsValidated ? "400 errors:Count,Details_Name,Title" : "400 errors:document"), "with AddValidation()");
-            Assert.That(await SendAsync(_unvalidated, incompleteAndInvalid), Is.EqualTo("400 errors:document"), "without AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, incompleteAndInvalid),
+                Is.EqualTo(AutomaticRegistration ? "400 errors:Count,Details_Name,Title" : "400 errors:document"), "without AddValidation()");
             Assert.That(await SendAsync(_validated, Request.PostForm("/uploads", "title=abc")), Is.EqualTo("400 errors:document"), "once valid, the missing fields are reported");
             Assert.That(HandlerCalls.Count("UploadEndpoint"), Is.EqualTo(calls), "the handler must not run");
         });
@@ -183,6 +218,10 @@ public sealed class ValidationTests
     [TestCase(true, "title=ab", "400 errors:Title")]
     public async Task Consumer_filters_are_ordered_like_handwritten_endpoints(bool validation, string form, string expected)
     {
+        // Without an explicit call, .NET 11 validates through the generated registration (the host's handwritten
+        // endpoints included), exactly as with the call.
+        if (!validation && AutomaticRegistration && form == "title=ab")
+            expected = "400 errors:Title";
         await using var host = await TestHost.StartAsync(validation, consumerFilter: true);
         var calls = HandlerCalls.Count("UploadEndpoint");
 
@@ -233,14 +272,23 @@ public sealed class ValidationTests
         Assert.That(await SendAsync(_validated, Request.Get("/codes/ab")), Is.EqualTo("200 code=ab"));
     }
 
-    [TestCase("/library/items", """{"name":"ab"}""", "200 name=ab")]
-    [TestCase("/library/filter?status=active&term=ab", null, "200 status=Active;term=ab")]
-    [TestCase("/library/handwritten/items", """{"name":"ab"}""", "200 name=ab")]
-    public async Task Endpoints_mapped_in_a_class_library_are_not_validated_by_the_host(string url, string? json, string expected)
+    [TestCase("/library/items", """{"name":"ab"}""", "200 name=ab", "400 errors:Name")]
+    [TestCase("/library/filter?status=active&term=ab", null, "200 status=Active;term=ab", "400 errors:Term")]
+    [TestCase("/library/handwritten/items", """{"name":"ab"}""", "200 name=ab", "400 errors:Name")]
+    public async Task Endpoints_mapped_in_a_class_library_are_validated_only_by_its_own_registration(
+        string url, string? json, string unregistered, string registered)
     {
         // ASP.NET Core's validation generator only discovers endpoints mapped in the compilation that calls
-        // AddValidation(); a class library that maps endpoints is outside it, for handwritten endpoints too.
-        Assert.That(await SendAsync(_validated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected));
+        // AddValidation(); a class library that maps endpoints is outside the host's, for handwritten endpoints too.
+        // This library has no explicit call: on .NET 10 it is not validated; on .NET 11 its generated registration,
+        // run by AddMinimalOpenApi(), validates the endpoints it maps, the handwritten one included, whatever the host
+        // sets, unless the library itself opts out.
+        var expected = LibraryAutomaticRegistration ? registered : unregistered;
+        await Assert.MultipleAsync(async () =>
+        {
+            Assert.That(await SendAsync(_validated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected), "host calls AddValidation()");
+            Assert.That(await SendAsync(_unvalidated, Request.Create(url, json, form: null, trace: null)), Is.EqualTo(expected), "host does not");
+        });
     }
 
     private static async Task<string> SendAsync(TestHost host, Request request)

@@ -60,6 +60,17 @@ internal sealed class EnumBindingEmitter
     /// <summary>Whether the generated enum <paramref name="enumType"/> has an authored empty value.</summary>
     internal bool AcceptsEmpty(string enumType) => _enumsWithEmptyMember.Contains(enumType);
 
+    internal bool CanBindCookie(OpenApiSchema schema, SchemaReferenceResolver references)
+    {
+        if (schema.Reference is { } reference && references.ResolveMapped(reference) is { } mapped)
+            return mapped.SupportsCookieBinding is not false;
+
+        var type = TypeMapper.MapSchema(schema, contractsNamespace: _contractsNamespace, resolveReference: references).TrimEnd('?');
+        return _generatedEnums.Contains(type)
+            || type is "string" or "int" or "long" or "bool" or "float" or "double"
+                or "global::System.Guid" or "global::System.DateOnly" or "global::System.DateTimeOffset";
+    }
+
     /// <summary>
     /// The binding plan of one operation, or <see langword="null"/> when its inputs are bound as the
     /// handler declares them (no generated enum and no multipart body).
@@ -68,7 +79,8 @@ internal sealed class EnumBindingEmitter
         OpenApiOperation operation,
         string handlerType,
         SchemaDirectionalityAnalysis directionality,
-        IReadOnlyDictionary<string, OpenApiSchema> schemas)
+        IReadOnlyDictionary<string, OpenApiSchema> schemas,
+        bool markComplexFormsForValidation)
     {
         var references = directionality.References(SchemaGenerationScope.Neutral);
 
@@ -83,29 +95,49 @@ internal sealed class EnumBindingEmitter
         var nonPath = operation.Parameters.Where(static p => p.Location != ParameterLocation.Path).ToList();
         var parameters = nonPath
             .Select(p => (Parameter: p, Type: TypeMapper.MapSchema(p.Schema, nullable: !p.Required, contractsNamespace: _contractsNamespace, resolveReference: references)))
-            .Select(entry => (entry.Parameter, entry.Type, Binding: Resolve(entry.Type, optionalForm: false)))
+            .Select(entry => (entry.Parameter, entry.Type, Binding: Resolve(entry.Type, optionalForm: false),
+                ReferencedDefault: HandlerBaseGenerator.GetReferencedParameterDefault(entry.Parameter, entry.Type, references).Expression))
             .ToList();
-        var bindParameters = parameters.Any(static entry => entry.Binding is not null);
+        var bindParameters = parameters.Any(static entry => entry.Binding is not null || entry.ReferencedDefault is not null
+            || entry.Parameter.Location == ParameterLocation.Cookie);
 
         // A multipart body is always bound field by field (see MultipartFormBinding).
+        var className = TypeMapper.ToPascalCase(operation.OperationId) + "EndpointBinding";
         MultipartFormBinding? form = null;
+        MultipartFormBinding? runtimeForm = null;
         if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
             var formRecords = MultipartFormModel.Create(
                 TypeMapper.GetInlineRequestBodyTypeName(), operation.RequestBody!.Schema!, directionality, schemas, [], _contractsNamespace);
-            form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped);
+            form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped,
+                directionality, _contractsNamespace, bindingClass: className);
+            // A form with a shape that needs the framework's complex form mapper binds all its mapped components with it.
+            if (form.Mode == MultipartBindingMode.Runtime && form.Nodes.Count > 0)
+            {
+                var cause = form.ComplexFields.ToArray();
+                form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped, bindingClass: className)
+                {
+                    RuntimeCauseFields = cause,
+                };
+            }
+            // A form constructing mapped components falls back to the framework's complex form mapper when the
+            // regular phase finds that they cannot be constructed: both bindings are generated.
+            if (form.Mode == MultipartBindingMode.Constructed)
+                runtimeForm = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped, typePrefix: "Runtime", bindingClass: className);
         }
 
         if (path.Count == 0 && !bindParameters && form is null)
             return null;
 
         return new OperationBinding(
-            TypeMapper.ToPascalCase(operation.OperationId) + "EndpointBinding",
+            className,
             handlerType,
             operation.OperationId,
             path,
-            bindParameters ? parameters.Select(static entry => (entry.Parameter, entry.Type, entry.Binding)).ToList() : null,
-            form);
+            bindParameters || (markComplexFormsForValidation && form?.Mode == MultipartBindingMode.Runtime && parameters.Count != 0)
+                ? parameters : null,
+            form,
+            runtimeForm);
     }
 
     /// <summary>The adapter that binds a value of C# type <paramref name="type"/>, or <see langword="null"/> when it is not a generated enum.</summary>
@@ -150,15 +182,16 @@ internal sealed class OperationBinding
     private readonly string _handlerType;
     private readonly string _operationId;
     private readonly IReadOnlyDictionary<string, BindingType> _path;
-    private readonly IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? _parameters;
+    private readonly IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding, string? ReferencedDefault)>? _parameters;
 
     public OperationBinding(
         string className,
         string handlerType,
         string operationId,
         IReadOnlyDictionary<string, BindingType> path,
-        IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? parameters,
-        MultipartFormBinding? form)
+        IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding, string? ReferencedDefault)>? parameters,
+        MultipartFormBinding? form,
+        MultipartFormBinding? runtimeForm = null)
     {
         ClassName = className;
         _handlerType = handlerType;
@@ -166,10 +199,19 @@ internal sealed class OperationBinding
         _path = path;
         _parameters = parameters;
         Form = form;
+        RuntimeForm = runtimeForm;
     }
 
     /// <summary>The field-by-field binding of the multipart body, or <see langword="null"/> without one.</summary>
     public MultipartFormBinding? Form { get; }
+
+    /// <summary>
+    /// The complex form binding a <see cref="MultipartBindingMode.Constructed"/> form falls back to, or <see langword="null"/>.
+    /// </summary>
+    public MultipartFormBinding? RuntimeForm { get; }
+
+    /// <summary>The operation id.</summary>
+    public string OperationId => _operationId;
 
     /// <summary>The generated static class holding the operation's binding models.</summary>
     public string ClassName { get; }
@@ -196,7 +238,10 @@ internal sealed class OperationBinding
     public string ParametersType => $"{ContainerName}.{ClassName}.Parameters";
 
     /// <summary>The type of the bound multipart binding model.</summary>
-    public string FormType => $"{ContainerName}.{ClassName}.{TypeMapper.GetInlineRequestBodyTypeName()}";
+    public string FormType => $"{ContainerName}.{ClassName}.{Form?.RootTypeName ?? TypeMapper.GetInlineRequestBodyTypeName()}";
+
+    /// <summary>The type of the complex binding model a constructed form falls back to.</summary>
+    public string RuntimeFormType => $"{ContainerName}.{ClassName}.{RuntimeForm!.RootTypeName}";
 
     /// <summary>The expression projecting the bound <c>[AsParameters]</c> model <paramref name="variable"/> to the handler's record.</summary>
     public string ProjectParameters(string variable) => Project(variable, $"{_handlerType}.Parameters", nullable: false);
@@ -206,12 +251,17 @@ internal sealed class OperationBinding
         Form is { RequiresComplexBinding: true } ? $"({variable} ?? new {FormType}())" : variable,
         $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
 
+    /// <summary>The expression projecting the bound complex fallback model <paramref name="variable"/> to the handler's record.</summary>
+    public string ProjectRuntimeForm(string variable) => Project(
+        $"({variable} ?? new {RuntimeFormType}())",
+        $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
+
     // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly: their properties are named
     // after authored parameters and fields, so a public method could collide with one of them.
     internal const string EditorBrowsableNever = "[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]";
 
     /// <summary>Emits the container class holding the binding models of <paramref name="bindings"/>.</summary>
-    public static void EmitContainer(StringBuilder sb, IReadOnlyList<OperationBinding> bindings)
+    public static void EmitContainer(StringBuilder sb, IReadOnlyList<OperationBinding> bindings, bool markComplexFormsForValidation)
     {
         if (bindings.Count == 0)
             return;
@@ -223,7 +273,7 @@ internal sealed class OperationBinding
         sb.AppendLine($"public static class {ContainerName}");
         sb.AppendLine("{");
         foreach (var binding in bindings)
-            binding.Emit(sb);
+            binding.Emit(sb, markComplexFormsForValidation);
         sb.AppendLine("}");
     }
 
@@ -235,7 +285,7 @@ internal sealed class OperationBinding
             : $"(({HandlerArgument(handlerType)}){variable}).ToHandlerArgument()";
 
     /// <summary>Emits the operation's binding models.</summary>
-    public void Emit(StringBuilder sb)
+    private void Emit(StringBuilder sb, bool markComplexFormsForValidation)
     {
         sb.AppendLine();
         sb.AppendLine($"    /// <summary>Binding models of the <c>{_operationId}</c> operation, projected to the handler's types.</summary>");
@@ -245,7 +295,7 @@ internal sealed class OperationBinding
         var first = true;
         if (_parameters is not null)
         {
-            EmitParameters(sb);
+            EmitParameters(sb, markComplexFormsForValidation && Form?.Mode == MultipartBindingMode.Runtime);
             first = false;
         }
 
@@ -253,22 +303,39 @@ internal sealed class OperationBinding
         {
             if (!first)
                 sb.AppendLine();
-            Form.Emit(sb);
+            Form.Emit(sb, markComplexFormsForValidation);
+        }
+
+        if (RuntimeForm is not null)
+        {
+            sb.AppendLine();
+            RuntimeForm.Emit(sb, markComplexFormsForValidation);
         }
 
         sb.AppendLine("    }");
     }
 
-    private void EmitParameters(StringBuilder sb)
+    private void EmitParameters(StringBuilder sb, bool markForValidation)
     {
         const string indent = "            ";
         sb.AppendLine($"        /// <summary>Binds <see cref=\"{_handlerType}.Parameters\"/>.</summary>");
+        if (markForValidation)
+            ValidationAttributeEmitter.MarkValidatableType(sb);
         sb.AppendLine($"        {EditorBrowsableNever}");
         sb.AppendLine($"        public sealed class Parameters : global::MinimalOpenAPI.IHandlerArgument<{_handlerType}.Parameters>");
         sb.AppendLine("        {");
-        foreach (var (parameter, type, binding) in _parameters!)
+        if (markForValidation)
+            ValidationAttributeEmitter.RestoreValidatableTypeWarnings(sb);
+        foreach (var (parameter, type, binding, _) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);
+            if (parameter.Location == ParameterLocation.Cookie)
+            {
+                sb.AppendLine($"{indent}public Cookie_{name} {name} {{ get; init; }} = default!;");
+                sb.AppendLine();
+                continue;
+            }
+
             if (HandlerBaseGenerator.GetBindingAttribute(parameter) is { } attribute)
                 sb.AppendLine($"{indent}{attribute}");
             foreach (var validation in ValidationAttributeEmitter.GetAttributes(parameter.Schema, indent))
@@ -287,13 +354,53 @@ internal sealed class OperationBinding
 
         sb.AppendLine($"{indent}{_handlerType}.Parameters {HandlerArgument($"{_handlerType}.Parameters")}.ToHandlerArgument() => new()");
         sb.AppendLine($"{indent}{{");
-        foreach (var (parameter, _, binding) in _parameters!)
+        foreach (var (parameter, type, binding, referencedDefault) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);
-            sb.AppendLine($"{indent}    {name} = {binding?.Project(name) ?? name},");
+            var value = parameter.Location == ParameterLocation.Cookie ? $"{name}.Value" : name;
+            value = binding?.Project(value) ?? value;
+            if (referencedDefault is not null)
+                value = $"({type}){value} ?? {referencedDefault}";
+            sb.AppendLine($"{indent}    {name} = {value},");
         }
 
         sb.AppendLine($"{indent}}};");
+        sb.AppendLine("        }");
+
+        foreach (var (parameter, type, binding, _) in _parameters!)
+        {
+            if (parameter.Location == ParameterLocation.Cookie)
+                EmitCookie(sb, parameter, binding?.Type ?? type);
+        }
+    }
+
+    private static void EmitCookie(StringBuilder sb, OpenApiParameter parameter, string boundType)
+    {
+        var className = "Cookie_" + TypeMapper.ToPascalCase(parameter.Name);
+        var valueTask = $"global::System.Threading.Tasks.ValueTask<{className}?>";
+        var cookieName = CSharpStringLiteral.Quote(parameter.Name);
+        var missing = parameter.Required ? $"({className}?)null" : $"new {className}({HandlerBaseGenerator.GetDefaultInitializer(parameter.Schema) ?? "default"})";
+        sb.AppendLine();
+        sb.AppendLine($"        {EditorBrowsableNever}");
+        sb.AppendLine($"        public sealed class {className}({boundType} value)");
+        sb.AppendLine("        {");
+        foreach (var validation in ValidationAttributeEmitter.GetAttributes(parameter.Schema, "            "))
+            sb.AppendLine(validation);
+        sb.AppendLine($"            public {boundType} Value {{ get; }} = value;");
+        sb.AppendLine();
+        sb.AppendLine($"            public static {valueTask} BindAsync(global::Microsoft.AspNetCore.Http.HttpContext context)");
+        sb.AppendLine("            {");
+        sb.AppendLine($"                if (!context.Request.Cookies.TryGetValue({cookieName}, out var raw))");
+        sb.AppendLine($"                    return new {valueTask}({missing});");
+        var parseType = boundType.TrimEnd('?');
+        if (parseType is "string" or "global::System.String")
+            sb.AppendLine($"                return new {valueTask}(new {className}(raw));");
+        else
+        {
+            var provider = parseType is "bool" or "global::System.Boolean" ? string.Empty : "global::System.Globalization.CultureInfo.InvariantCulture, ";
+            sb.AppendLine($"                return {parseType}.TryParse(raw, {provider}out {parseType} parsed) ? new {valueTask}(new {className}(parsed)) : new {valueTask}(({className}?)null);");
+        }
+        sb.AppendLine("            }");
         sb.AppendLine("        }");
     }
 }
