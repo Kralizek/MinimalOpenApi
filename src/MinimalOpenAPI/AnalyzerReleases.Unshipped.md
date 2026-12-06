@@ -11,4 +11,6 @@ MOA023 | MinimalOpenAPI | Error | Invalid type mapping configuration
 MOA024 | MinimalOpenAPI | Error | Unresolved CLR type
 MOA025 | MinimalOpenAPI | Error | Unsupported schema union
 MOA026 | MinimalOpenAPI | Error | Schema unions require System.Text.Json 11
-MOA027 | MinimalOpenAPI | Warning | Generated endpoints are not visible to other source generators
+MOA027 | MinimalOpenAPI | Warning | Generated endpoints are not visible to other source generators (an error when publishing with Native AOT or trimming)
+MOA028 | MinimalOpenAPI | Error | Referenced generated endpoints do not support Native AOT
+MOA030 | MinimalOpenAPI | Error | Native publishing with the Request Delegate Generator disabled

@@ -83,12 +83,26 @@ jobs:
       - name: Install Native AOT prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev python3-xxhash
+
+      - name: Self-test the RDG interception verifier
+        run: python3 scripts/test-verify-rdg-interceptions.py
 
       - name: Native AOT packed-package smoke tests
         run: |
           bash scripts/smoke-test-native.sh net10.0 "$RUNNER_TEMP/native-net10"
           bash scripts/smoke-test-native.sh net11.0 "$RUNNER_TEMP/native-net11"
+
+      - name: Native AOT class-library smoke tests
+        # Library-hosted endpoints, intercepted in each library compilation that opts into the Request Delegate
+        # Generator explicitly (verified per compilation); the same with prebuilt libraries; and the negative
+        # control: libraries without it make the native publish fail with MOA028.
+        run: |
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-native-net10" 5191 native net10.0
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-native-net11" 5192 native net11.0
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-prebuilt-net10" 5193 native-prebuilt net10.0
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-no-rdg-net10" 5194 native-without-library-rdg net10.0
+          bash scripts/smoke-test-class-library.sh "$RUNNER_TEMP/clib-no-rdg-net11" 5195 native-without-library-rdg net11.0
 
       - name: Upload native smoke evidence
         if: always()
@@ -100,3 +114,6 @@ jobs:
             ${{ runner.temp }}/native-net*/target.txt
             ${{ runner.temp }}/native-net*/publish.log
             ${{ runner.temp }}/native-net*/run-*.log
+            ${{ runner.temp }}/clib-native-net*.sdk.txt
+            ${{ runner.temp }}/clib-native-net*.publish.log
+            ${{ runner.temp }}/clib-native-net*/host.log

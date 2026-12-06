@@ -143,7 +143,7 @@ and the freshly packed version `1.2.0-preview.38`; both targets passed every ass
 validation modes. The local package acquisition failure is therefore not a confirmed net11 Linux
 compilation/runtime limitation. The baseline head's build/test, package/native smoke and consumer
 skill CI checks all passed.
-Native library-hosted layouts remain uncertified.
+Native library-hosted layouts are covered by the library RDG increment below.
 
 ### Repository validation for this increment
 
@@ -167,6 +167,82 @@ The first native matrix run exposed a smoke-harness restore issue when overridin
 `TargetFramework`; the consumer now declares both targets and the runner selects the restore target
 explicitly. This was a harness defect, not an MOA native compilation failure. Remote CI must still
 validate the latest PR head before merge.
+
+## Library-hosted endpoints (work package B)
+
+The SDK enables the Request Delegate Generator (RDG) only in the project that sets `PublishAot` or
+`PublishTrimmed`. RDG intercepts `Map*` calls in the compilation that contains them, so mappings
+generated in a referenced class library were never intercepted, and the host's setting cannot
+change that. Interception has to be decided where the mappings are compiled.
+
+**Maintainer decision (explicit RDG):** MinimalOpenAPI does not enable RDG. An earlier revision of this
+work package enabled it automatically in endpoint-generating libraries from `MinimalOpenAPI.targets`; that
+target and its marker property were removed. MinimalOpenAPI respects the consumer's settings and the SDK's
+defaults: a library that maps endpoints for a native host sets `EnableRequestDelegateGenerator=true` in its
+own project, and the SDK then also adds `Microsoft.AspNetCore.Http.Generated` to
+`InterceptorsPreviewNamespaces`. `IsAotCompatible` is not treated as proof of interception. The host still only
+sets `<PublishAot>true</PublishAot>`. There is no manual mapping, module initializer, assembly scanning or
+JSON type list.
+
+A library that cannot provide intercepted endpoints records the reason in its
+`[assembly: MinimalOpenApiDocument(..., NativeAotLimitation = "...")]`:
+
+- single-phase generation (compiler without pre-compilation source output, or
+  `MinimalOpenApiPreCompilation=false`);
+- `EnableRequestDelegateGenerator` not set to `true` by the library.
+
+A host that sets `PublishAot` or `PublishTrimmed` fails with error **MOA028** for each referenced
+document with a limitation, naming the library and reason (not in design-time builds). JIT hosts
+are unaffected. A library without a limitation records `NativeAotCompatible = true`; a referenced document
+with neither record was compiled by an earlier release, so its compatibility is unknown and MOA028 reports it
+too, asking for a rebuild (review follow-up: previously such libraries were silently trusted).
+
+**Maintainer decision (fail early):** native compatibility problems are build errors. An application that
+publishes with `PublishAot` or `PublishTrimmed` but sets `EnableRequestDelegateGenerator=false` fails with
+**MOA030** (previously no MOA diagnostic: the publish reported `IL2026`/`IL3050` for the generated `MapEndpoints`
+methods and built the endpoints with reflection). A single-phase build fails with **MOA027** when it publishes
+with `PublishAot` or `PublishTrimmed` (trimming alone is a trigger), and warns with MOA027 when a JIT project sets
+`EnableRequestDelegateGenerator=true`. A library without RDG is a JIT build and reports nothing itself. Ordinary
+JIT builds and design-time builds report none of these. `NativePublishingDiagnosticsTests` (both generator
+suites) and `LibraryNativeAotTests` cover each case, including trimming-only requests.
+
+`scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call site in
+`*.EndpointMapping.g.cs` (`MapGet` through `MapOptions` and `MapMethods`) is the target of exactly one RDG
+`InterceptsLocation`, matched by decoded file name and UTF-16 position. Each interceptor's checksum must equal
+Roslyn's content checksum of the generated file as written (XXH3-128 of its UTF-16 text, line endings preserved,
+so CRLF output is checked correctly), and locations matching no call site or carrying another checksum (stale or
+foreign) fail. Only code is searched: `Map*(` text in comments and string literals, such as an operation
+description, is not a call site. `scripts/test-verify-rdg-interceptions.py` checks these rules on synthetic
+fixtures (CRLF, strings and comments, a consistent but incorrect checksum, missing, duplicate and unknown
+interceptors); CI runs it. The verifier needs the Python `xxhash` package. Every supplied root must
+contain an endpoint-generating compilation, so the class-library smoke test passes one root per project. Negative check: on
+`FormBindingTests.Rdg` (mapped complex multipart, RDG003) it reports 4/5 and fails.
+
+### Native class-library evidence
+
+`bash scripts/smoke-test-class-library.sh <dir> <port> native <net10.0|net11.0>` publishes
+`sample/ClassLibrarySmokeTest` (two full API libraries, a Contracts/Endpoints split with host
+handlers, and a host document) against the single freshly packed package, from an isolated package
+cache, with `PublishAot`, `--warnaserror` and IL/ILC warnings as errors. It byte-compares the
+resolved package, verifies interceptions in all four compilations, rejects a managed entry
+assembly and runs the HTTP checks against the native binary. The three endpoint-generating libraries set
+`EnableRequestDelegateGenerator=true` in their own projects; no global `PublishAot` reaches them.
+`native-prebuilt` builds the libraries on their own first and publishes the host against those outputs
+(`BuildProjectReferences=false`). `native-without-library-rdg` is the negative control: the libraries are built
+without RDG and the native publish must fail with MOA028 for each of the three documents.
+
+| Configuration, SDK 11.0.100, linux-x64 | Result |
+| --- | --- |
+| net10.0, Native AOT | Pass: no publish warnings; Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1 intercepted; all HTTP checks incl. multipart |
+| net11.0, Native AOT | Pass: the same |
+| net10.0, JIT | Pass (unchanged) |
+| net10.0, Native AOT, prebuilt libraries | Pass: Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1 intercepted; all HTTP checks |
+| net10.0, Native AOT, libraries without RDG (negative control) | Pass: publish fails with MOA028 for Catalog, Billing and Inventory.Api |
+
+The split Contracts/Endpoints layout is natively supported here as well, because the Endpoints
+library is an endpoint-generating library. The smoke workflow runs the native mode for both
+targets and uploads the evidence. Generator tests (`LibraryNativeAotTests`) cover the recorded
+limitations and MOA028 in PublishAot, PublishTrimmed, design-time and JIT hosts.
 
 ## Warning inventory and remaining correctness work
 

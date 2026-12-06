@@ -15,7 +15,7 @@ namespace MinimalOpenAPI.Generator.Engine;
 /// </summary>
 internal static class HandlerRegistration
 {
-    internal static void Emit(GenerationOutput output, DocumentPlan plan, ClassInfo[] allClasses, bool isLibrary, GeneratedJsonContext? jsonContext = null)
+    internal static void Emit(GenerationOutput output, DocumentPlan plan, ClassInfo[] allClasses, bool isLibrary, GeneratedJsonContext? jsonContext = null, string? nativeAotLimitation = null)
     {
         var input = plan.Input;
         var operations = plan.Operations;
@@ -119,7 +119,9 @@ internal static class HandlerRegistration
                 displayName,
                 displayVersion,
                 unimplementedHandlers,
-                configurations.Select(c => c.BaseName).ToList()),
+                configurations.Select(c => c.BaseName).ToList(),
+                nativeAotLimitation,
+                recordNativeAotCompatibility: isLibrary),
             GeneratedSourceKind.Registration);
     }
 }

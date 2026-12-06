@@ -65,6 +65,7 @@
     <CompilerVisibleProperty Include="MinimalOpenApiPreCompilation" />
     <!-- MOA027: a Native AOT / Request Delegate Generator build without pre-compilation output. -->
     <CompilerVisibleProperty Include="PublishAot" />
+    <CompilerVisibleProperty Include="PublishTrimmed" />
     <CompilerVisibleProperty Include="EnableRequestDelegateGenerator" />
     <CompilerVisibleProperty Include="DesignTimeBuild" />
   </ItemGroup>
@@ -154,6 +155,15 @@
                       Overwrite="true"
                       Condition="'@(_MinimalOpenApiTypeFile)' != ''" />
   </Target>
+
+  <!-- ── Request Delegate Generator ─────────────────────────────────────── -->
+  <!--
+    MinimalOpenAPI does not enable the ASP.NET Core Request Delegate Generator (RDG). It can only intercept MapX calls
+    in the compilation that contains them, so a class library whose generated endpoints a Native AOT or trimmed host
+    should run sets EnableRequestDelegateGenerator to true in its own project; the SDK enables it for PublishAot and
+    PublishTrimmed projects. The library records whether its endpoints were intercepted, and a native or trimmed
+    host reports MOA028 (an error) for each library whose endpoints were not.
+  -->
 
   <!-- ── PublishAs validation ─────────────────────────────────────────── -->
   <!--

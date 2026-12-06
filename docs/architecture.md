@@ -403,9 +403,17 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
   or replace the result (a `RequestDelegate` endpoint's filters would only see `EmptyHttpResult` after the file was
   written). ApiExplorer still describes the endpoint from the handler's `MethodInfo`. Neither path requires
   reflection-based endpoint or JSON generation.
-- MOA027 warns when a project sets `PublishAot` or `EnableRequestDelegateGenerator` but the single-phase
-  orchestration runs, except in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older
-  compiler than the command-line build.
+- MOA027 is reported when the single-phase orchestration runs in a project that publishes with `PublishAot` or
+  `PublishTrimmed` (an error: that deployment cannot run the generated endpoints) or that sets
+  `EnableRequestDelegateGenerator=true` under JIT (a warning: the endpoints still run, built with reflection).
+  MOA030 (error) is reported when a project publishes with `PublishAot` or `PublishTrimmed` but sets
+  `EnableRequestDelegateGenerator=false` and generates endpoints. Ordinary JIT builds report neither, and neither
+  is reported in design-time builds (`DesignTimeBuild=true`), where an IDE can host an older compiler than the
+  command-line build.
+- MinimalOpenAPI never enables the Request Delegate Generator. The SDK enables it (and its interceptor
+  namespace) in a project that sets `PublishAot` or `PublishTrimmed`; a class library that maps endpoints for a
+  native host sets `EnableRequestDelegateGenerator=true` itself, because interception happens in the compilation
+  that contains the `Map*` calls and a host's `PublishAot` does not reach its references.
 
 ### 6.1 Collecting OpenAPI files
 
@@ -956,7 +964,9 @@ are read from the body and not inferred from the route or query string.
 | **MOA024** | Error | The `ClrType` of a `<MinimalOpenApiType>` item cannot be resolved: not found, not accessible from the project, declared in several referenced assemblies, or generic. The schema keeps its generated type. |
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
-| **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
+| **MOA027** | Error / Warning | The generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). An error when the project publishes with `PublishAot` or `PublishTrimmed`; a warning when a JIT project sets `EnableRequestDelegateGenerator=true`. Not reported for other JIT builds or in design-time builds. |
+| **MOA028** | Error | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or did not set `EnableRequestDelegateGenerator=true`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`; a library without a limitation records `NativeAotCompatible = true`. A document with neither was compiled by an earlier release, so its compatibility is unknown and it is reported too, with rebuild guidance. Not reported in design-time builds. |
+| **MOA030** | Error | The project publishes with `PublishAot` or `PublishTrimmed`, generates endpoints, and sets `EnableRequestDelegateGenerator=false`, so the Request Delegate Generator does not build them. Remove the setting (the SDK enables the generator for native publishing) or set it to `true`. Not reported in design-time builds or for documents that generate only contracts. |
 
 ---
 

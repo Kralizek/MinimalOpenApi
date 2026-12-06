@@ -136,7 +136,9 @@ internal static class DependencyInjectionRegistrationGenerator
         string? displayName,
         string? displayVersion,
         IReadOnlyList<string>? unimplementedHandlers = null,
-        IReadOnlyList<string>? implementedConfigurations = null)
+        IReadOnlyList<string>? implementedConfigurations = null,
+        string? nativeAotLimitation = null,
+        bool recordNativeAotCompatibility = false)
     {
         var className = EntryPointClassName(specName);
         var sb = new StringBuilder();
@@ -146,6 +148,10 @@ internal static class DependencyInjectionRegistrationGenerator
         sb.Append($"[assembly: global::MinimalOpenAPI.MinimalOpenApiDocument(typeof(global::{rootNamespace}.{specName}.{className})");
         AppendTypes(sb, "UnimplementedHandlers", unimplementedHandlers, rootNamespace, specName);
         AppendTypes(sb, "ImplementedConfigurations", implementedConfigurations, rootNamespace, specName);
+        if (nativeAotLimitation is not null)
+            sb.Append($", NativeAotLimitation = {CSharpStringLiteral.Quote(nativeAotLimitation)}");
+        else if (recordNativeAotCompatibility)
+            sb.Append(", NativeAotCompatible = true");
         sb.AppendLine(")]");
         sb.AppendLine();
         sb.AppendLine($"namespace {rootNamespace}.{specName};");

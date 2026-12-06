@@ -39,5 +39,20 @@ public sealed class MinimalOpenApiDocumentAttribute : Attribute
     /// this assembly, so referencing projects can report a second implementation (MOA003).
     /// </summary>
     public Type[] ImplementedConfigurations { get; set; } = [];
+
+    /// <summary>
+    /// Why this document's endpoints, as compiled into this assembly, cannot run under Native AOT or trimming,
+    /// or <see langword="null"/> when nothing prevents it. A referencing application that publishes with
+    /// Native AOT or trimming reports MOA028 for each document with a limitation.
+    /// </summary>
+    public string? NativeAotLimitation { get; set; }
+
+    /// <summary>
+    /// <see langword="true"/> when the library that compiled this document recorded that nothing prevents its
+    /// endpoints from running under Native AOT or trimming. A document with neither this marker nor a
+    /// <see cref="NativeAotLimitation"/> was compiled by an earlier MinimalOpenAPI release whose compatibility is
+    /// unknown; a referencing application that publishes with Native AOT or trimming reports MOA028 for it too.
+    /// </summary>
+    public bool NativeAotCompatible { get; set; }
 }
 #endif
