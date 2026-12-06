@@ -30,6 +30,8 @@ internal static class DtoGenerator
         var current = resolvedSchema;
         while (current.Reference is not null && current.Properties.Count == 0 && current.Type is null)
         {
+            if (current.Nullable)
+                return false;
             if (!visited.Add(current.Reference) || !schemas.TryGetValue(current.Reference, out var target))
                 return true; // malformed references are diagnosed before generation
             if (target.Enum is not null)
@@ -824,6 +826,8 @@ internal static class DtoGenerator
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"    [JsonPropertyName(\"{propName}\")]");
+            if (isRequired && nullable)
+                sb.AppendLine("    [JsonRequired]");
 
             foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "    "))
                 sb.AppendLine(attr);

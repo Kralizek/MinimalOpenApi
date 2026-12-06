@@ -347,7 +347,7 @@ merely to reduce the union size.
 |---|---|
 | Documents | OpenAPI 3.0 and 3.1; YAML and JSON; multiple documents per project. |
 | Object schemas | Component and inline object records, nested inline objects, and inline objects used as array items. |
-| Composition | `allOf` object composition is flattened into one generated contract. |
+| Composition | `allOf` object composition is flattened into one generated contract. A 3.0 `nullable: true` wrapper with only one `$ref` in `allOf`, or a 3.1 `anyOf` containing only one `$ref` and a `type: 'null'` branch, uses the referenced CLR type with nullability. `oneOf` is not treated as equivalent: an already nullable target could make null match both branches. |
 | Schema unions | Supported `oneOf` and `anyOf` schemas generate native C# 15 unions for JSON payloads. |
 | Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. Pure `$ref` aliases use the referenced enum type. See [Generated enums](docs/enums.md). |
 | Dictionaries | `additionalProperties` maps to `Dictionary<string, T>`. |

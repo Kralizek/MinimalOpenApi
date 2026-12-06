@@ -24,7 +24,7 @@ public sealed class OpenApiSchema
 
     /// <summary>
     /// The name of a component schema referenced via <c>$ref</c> (e.g. <c>TodoItem</c>).
-    /// When set, all other fields are ignored.
+    /// A normalized nullable reference can also carry nullability and annotations from its wrapper.
     /// </summary>
     public string? Reference { get; init; }
 

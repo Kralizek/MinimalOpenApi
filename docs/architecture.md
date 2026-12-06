@@ -658,7 +658,9 @@ the generated file is a valid single-pass compilation unit.
 the parent schema's `required` array. For a `$ref` property, the referenced component's
 nullability counts too, following chains of references, so a required property that
 references a `nullable: true` component is nullable and not `required` in C#. Nullable
-properties are never emitted with the C# `required` modifier.
+properties are never emitted with the C# `required` modifier. In generated JSON DTOs,
+`JsonRequired` enforces wire presence separately for required nullable properties,
+including in directional projections. An explicit JSON `null` satisfies presence.
 
 **Existing CLR types (`<MinimalOpenApiType>`)**: an item maps a named component schema of one
 document to an existing CLR type, given by its metadata name:

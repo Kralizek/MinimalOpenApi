@@ -80,6 +80,20 @@ public sealed class JsonOpenApiParser : IOpenApiParser
 
     private static OpenApiSchema ExtractSchema(JsonObject node)
     {
+        if (node.Root is JsonObject root
+            && GetNullableReference(node, ParseVersion(GetString(root, "openapi"))) is { } nullableReference)
+        {
+            return new OpenApiSchema
+            {
+                Reference = ResolveRef(nullableReference),
+                RawReference = nullableReference,
+                Nullable = true,
+                ReadOnly = GetBool(node, "readOnly"),
+                WriteOnly = GetBool(node, "writeOnly"),
+                Default = GetDefaultAsString(node)
+            };
+        }
+
         var refValue = GetString(node, "$ref");
         if (refValue is not null)
             return new OpenApiSchema
@@ -157,6 +171,35 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
             Default = GetDefaultAsString(node)
         };
+    }
+
+    private static string? GetNullableReference(JsonObject node, Version? version)
+    {
+        if (version is not { Major: 3, Minor: 0 or 1 })
+            return null;
+
+        var composition = version.Minor == 0 ? "allOf" : "anyOf";
+        if (GetArray(node, composition) is not { } alternatives)
+            return null;
+
+        foreach (var entry in node)
+        {
+            if (entry.Key != composition && entry.Key is not
+                ("title" or "description" or "readOnly" or "writeOnly" or "default" or "example" or "examples" or "deprecated")
+                && !(version.Minor == 0 && entry.Key == "nullable")
+                && !entry.Key.StartsWith("x-", StringComparison.Ordinal))
+                return null;
+        }
+
+        if (version.Minor == 0)
+            return GetBool(node, "nullable") && alternatives.Count == 1 && alternatives[0] is JsonObject { Count: 1 } target
+                ? GetString(target, "$ref") : null;
+
+        return alternatives.Count == 2 && alternatives[0] is JsonObject { Count: 1 } first
+            && alternatives[1] is JsonObject { Count: 1 } second
+            ? (GetString(first, "type") == "null" ? GetString(second, "$ref")
+                : GetString(second, "type") == "null" ? GetString(first, "$ref") : null)
+            : null;
     }
 
     private static List<OpenApiSchema> ExtractAllOfSchemas(JsonObject node)
