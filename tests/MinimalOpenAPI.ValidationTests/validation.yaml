@@ -140,7 +140,8 @@ components:
         big: { type: integer, format: int64, minimum: 0 }
         code: { type: string, pattern: 'b' }
         id: { type: string, format: uuid, maxLength: 36 }
-        numbers: { $ref: '#/components/schemas/Numbers' }
+        numbers: { $ref: '#/components/schemas/NumbersAlias' }
+    NumbersAlias: { $ref: '#/components/schemas/Numbers' }
     Numbers: { type: array, maxItems: 2, items: { type: integer, format: int32 } }
     Item:
       type: object

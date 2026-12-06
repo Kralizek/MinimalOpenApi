@@ -825,7 +825,7 @@ internal static class DtoGenerator
 
             sb.AppendLine($"    [JsonPropertyName(\"{propName}\")]");
 
-            foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "    "))
+            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), "    "))
                 sb.AppendLine(attr);
 
             if (nullable)

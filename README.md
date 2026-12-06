@@ -498,6 +498,8 @@ With [two-phase generation](#compiler-support-and-other-source-generators), a re
 
 Omitted optional multipart arrays do not violate `minItems`: validation uses presence-aware properties rather than the empty arrays produced by framework binding. Handlers retain their existing values (including an empty file list when no files were posted).
 
+JSON DTO properties that reference scalar or array components inherit the component's supported constraints, including through aliases. Components mapped to existing CLR types use the domain type's own validation metadata.
+
 **Filter ordering:** the required-field check is always an endpoint filter, added when the endpoint is mapped, so filters added to the route group (for example `app.MapMinimalOpenApiEndpoints().AddEndpointFilter(...)`) run before it, as for a handwritten endpoint with its own filter: such a filter returning 401/403 takes precedence over missing fields. Filters added in an operation's `Configure` are added after the check and run after it. ASP.NET Core inserts its validation filter ahead of all endpoint filters, so with `AddValidation()` an invalid request is answered with a validation 400 before your filters run, exactly as for handwritten endpoints. Use ASP.NET Core authentication/authorization middleware for access control; middleware, antiforgery enforcement and parameter binding run before all of these.
 
 Limitations:

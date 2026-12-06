@@ -335,7 +335,7 @@ internal static class HandlerBaseGenerator
 
             sb.AppendLine($"        [global::System.Text.Json.Serialization.JsonPropertyName(\"{propName}\")]");
 
-            foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "        "))
+            foreach (var attr in ValidationAttributeEmitter.GetPropertyAttributes(propSchema, directionality.References(scope), "        "))
                 sb.AppendLine(attr);
 
             if (nullable)
