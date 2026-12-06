@@ -16,6 +16,7 @@ paths:
         - { name: e, in: query, schema: { $ref: '#/components/schemas/EmptyValue' } }
         - { name: u, in: query, schema: { $ref: '#/components/schemas/Accented' } }
         - { name: X-State, in: header, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: X-Code, in: header, schema: { $ref: '#/components/schemas/NumericCode' } }
         - name: X-States
           in: header
           schema:
@@ -142,7 +143,7 @@ components:
   schemas:
     Device: { type: string, enum: [desktop, mobile] }
     ShipmentState: { type: string, enum: [in-transit, delivered] }
-    NumericCode: { type: string, enum: ["1", "2", "10"] }
+    NumericCode: { type: string, enum: ["1", "2", "10"], default: "10" }
     EmptyValue: { type: string, enum: ["", none] }
     Accented: { type: string, enum: [café, naïve] }
     BindingEcho:
@@ -157,6 +158,7 @@ components:
         e: { $ref: '#/components/schemas/EmptyValue' }
         u: { $ref: '#/components/schemas/Accented' }
         header: { $ref: '#/components/schemas/ShipmentState' }
+        headerCode: { $ref: '#/components/schemas/NumericCode' }
         headers:
           type: array
           items: { $ref: '#/components/schemas/ShipmentState' }

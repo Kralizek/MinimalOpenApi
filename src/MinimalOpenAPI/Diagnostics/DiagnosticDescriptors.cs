@@ -203,7 +203,16 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnresolvedSchemaReference = new(
         id: "MOA017",
         title: "Unresolved or unsupported schema reference",
-        messageFormat: "Schema reference '{0}' in '{1}' could not be resolved. MinimalOpenAPI supports only references to schemas declared in the same document under components/schemas; external and remote schema references are not supported.",
+        messageFormat: "Schema reference '{0}' in '{1}' could not be resolved. {2}.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>A referenced parameter default cannot be emitted as its generated CLR type.</summary>
+    public static readonly DiagnosticDescriptor UnsupportedReferencedParameterDefault = new(
+        id: "MOA034",
+        title: "Unsupported referenced parameter default",
+        messageFormat: "Default for parameter '{0}' of operation '{1}' in '{2}' is invalid or unsupported: {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);

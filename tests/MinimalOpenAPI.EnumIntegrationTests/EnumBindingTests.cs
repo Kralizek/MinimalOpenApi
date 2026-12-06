@@ -45,6 +45,7 @@ public sealed class EnumBindingTests
     [TestCase("", "q", "null")]
     [TestCase("qs=delivered&qs=InTransit", "qs", """["delivered","in-transit"]""")]
     [TestCase("n=1", "n", "\"1\"")]
+    [TestCase("", "n", "\"10\"")]
     [TestCase("n=10", "n", "\"10\"")]
     [TestCase("n=Value2", "n", "\"2\"")]
     [TestCase("e=", "e", "\"\"")]
@@ -77,6 +78,30 @@ public sealed class EnumBindingTests
         var echo = await GetEchoAsync("/binding/delivered", request => request.Headers.Add("X-State", header));
 
         Assert.That(echo["header"]!.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [TestCase(null, "10")]
+    [TestCase("2", "2")]
+    public async Task Referenced_header_default_is_used_only_when_the_header_is_missing(string? header, string expected)
+    {
+        var echo = await GetEchoAsync("/binding/delivered", request =>
+        {
+            if (header is not null)
+                request.Headers.Add("X-Code", header);
+        });
+
+        Assert.That(echo["headerCode"]!.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Invalid_header_value_does_not_fall_back_to_its_referenced_default()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
+        request.Headers.Add("X-Code", "0");
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     [Test]

@@ -119,6 +119,17 @@ public class PayloadTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), Exception(response));
     }
 
+    [TestCase("""{"label":null,"detail":{"input":null}}""", HttpStatusCode.OK)]
+    [TestCase("""{"label":"ok","detail":{"input":"2026-12-02"}}""", HttpStatusCode.OK)]
+    [TestCase("""{"detail":{"input":null}}""", HttpStatusCode.BadRequest)]
+    [TestCase("""{"label":null,"detail":{}}""", HttpStatusCode.BadRequest)]
+    public async Task Required_nullable_members_need_presence_but_accept_null(string payload, HttpStatusCode expected)
+    {
+        using var response = await _host.PostJsonAsync("/required-nullable", payload);
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected), Exception(response));
+    }
+
     [Test]
     public void EveryGeneratedContextIsRegisteredBeforeAnyOtherResolver()
     {

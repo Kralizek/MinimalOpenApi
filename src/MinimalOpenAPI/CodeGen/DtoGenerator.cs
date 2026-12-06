@@ -22,7 +22,7 @@ internal static class DtoGenerator
     /// <summary>
     /// Whether a flattened component schema generates a record: object-like schemas do, and so does a
     /// schema that only references another component generating a type. Scalars, arrays, pure
-    /// dictionaries and references to them do not.
+    /// dictionaries, and aliases of those shapes, enums or unions do not.
     /// </summary>
     private static bool GeneratesRecord(OpenApiSchema resolvedSchema, IReadOnlyDictionary<string, OpenApiSchema> schemas)
     {
@@ -30,10 +30,12 @@ internal static class DtoGenerator
         var current = resolvedSchema;
         while (current.Reference is not null && current.Properties.Count == 0 && current.Type is null)
         {
+            if (current.Nullable)
+                return false;
             if (!visited.Add(current.Reference) || !schemas.TryGetValue(current.Reference, out var target))
-                return true; // unresolved or cyclic references keep their previous behaviour
+                return true; // malformed references are diagnosed before generation
             if (target.Enum is not null)
-                return true;
+                return false;
             // A reference to a union component is an alias of that union, which generates the type.
             if (TypeMapper.IsUnionSchema(target))
                 return false;
@@ -824,6 +826,8 @@ internal static class DtoGenerator
             var csharpName = TypeMapper.ToPascalCase(propName);
 
             sb.AppendLine($"    [JsonPropertyName(\"{propName}\")]");
+            if (isRequired && nullable)
+                sb.AppendLine("    [JsonRequired]");
 
             foreach (var attr in ValidationAttributeEmitter.GetAttributes(propSchema, "    "))
                 sb.AppendLine(attr);
