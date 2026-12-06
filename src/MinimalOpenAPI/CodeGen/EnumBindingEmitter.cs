@@ -60,6 +60,17 @@ internal sealed class EnumBindingEmitter
     /// <summary>Whether the generated enum <paramref name="enumType"/> has an authored empty value.</summary>
     internal bool AcceptsEmpty(string enumType) => _enumsWithEmptyMember.Contains(enumType);
 
+    internal bool CanBindCookie(OpenApiSchema schema, SchemaReferenceResolver references)
+    {
+        if (schema.Reference is { } reference && references.ResolveMapped(reference) is not null)
+            return true;
+
+        var type = TypeMapper.MapSchema(schema, contractsNamespace: _contractsNamespace, resolveReference: references).TrimEnd('?');
+        return _generatedEnums.Contains(type)
+            || type is "string" or "int" or "long" or "bool" or "float" or "double"
+                or "global::System.Guid" or "global::System.DateOnly" or "global::System.DateTimeOffset";
+    }
+
     /// <summary>
     /// The binding plan of one operation, or <see langword="null"/> when its inputs are bound as the
     /// handler declares them (no generated enum and no multipart body).
@@ -85,7 +96,7 @@ internal sealed class EnumBindingEmitter
             .Select(p => (Parameter: p, Type: TypeMapper.MapSchema(p.Schema, nullable: !p.Required, contractsNamespace: _contractsNamespace, resolveReference: references)))
             .Select(entry => (entry.Parameter, entry.Type, Binding: Resolve(entry.Type, optionalForm: false)))
             .ToList();
-        var bindParameters = parameters.Any(static entry => entry.Binding is not null);
+        var bindParameters = parameters.Any(static entry => entry.Binding is not null || entry.Parameter.Location == ParameterLocation.Cookie);
 
         // A multipart body is always bound field by field (see MultipartFormBinding).
         MultipartFormBinding? form = null;
@@ -269,6 +280,13 @@ internal sealed class OperationBinding
         foreach (var (parameter, type, binding) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);
+            if (parameter.Location == ParameterLocation.Cookie)
+            {
+                sb.AppendLine($"{indent}public Cookie_{name} {name} {{ get; init; }} = default!;");
+                sb.AppendLine();
+                continue;
+            }
+
             if (HandlerBaseGenerator.GetBindingAttribute(parameter) is { } attribute)
                 sb.AppendLine($"{indent}{attribute}");
             foreach (var validation in ValidationAttributeEmitter.GetAttributes(parameter.Schema, indent))
@@ -290,10 +308,47 @@ internal sealed class OperationBinding
         foreach (var (parameter, _, binding) in _parameters!)
         {
             var name = TypeMapper.ToPascalCase(parameter.Name);
-            sb.AppendLine($"{indent}    {name} = {binding?.Project(name) ?? name},");
+            var value = parameter.Location == ParameterLocation.Cookie ? $"{name}.Value" : name;
+            sb.AppendLine($"{indent}    {name} = {binding?.Project(value) ?? value},");
         }
 
         sb.AppendLine($"{indent}}};");
+        sb.AppendLine("        }");
+
+        foreach (var (parameter, type, binding) in _parameters!)
+        {
+            if (parameter.Location == ParameterLocation.Cookie)
+                EmitCookie(sb, parameter, binding?.Type ?? type);
+        }
+    }
+
+    private static void EmitCookie(StringBuilder sb, OpenApiParameter parameter, string boundType)
+    {
+        var className = "Cookie_" + TypeMapper.ToPascalCase(parameter.Name);
+        var valueTask = $"global::System.Threading.Tasks.ValueTask<{className}?>";
+        var cookieName = CSharpStringLiteral.Quote(parameter.Name);
+        var missing = parameter.Required ? $"({className}?)null" : $"new {className}({HandlerBaseGenerator.GetDefaultInitializer(parameter.Schema) ?? "default"})";
+        sb.AppendLine();
+        sb.AppendLine($"        {EditorBrowsableNever}");
+        sb.AppendLine($"        public sealed class {className}({boundType} value)");
+        sb.AppendLine("        {");
+        foreach (var validation in ValidationAttributeEmitter.GetAttributes(parameter.Schema, "            "))
+            sb.AppendLine(validation);
+        sb.AppendLine($"            public {boundType} Value {{ get; }} = value;");
+        sb.AppendLine();
+        sb.AppendLine($"            public static {valueTask} BindAsync(global::Microsoft.AspNetCore.Http.HttpContext context)");
+        sb.AppendLine("            {");
+        sb.AppendLine($"                if (!context.Request.Cookies.TryGetValue({cookieName}, out var raw))");
+        sb.AppendLine($"                    return new {valueTask}({missing});");
+        var parseType = boundType.TrimEnd('?');
+        if (parseType == "string")
+            sb.AppendLine($"                return new {valueTask}(new {className}(raw));");
+        else
+        {
+            var provider = parseType == "bool" ? string.Empty : "global::System.Globalization.CultureInfo.InvariantCulture, ";
+            sb.AppendLine($"                return {parseType}.TryParse(raw, {provider}out var parsed) ? new {valueTask}(new {className}(parsed)) : new {valueTask}(({className}?)null);");
+        }
+        sb.AppendLine("            }");
         sb.AppendLine("        }");
     }
 }

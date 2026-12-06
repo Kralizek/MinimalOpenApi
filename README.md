@@ -354,7 +354,7 @@ merely to reduce the union size.
 | Formats | Includes `uuid`, `date-time`, `date`, numeric formats, `email`, and `uri`. |
 | Constraints | Data annotations for string, number, and array constraints, enforced by ASP.NET Core's `AddValidation()` (see [Validation](#validation)). |
 | Directionality | `readOnly` and `writeOnly` properties can produce request/response-specific contract graphs. |
-| Parameters | Typed path parameters with route constraints; query, header, reusable component, and path-level parameters. |
+| Parameters | Typed path parameters with route constraints; query, header, scalar cookie, reusable component, and path-level parameters. Cookies use the authored cookie name, never a query fallback. |
 | Defaults | Supported parameter defaults generate C# property initializers. |
 | JSON bodies | Component and inline request/response schemas with typed handler signatures. |
 | JSON responses | Body-bearing 200, 201, 202, 400, 404, 409, 422, and 500 responses use status-specific typed results; schema-less 500 uses `InternalServerError`. Combinations without a compatible typed payload result use `IResult` rather than an incorrect `Ok<T>`. |

@@ -103,13 +103,75 @@ public sealed class EnumBindingTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
-    [Test]
-    public async Task Cookie_parameters_keep_binding_from_the_query_by_property_name()
+    [TestCase("session-state=delivered", "delivered")]
+    [TestCase(null, null)]
+    public async Task Cookie_parameters_bind_from_the_authored_cookie_only(string? cookie, string? expected)
     {
-        // A pre-existing limitation, unchanged: cookie parameters have no binding attribute.
-        var echo = await GetEchoAsync("/binding/delivered?SessionState=InTransit", request => request.Headers.Add("Cookie", "session-state=delivered"));
+        var echo = await GetEchoAsync("/binding/delivered?SessionState=InTransit", request =>
+        {
+            if (cookie is not null)
+                request.Headers.Add("Cookie", cookie);
+        });
 
-        Assert.That(echo["cookie"]!.GetValue<string>(), Is.EqualTo("in-transit"));
+        Assert.That(echo["cookie"]?.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Invalid_cookie_is_bad_request_even_when_the_query_value_is_valid()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered?SessionState=InTransit");
+        request.Headers.Add("Cookie", "session-state=unknown");
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("visit-count=7", HttpStatusCode.OK)]
+    [TestCase("visit-count=bad", HttpStatusCode.BadRequest)]
+    [TestCase(null, HttpStatusCode.BadRequest)]
+    public async Task Required_scalar_cookie_binds_without_an_enum_binding_model(string? cookie, HttpStatusCode status)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/cookie-count?VisitCount=17");
+        if (cookie is not null)
+            request.Headers.Add("Cookie", cookie);
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(status));
+        if (status == HttpStatusCode.OK)
+            Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("7"));
+    }
+
+    [Test]
+    public async Task Scalar_cookie_constraints_are_enforced_by_framework_validation()
+    {
+        await using var host = await TestHost.StartAsync(configureBuilder: builder => builder.Services.AddValidation());
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/cookie-count");
+        request.Headers.Add("Cookie", "visit-count=11");
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("desktop", HttpStatusCode.OK)]
+    [TestCase("tablet", HttpStatusCode.BadRequest)]
+    [TestCase(null, HttpStatusCode.OK)]
+    public async Task Mapped_cookie_uses_the_domain_parser(string? device, HttpStatusCode status)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/cookie-device?DeviceId=mobile");
+        if (device is not null)
+            request.Headers.Add("Cookie", $"device-id={device}");
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(status));
+        if (status == HttpStatusCode.OK)
+        {
+            var echo = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            Assert.That(echo["text"]?.GetValue<string>(), Is.EqualTo(device));
+        }
     }
 
     [Test]

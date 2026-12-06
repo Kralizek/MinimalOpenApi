@@ -617,6 +617,30 @@ internal static class DocumentGenerationEngine
             return false;
         }
 
+        if (input.Layers.HasFlag(GenerationLayers.Endpoints)
+            && operations.Any(op => op.Parameters.Any(p => p.Location == ParameterLocation.Cookie)))
+        {
+            var cookieBinding = EnumBindingEmitter.Create(doc.Schemas, directionality, contractsNamespace);
+            var references = directionality.References(SchemaGenerationScope.Neutral);
+            var hasUnsupportedCookie = false;
+            foreach (var operation in operations)
+            {
+                foreach (var parameter in operation.Parameters)
+                {
+                    if (parameter.Location != ParameterLocation.Cookie || cookieBinding.CanBindCookie(parameter.Schema, references))
+                        continue;
+
+                    hasUnsupportedCookie = true;
+                    output.ReportDiagnostic(Diagnostic.Create(
+                        DiagnosticDescriptors.UnsupportedCookieParameter, CreateOpenApiLocation(openApiFilePath),
+                        parameter.Name, operation.OperationId));
+                }
+            }
+
+            if (hasUnsupportedCookie)
+                return false;
+        }
+
         plan = new DocumentPlan(input, operations, contractsNamespace, schemaNameMap, directionality, unionAnalysis, handlerResponses, mappedTypes);
         return true;
     }

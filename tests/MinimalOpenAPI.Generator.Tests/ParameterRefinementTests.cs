@@ -327,6 +327,29 @@ public class ParameterRefinementTests
     // ── #24: Default value tests (YAML) ──────────────────────────────────
 
     [Test]
+    public void Cookie_arrays_report_an_actionable_diagnostic()
+    {
+        const string document = """
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: item-ids
+                      in: cookie
+                      schema: { type: array, items: { type: integer } }
+                  responses:
+                    '204': { description: OK }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", document)]);
+
+        Assert.That(result.Diagnostics.Single(d => d.Id == "MOA035").GetMessage(),
+            Does.Contain("item-ids").And.Contain("scalar schema"));
+    }
+
+    [Test]
     public void IntegerQueryParameter_WithDefault_EmitsInitializer()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
