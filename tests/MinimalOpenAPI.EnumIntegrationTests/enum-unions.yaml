@@ -4,6 +4,8 @@ paths: {}
 components:
   schemas:
     PetStatus: { type: string, enum: [available, adopted, on-hold] }
+    StatusAlias: { $ref: '#/components/schemas/PetStatus' }
+    PublicStatus: { $ref: '#/components/schemas/StatusAlias' }
     Dog:
       type: object
       required: [name, breed]
@@ -19,7 +21,7 @@ components:
     # Several object cases: System.Text.Json's structural classifier, composed by MinimalOpenAPI.
     StatusOrPet:
       oneOf:
-        - $ref: '#/components/schemas/PetStatus'
+        - $ref: '#/components/schemas/PublicStatus'
         - $ref: '#/components/schemas/Dog'
         - $ref: '#/components/schemas/Cat'
     # At most one object case: classification by JSON token.

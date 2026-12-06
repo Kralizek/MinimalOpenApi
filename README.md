@@ -349,7 +349,7 @@ merely to reduce the union size.
 | Object schemas | Component and inline object records, nested inline objects, and inline objects used as array items. |
 | Composition | `allOf` object composition is flattened into one generated contract. |
 | Schema unions | Supported `oneOf` and `anyOf` schemas generate native C# 15 unions for JSON payloads. |
-| Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. See [Generated enums](docs/enums.md). |
+| Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. Pure `$ref` aliases use the referenced enum type. See [Generated enums](docs/enums.md). |
 | Dictionaries | `additionalProperties` maps to `Dictionary<string, T>`. |
 | Formats | Includes `uuid`, `date-time`, `date`, numeric formats, `email`, and `uri`. |
 | Constraints | Data annotations for string, number, and array constraints, enforced by ASP.NET Core's `AddValidation()` (see [Validation](#validation)). |
