@@ -118,40 +118,13 @@ jobs:
       - name: Test generated union endpoints against the packed package
         run: bash scripts/test-packed-unions.sh
 
-      - name: Restore package-consumption smoke test
-        run: >-
-          dotnet restore sample/SmokeTest/SmokeTest.csproj
-          --force
-          --no-cache
-          --configfile sample/SmokeTest/nuget.config
-          -p:MinimalOpenAPIVersion=${{ steps.version.outputs.version }}
-
-      - name: Verify smoke test package version
+      - name: Test packed smoke consumers and published schema
         env:
           EXPECTED_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          jq -e --arg package "MinimalOpenAPI/$EXPECTED_VERSION" '.libraries[$package] != null' \
-            sample/SmokeTest/obj/project.assets.json >/dev/null
+        run: bash scripts/test-packed-smoke.sh "$EXPECTED_VERSION"
 
-      - name: Build package-consumption smoke test
-        run: |
-          dotnet build sample/SmokeTest/SmokeTest.csproj \
-            --no-restore \
-            --configuration Release \
-            --warnaserror
-
-      - name: Publish package-consumption smoke test
-        run: |
-          dotnet publish sample/SmokeTest/SmokeTest.csproj \
-            --no-restore \
-            --configuration Release \
-            --output /tmp/minimalopenapi-smoke
-
-      - name: Verify authored schema in publish output
-        run: |
-          find /tmp/minimalopenapi-smoke/openapi/schemas -name 'openapi.yaml' \
-            | grep -q .
+      - name: Compile unchanged v1.1.0 consumers against the packed package
+        run: bash scripts/test-packed-compatibility.sh
 
       - name: Upload packages as workflow artifact
         uses: actions/upload-artifact@v7

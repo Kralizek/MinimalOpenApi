@@ -72,9 +72,8 @@ Every workflow-driven release, including a dry run, performs the important relea
 3. pack `MinimalOpenAPI` with the calculated release version;
 4. run `scripts/validate-package.sh` against the produced package;
 5. run `bash scripts/test-packed-unions.sh` to test generated union endpoints against the exact package on .NET 10 and .NET 11;
-6. restore `sample/SmokeTest/SmokeTest.csproj` using `sample/SmokeTest/nuget.config`, whose `local-artifacts` source points to `../../artifacts`, and require the exact version calculated for this release;
-7. build and publish the smoke-test application;
-8. verify that an authored OpenAPI schema is present below the publish output's `openapi/schemas/` directory.
+6. run `bash scripts/test-packed-smoke.sh "$EXPECTED_VERSION"`, also used by the package-consumption workflow. It restores the exact local package into a fresh NuGet cache, builds and publishes the non-union consumer, checks that its published schema is byte-identical and that it has no System.Text.Json 11 dependency, then builds, publishes and exercises the class-library host;
+7. run `bash scripts/test-packed-compatibility.sh` to compile the same v1.1.0 sample sources and contracts against the published 1.1.0 baseline and the exact release package, each in a fresh NuGet cache.
 
 The package-layout and downstream-consumption checks are MOA-specific release gates. They intentionally remain in this repository rather than in the shared GitHub Actions.
 

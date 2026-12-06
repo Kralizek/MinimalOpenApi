@@ -49,33 +49,5 @@ jobs:
       - name: Test generated union endpoints against the packed package
         run: bash scripts/test-packed-unions.sh
 
-      - name: Restore smoke-test consumer
-        run: dotnet restore sample/SmokeTest/SmokeTest.csproj --force --no-cache
-
-      - name: Build smoke-test consumer
-        run: |
-          dotnet build sample/SmokeTest/SmokeTest.csproj \
-            --no-restore \
-            --configuration Release \
-            --warnaserror
-
-      - name: Publish smoke-test consumer
-        run: |
-          dotnet publish sample/SmokeTest/SmokeTest.csproj \
-            --no-restore \
-            --configuration Release \
-            --output /tmp/smoketest-publish
-
-      - name: Verify OpenAPI spec is in publish output
-        run: |
-          mapfile -t specs < <(find /tmp/smoketest-publish/openapi/schemas -name 'openapi.yaml')
-          test "${#specs[@]}" -eq 1
-          cmp sample/SmokeTest/openapi.yaml "${specs[0]}"
-
-      - name: Verify the non-union consumer does not depend on System.Text.Json 11
-        run: |
-          jq -e 'all(.libraries | keys[]; startswith("System.Text.Json/11.") | not)' \
-            sample/SmokeTest/obj/project.assets.json
-
-      - name: Class-library smoke test (build, publish and run the host)
-        run: bash scripts/smoke-test-class-library.sh
+      - name: Test packed smoke consumers and published schema
+        run: bash scripts/test-packed-smoke.sh
