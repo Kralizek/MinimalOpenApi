@@ -15,6 +15,8 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>ReflectionFree</RootNamespace>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- ProblemAndSchemaTests explicitly enables and disables validation per test host. -->
+    <MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MinimalOpenApiPreCompilation)' == 'false'">
