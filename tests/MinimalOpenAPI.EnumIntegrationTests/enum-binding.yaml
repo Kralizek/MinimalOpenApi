@@ -101,6 +101,28 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BindingEcho' }
+  /cookie-count:
+    get:
+      operationId: bindCookieCount
+      parameters:
+        - { name: visit-count, in: cookie, required: true, schema: { type: integer, minimum: 1, maximum: 10 } }
+      responses:
+        "200":
+          description: The bound count
+          content:
+            application/json:
+              schema: { type: integer }
+  /cookie-device:
+    get:
+      operationId: bindCookieDevice
+      parameters:
+        - { name: device-id, in: cookie, schema: { $ref: '#/components/schemas/Device' } }
+      responses:
+        "200":
+          description: The bound device
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingEcho' }
   /plain-form:
     post:
       operationId: bindPlainForm
@@ -119,6 +141,7 @@ paths:
               schema: { $ref: '#/components/schemas/BindingEcho' }
 components:
   schemas:
+    Device: { type: string, enum: [desktop, mobile] }
     ShipmentState: { type: string, enum: [in-transit, delivered] }
     NumericCode: { type: string, enum: ["1", "2", "10"], default: "10" }
     EmptyValue: { type: string, enum: ["", none] }

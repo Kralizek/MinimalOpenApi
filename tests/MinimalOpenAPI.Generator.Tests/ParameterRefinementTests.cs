@@ -473,6 +473,80 @@ public class ParameterRefinementTests
     }
 
     [Test]
+    public void Cookie_arrays_report_an_actionable_diagnostic()
+    {
+        const string document = """
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: item-ids
+                      in: cookie
+                      schema: { type: array, items: { type: integer } }
+                  responses:
+                    '204': { description: OK }
+            """;
+
+        var (result, _) = GeneratorTestHelper.RunGenerator("", [("openapi.yaml", document)]);
+
+        Assert.That(result.Diagnostics.Single(d => d.Id == "MOA035").GetMessage(),
+            Does.Contain("item-ids").And.Contain("scalar schema"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Mapped_cookie_without_the_supported_parser_reports_a_diagnostic(bool split)
+    {
+        const string document = """
+            openapi: 3.0.3
+            paths:
+              /search:
+                get:
+                  operationId: search
+                  parameters:
+                    - name: item-id
+                      in: cookie
+                      schema: { $ref: '#/components/schemas/ItemId' }
+                  responses:
+                    '204': { description: OK }
+            components:
+              schemas:
+                ItemId: { type: string }
+            """;
+        const string domainType = """
+            namespace Domain;
+            public struct Id
+            {
+                public static bool TryParse(string raw, out Id value)
+                {
+                    value = default;
+                    return false;
+                }
+            }
+            """;
+        var files = new[] { ("openapi.yaml", document) };
+        var library = new Dictionary<string, string> { ["OutputType"] = "Library" };
+        var (result, compilation) = GeneratorTestHelper.RunGenerator(domainType, files,
+            rootNamespace: "Dto", globalProperties: library,
+            itemMetadata: split ? new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Contracts" } : null,
+            typeMappings: [(null, "ItemId", "Domain.Id")]);
+
+        if (split)
+        {
+            Assert.That(result.Diagnostics.Any(d => d.Id == "MOA035"), Is.False);
+            var contractsReference = GeneratorTestHelper.WithFrameworkReferences(compilation).ToMetadataReference();
+            (result, _) = GeneratorTestHelper.RunGenerator("", files,
+                rootNamespace: "Api", globalProperties: library, additionalReferences: [contractsReference],
+                itemMetadata: new Dictionary<string, string> { ["MinimalOpenApiGenerate"] = "Endpoints" });
+        }
+
+        Assert.That(result.Diagnostics.Single(d => d.Id == "MOA035").GetMessage(),
+            Does.Contain("item-id").And.Contain("TryParse(string, IFormatProvider, out T)"));
+    }
+
+    [Test]
     public void IntegerQueryParameter_WithDefault_EmitsInitializer()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(

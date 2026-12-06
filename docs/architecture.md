@@ -947,6 +947,7 @@ ASP.NET Core continues to own validation ordering and error serialization.
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
 | **MOA034** | Error | An optional query or header parameter has a referenced default that is invalid or cannot be represented as its CLR type. Match the schema's scalar type; for example, an enum wire value of `"10"` needs a string default, not the number `10` or a C# enum member name. Mapped CLR defaults are not supported. |
+| **MOA035** | Error | Cookie parameter schema has no supported scalar representation. Use a supported scalar, a generated enum, or a mapped type with `public static bool TryParse(string, IFormatProvider, out T)`. |
 
 ---
 

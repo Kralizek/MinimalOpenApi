@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `head`, `options`, and `trace` operations now compile and route to their generated handlers in YAML and JSON contracts. Previously `head` and `options` emitted unsupported mapping calls, and `trace` was ignored.
+- Cookie parameters bind from the authored HTTP cookie name instead of the query string. Missing required cookies and invalid scalar values return HTTP 400; handler signatures are unchanged.
 - Top-level scalar JSON request bodies (enums, strings, numbers) are read from the request body. Previously Minimal APIs inferred the query string for them and ignored the body.
 - String enums whose authored values map to the same C# identifier (for example `[a, A]` or `[on-hold, on_hold]`) now compile: later members get a numeric suffix (`A2`). Previously they failed with CS0102.
 - Optional query and header parameters now apply supported defaults from referenced schemas when omitted. OpenAPI 3.1 `$ref` sibling defaults take precedence; OpenAPI 3.0 siblings are ignored. Invalid or unsupported referenced defaults report MOA034. Malformed supplied input still fails binding.

@@ -633,11 +633,26 @@ internal static class DocumentGenerationEngine
         if (input.Layers.HasFlag(GenerationLayers.Endpoints))
         {
             var references = directionality.References(SchemaGenerationScope.Neutral);
-            var hasInvalidDefaults = false;
+            var cookieBinding = operations.Any(op => op.Parameters.Any(p => p.Location == ParameterLocation.Cookie))
+                ? EnumBindingEmitter.Create(doc.Schemas, directionality, contractsNamespace)
+                : null;
+            var hasInvalidParameters = false;
             foreach (var operation in operations)
             {
                 foreach (var parameter in operation.Parameters)
                 {
+                    if (parameter.Location == ParameterLocation.Cookie)
+                    {
+                        if (cookieBinding is not null && !cookieBinding.CanBindCookie(parameter.Schema, references))
+                        {
+                            hasInvalidParameters = true;
+                            output.ReportDiagnostic(Diagnostic.Create(
+                                DiagnosticDescriptors.UnsupportedCookieParameter, CreateOpenApiLocation(openApiFilePath),
+                                parameter.Name, operation.OperationId));
+                        }
+                        continue;
+                    }
+
                     if (parameter.Required || parameter.Location is not (ParameterLocation.Query or ParameterLocation.Header)
                         || parameter.Schema.Reference is null)
                         continue;
@@ -647,7 +662,7 @@ internal static class DocumentGenerationEngine
                     if (HandlerBaseGenerator.GetReferencedParameterDefault(parameter, typeName, references).Error is not { } error)
                         continue;
 
-                    hasInvalidDefaults = true;
+                    hasInvalidParameters = true;
                     output.ReportDiagnostic(Diagnostic.Create(
                         DiagnosticDescriptors.UnsupportedReferencedParameterDefault,
                         CreateOpenApiLocation(openApiFilePath),
@@ -655,7 +670,7 @@ internal static class DocumentGenerationEngine
                 }
             }
 
-            if (hasInvalidDefaults)
+            if (hasInvalidParameters)
                 return false;
         }
 

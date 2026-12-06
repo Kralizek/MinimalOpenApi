@@ -266,4 +266,13 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
+
+    /// <summary>A cookie schema has no supported scalar representation.</summary>
+    public static readonly DiagnosticDescriptor UnsupportedCookieParameter = new(
+        id: "MOA035",
+        title: "Unsupported cookie parameter schema",
+        messageFormat: "Cookie parameter '{0}' in operation '{1}' must use a supported scalar schema or a mapped CLR type with public static bool TryParse(string, IFormatProvider, out T)",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 }
