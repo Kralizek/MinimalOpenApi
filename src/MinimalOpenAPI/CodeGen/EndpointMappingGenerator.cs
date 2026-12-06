@@ -130,6 +130,10 @@ internal static class EndpointMappingGenerator
         var lambdaParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, enumBinding, ResolverFor(SchemaGenerationScope.Request));
         var handlerInvocation = BuildHandlerInvocation(operation, enumBinding);
         var httpMethod = TypeMapper.ToPascalCase(operation.HttpMethod.ToLowerInvariant());
+        var methodsArgument = httpMethod is "Head" or "Options" or "Trace"
+            ? $"new[] {{ \"{httpMethod.ToUpperInvariant()}\" }}"
+            : null;
+        var mappingMethod = methodsArgument is null ? $"Map{httpMethod}" : "MapMethods";
         var varName = TypeMapper.ToCamelCase(TypeMapper.HandlerClassName(operation.OperationId));
 
         // Forms bound by the framework's complex form mapper: when the Request Delegate Generator runs, they are mapped
@@ -143,15 +147,16 @@ internal static class EndpointMappingGenerator
         sb.AppendLine($"        // {operation.OperationId}");
         if (formMode == MultipartBindingMode.Fields)
         {
-            sb.AppendLine($"        var {varName} = group.Map{httpMethod}(");
+            sb.AppendLine($"        var {varName} = group.{mappingMethod}(");
         }
         else
         {
             var runtimeParams = BuildLambdaParams(operation, handlerFqn, contractsNs, directionality, enumBinding, ResolverFor(SchemaGenerationScope.Request), runtimeForm: true);
             var runtimeInvocation = BuildHandlerInvocation(operation, enumBinding, runtimeForm: true);
-            runtime = new RuntimeMapping(httpMethod, constrainedRoute, runtimeParams, runtimeInvocation);
+            runtime = new RuntimeMapping(mappingMethod, methodsArgument, constrainedRoute, runtimeParams, runtimeInvocation);
+            var runtimeMethods = methodsArgument is null ? "" : $"\n                {methodsArgument},";
             var mapWithRuntimeBinding = mapRuntimeFormsEarly
-                ? $"group.Map{httpMethod}(\n                \"{constrainedRoute}\",\n                static ({runtimeParams.Replace("\n", "\n    ")})\n                    => handler.HandleAsync({runtimeInvocation}))"
+                ? $"group.{mappingMethod}(\n                \"{constrainedRoute}\",{runtimeMethods}\n                static ({runtimeParams.Replace("\n", "\n    ")})\n                    => handler.HandleAsync({runtimeInvocation}))"
                 : $"{MappedFormConstruction.MapWithRuntimeBindingMethod(enumBinding!)}(group)";
             if (formMode == MultipartBindingMode.Runtime)
             {
@@ -162,13 +167,15 @@ internal static class EndpointMappingGenerator
                 runtimeCondition = $"{MappedFormConstruction.UseRuntimeBindingMethod(enumBinding!)}()";
                 sb.AppendLine($"        var {varName} = {runtimeCondition}");
                 sb.AppendLine($"            ? {mapWithRuntimeBinding}");
-                sb.AppendLine($"            : group.Map{httpMethod}(");
+                sb.AppendLine($"            : group.{mappingMethod}(");
             }
         }
 
         if (formMode != MultipartBindingMode.Runtime)
         {
             sb.AppendLine($"            \"{constrainedRoute}\",");
+            if (methodsArgument is not null)
+                sb.AppendLine($"            {methodsArgument},");
             sb.AppendLine($"            static ({lambdaParams})");
             sb.AppendLine($"                => handler.HandleAsync({handlerInvocation}));");
         }

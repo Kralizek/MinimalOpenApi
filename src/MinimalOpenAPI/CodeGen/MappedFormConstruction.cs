@@ -705,9 +705,11 @@ internal static class MappedFormConstruction
             else if (usesRuntime)
             {
                 sb.AppendLine($"    internal static partial global::Microsoft.AspNetCore.Builder.RouteHandlerBuilder {MapWithRuntimeBindingMethod(binding)}(global::Microsoft.AspNetCore.Routing.RouteGroupBuilder group)");
-                sb.AppendLine($"        => global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.Map{runtime.HttpMethod}(");
+                sb.AppendLine($"        => global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.{runtime.Method}(");
                 sb.AppendLine("            group,");
                 sb.AppendLine($"            \"{runtime.Route}\",");
+                if (runtime.MethodsArgument is { } methods)
+                    sb.AppendLine($"            {methods},");
                 sb.AppendLine($"            static ({runtime.LambdaParameters})");
                 sb.AppendLine($"                => handler.HandleAsync({runtime.Invocation}));");
             }
@@ -767,4 +769,4 @@ internal static class MappedFormConstruction
 }
 
 /// <summary>The endpoint mapping of an operation bound by the framework's complex form mapper.</summary>
-internal sealed record RuntimeMapping(string HttpMethod, string Route, string LambdaParameters, string Invocation);
+internal sealed record RuntimeMapping(string Method, string? MethodsArgument, string Route, string LambdaParameters, string Invocation);

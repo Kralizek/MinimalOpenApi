@@ -136,6 +136,25 @@ public class MultipartRuntimeBindingTests
     }
 
     [Test]
+    public void Head_multipart_uses_MapMethods_in_both_mapping_phases()
+    {
+        var contract = Contract.Replace("post:", "head:", StringComparison.Ordinal);
+        var (earlyResult, earlyOutput) = Run(NotConstructible, contract: contract);
+        var (lateResult, lateOutput) = Run(NotConstructible,
+            new() { ["OutputType"] = "Exe", ["EnableRequestDelegateGenerator"] = "true" }, contract: contract);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(earlyOutput), Is.Empty);
+            Assert.That(GeneratorTestHelper.GetCompilationErrors(lateOutput), Is.Empty);
+            Assert.That(GeneratorTestHelper.GetGeneratedSource(earlyResult, "Contacts.EndpointMapping.g.cs"),
+                Does.Contain("? group.MapMethods(").And.Contain("new[] { \"HEAD\" }"));
+            Assert.That(MappedForms(lateResult),
+                Does.Contain("EndpointRouteBuilderExtensions.MapMethods(").And.Contain("new[] { \"HEAD\" }"));
+        });
+    }
+
+    [Test]
     public void Competing_constructors_fall_back_without_generating_an_ambiguous_call()
     {
         const string domain = """

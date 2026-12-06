@@ -83,6 +83,15 @@ for entry in "${required_entries[@]}"; do
   require_entry "$entry"
 done
 
+# The assembly boundary (metadata only): runtime assemblies without compiler code or references, with their runtime
+# API; the analyzer is the netstandard2.0 generator; no package dependencies. The file-based app runs from a temporary
+# directory so that the repository's Directory.Build.props and central package management do not apply to it.
+checker_dir="$(mktemp -d)"
+trap 'rm -f "$nuspec"; rm -rf "$checker_dir"' EXIT
+cp "$(dirname "${BASH_SOURCE[0]}")/check-package-assemblies.cs" "$checker_dir/"
+package_path="$(cd "$(dirname "$package")" && pwd)/$(basename "$package")"
+(cd "$checker_dir" && dotnet run --file check-package-assemblies.cs -- "$package_path")
+
 if ! unzip -Z1 "$symbol_package" | grep -Eq '\.pdb$'; then
   echo "Symbol package does not contain any PDB files." >&2
   exit 1

@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `head`, `options`, and `trace` operations now compile and route to their generated handlers in YAML and JSON contracts. Previously `head` and `options` emitted unsupported mapping calls, and `trace` was ignored.
 - Top-level scalar JSON request bodies (enums, strings, numbers) are read from the request body. Previously Minimal APIs inferred the query string for them and ignored the body.
 - String enums whose authored values map to the same C# identifier (for example `[a, A]` or `[on-hold, on_hold]`) now compile: later members get a numeric suffix (`A2`). Previously they failed with CS0102.
 - Responses declared with `$ref: '#/components/responses/{name}'`, including chains of references, now generate the same handler result types and endpoint metadata as the same response written inline. Previously they lost their payload type, problem-details wrapper and media type.
