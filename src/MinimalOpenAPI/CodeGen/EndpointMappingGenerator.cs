@@ -56,6 +56,8 @@ internal static class EndpointMappingGenerator
         sb.AppendLine("    }");
         if (operations.Any(op => TypeMapper.ShouldGenerateMultipartFormBody(op.RequestBody)))
             MultipartRequiredFieldsFilterEmitter.EmitHelpers(sb);
+        if (bindings.Any(binding => binding.EnumParametersRejectingEmpty().Any()))
+            EmptyEnumParameterGuardEmitter.EmitHelper(sb);
         sb.AppendLine("}");
         OperationBinding.EmitContainer(sb, bindings);
         return sb.ToString();
@@ -159,6 +161,9 @@ internal static class EndpointMappingGenerator
         {
             sb.AppendLine("            ;");
         }
+
+        if (enumBinding is not null)
+            EmptyEnumParameterGuardEmitter.EmitConvention(sb, varName, enumBinding);
 
         if (enumBinding?.Form is { } form)
             MultipartRequiredFieldsFilterEmitter.Emit(sb, varName, form, enumBinding.FormType);

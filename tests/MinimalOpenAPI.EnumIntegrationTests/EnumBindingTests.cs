@@ -64,8 +64,10 @@ public sealed class EnumBindingTests
     [TestCase("q=unknown")]
     [TestCase("q=Delivered,InTransit")]
     [TestCase("qs=delivered&qs=0")]
+    [TestCase("qs=delivered&qs=")]
     [TestCase("n=0")]
     [TestCase("n=3")]
+    [TestCase("n=")]
     public async Task Invalid_query_parameters_are_bad_requests(string query)
         => await AssertStatusAsync($"/binding/delivered?{query}", HttpStatusCode.BadRequest);
 
@@ -93,6 +95,7 @@ public sealed class EnumBindingTests
 
     [TestCase("0")]
     [TestCase("unknown")]
+    [TestCase("")]
     public async Task Invalid_header_parameters_are_bad_requests(string header)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
@@ -332,6 +335,18 @@ public sealed class EnumBindingErrorHandlingTests
             Assert.That((int)response.StatusCode, Is.EqualTo(599), url);
             Assert.That(response.Headers.GetValues(TestHost.ExceptionHeader).Single(), Is.EqualTo(nameof(BadHttpRequestException)), url);
         }
+    }
+
+    [Test]
+    public async Task ThrowOnBadRequest_raises_BadHttpRequestException_for_an_explicit_empty_enum()
+    {
+        await using var host = await TestHost.StartAsync(
+            configureBuilder: builder => builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true),
+            configureApp: TestHost.ExceptionCapture);
+
+        using var response = await host.Client.GetAsync("/binding/delivered?q=");
+        Assert.That((int)response.StatusCode, Is.EqualTo(599));
+        Assert.That(response.Headers.GetValues(TestHost.ExceptionHeader).Single(), Is.EqualTo(nameof(BadHttpRequestException)));
     }
 
     [Test]
