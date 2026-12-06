@@ -107,6 +107,11 @@
           PackagePath="build" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0' Or '$(TargetFramework)' == 'net11.0'">
+    <!-- Intercept the schema endpoint defined by this assembly, without affecting consumer RDG settings. -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
   <!-- Copy YamlDotNet alongside the generator so the .targets file's
        <Analyzer> item can find it in the project-reference development scenario.
        Only needed for netstandard2.0 (the TFM used by the analyzer). -->

@@ -1,5 +1,9 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using MinimalOpenAPI;
@@ -226,6 +230,102 @@ public class ServiceCollectionExtensionsTests
 
         Assert.That(result.Schemas[0].Endpoint, Is.Not.Null);
         Assert.DoesNotThrow(() => result.Schemas[0].Endpoint.WithName("schema"));
+    }
+
+    [Test]
+    public async Task MapOpenApiSchemas_DescriptorConventionsAndFiltersApplyToTheMappedEndpoint()
+    {
+        ServiceCollectionExtensions.RegisterSchemaFile("non-existent.yaml", "/schema.yaml");
+        await using var app = WebApplication.CreateBuilder().Build();
+        var descriptor = app.MapOpenApiSchemas().Schemas.Single();
+        descriptor.Endpoint.WithName("schema").AddEndpointFilter((_, _) =>
+            ValueTask.FromResult<object?>(TypedResults.Text("filtered")));
+        var endpoint = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Single();
+        var context = new DefaultHttpContext { RequestServices = app.Services };
+        context.Response.Body = new MemoryStream();
+
+        await endpoint.RequestDelegate!(context);
+
+        context.Response.Body.Position = 0;
+        using var reader = new StreamReader(context.Response.Body);
+        Assert.Multiple(() =>
+        {
+            Assert.That(endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName, Is.EqualTo("schema"));
+            Assert.That(reader.ReadToEnd(), Is.EqualTo("filtered"));
+        });
+    }
+
+    [Test]
+    public async Task MapOpenApiSchemas_FilterAwaitingNext_ObservesAndReplacesTheFileResult()
+    {
+        // A filter that awaits next receives the file result before it executes, and can replace it, as with any
+        // Delegate endpoint (a RequestDelegate endpoint would hand it EmptyHttpResult after writing the file).
+        var file = Path.Combine(Path.GetTempPath(), $"moa-schema-{Guid.NewGuid():N}.yaml");
+        await File.WriteAllTextAsync(file, "openapi: 3.0.0");
+        try
+        {
+            ServiceCollectionExtensions.RegisterSchemaFile(file, "/schema.yaml");
+            await using var app = WebApplication.CreateBuilder().Build();
+            object? observed = null;
+            app.MapOpenApiSchemas().Schemas.Single().Endpoint.AddEndpointFilter(async (context, next) =>
+            {
+                observed = await next(context);
+                return TypedResults.Text("replaced");
+            });
+            var endpoint = ((IEndpointRouteBuilder)app).DataSources
+                .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Single();
+            var context = new DefaultHttpContext { RequestServices = app.Services };
+            context.Response.Body = new MemoryStream();
+
+            await endpoint.RequestDelegate!(context);
+
+            context.Response.Body.Position = 0;
+            using var reader = new StreamReader(context.Response.Body);
+            Assert.Multiple(() =>
+            {
+                Assert.That(observed, Is.InstanceOf<IFileHttpResult>());
+                Assert.That(((IFileHttpResult)observed!).ContentType, Is.EqualTo("text/yaml"));
+                Assert.That(reader.ReadToEnd(), Is.EqualTo("replaced"));
+            });
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Test]
+    public async Task MapOpenApiSchemas_EndpointRemainsDescribedByApiExplorer()
+    {
+        // Before the RequestDelegate mapping, the schema endpoint carried its handler's MethodInfo, so ApiExplorer
+        // (and OpenAPI document generators built on it) listed it as GET with a 200 response.
+        ServiceCollectionExtensions.RegisterSchemaFile("non-existent.yaml", "/schema.yaml");
+        var builder = WebApplication.CreateBuilder();
+        builder.Services.AddEndpointsApiExplorer();
+        builder.WebHost.UseSetting("urls", "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.MapOpenApiSchemas().Schemas.Single().Endpoint.WithName("schema").WithTags("schemas");
+        // ApiExplorer reads the application's endpoint data source, which is populated when the pipeline is built.
+        await app.StartAsync();
+        var endpoint = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Single();
+
+        var descriptions = app.Services
+            .GetRequiredService<Microsoft.AspNetCore.Mvc.ApiExplorer.IApiDescriptionGroupCollectionProvider>()
+            .ApiDescriptionGroups.Items.SelectMany(group => group.Items).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(endpoint.Metadata.GetMetadata<System.Reflection.MethodInfo>(), Is.Not.Null);
+            Assert.That(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods, Is.EqualTo(new[] { "GET" }));
+            Assert.That(descriptions, Has.Count.EqualTo(1));
+            Assert.That(descriptions[0].RelativePath, Is.EqualTo("schema.yaml"));
+            Assert.That(descriptions[0].HttpMethod, Is.EqualTo("GET"));
+            Assert.That(descriptions[0].SupportedResponseTypes.Select(response => response.StatusCode), Is.EqualTo(new[] { 200 }));
+            Assert.That(endpoint.Metadata.GetMetadata<ITagsMetadata>()?.Tags, Is.EqualTo(new[] { "schemas" }));
+        });
+        await app.StopAsync();
     }
 
     [Test]
