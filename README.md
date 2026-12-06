@@ -173,7 +173,7 @@ The OpenAPI document and its handlers can live in a class library that a separat
 </Project>
 ```
 
-The host references the library, and to register its endpoints it calls only `AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()`. Validation is opt-in per project: the library's endpoints are validated only when the library exposes its own `AddValidation()` registration and the host calls it (see [Validation](#validation)). It does not need its own `MinimalOpenAPI` package reference, because the package flows from the library, and it may declare `<OpenApi>` documents of its own.
+The host references the library, and to register its endpoints it calls only `AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()`. Validation is per project: on .NET 11 the library registers validation of its endpoints itself, through `AddMinimalOpenApi()`; on .NET 10 the library's endpoints are validated only when the library exposes its own `AddValidation()` registration and the host calls it (see [Validation](#validation)). It does not need its own `MinimalOpenAPI` package reference, because the package flows from the library, and it may declare `<OpenApi>` documents of its own.
 
 Each document generates a public entry point, `{RootNamespace}.{SpecName}.{SpecName}MinimalOpenApi`, and marks its assembly with it. When the generator runs in the host, it finds the entry points of every referenced library at build time and registers them before `Main` runs. Registration therefore never depends on a library type having been used first, and no assembly scanning happens at runtime.
 
@@ -488,13 +488,20 @@ MinimalOpenAPI organizes emitted files beneath `MinimalOpenApi/{SpecName}/`, spl
 
 ## Validation
 
-MinimalOpenAPI does not validate requests itself. It translates the contract's `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`, `maxItems` and the `email` and `uri` formats into data annotations, and ASP.NET Core's opt-in validation enforces them:
+MinimalOpenAPI does not validate requests itself. It translates the contract's `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `minItems`, `maxItems` and the `email` and `uri` formats into data annotations, and ASP.NET Core's validation (`AddValidation()`) enforces them. How validation is registered depends on the target framework:
 
-```csharp
-builder.Services.AddValidation();
-```
+- **.NET 11 and later:** automatic. With [two-phase generation](#compiler-support-and-other-source-generators), every project that generates endpoints (an application, a full API library or a `Generate="Endpoints"` library) gets one generated, assembly-local `AddValidation()` call, which `AddMinimalOpenApi()` runs. You do not call `AddValidation()` for the generated endpoints; existing calls are harmless and can stay.
+- **.NET 10:** explicit. Call `AddValidation()` once in each project that maps endpoints:
 
-With [two-phase generation](#compiler-support-and-other-source-generators), a request violating them is answered with a validation problem (400) before the handler runs, the same way on .NET 10 and .NET 11, with or without the Request Delegate Generator. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without `AddValidation()` nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not. With `AddValidation()`, ASP.NET Core validation can report its errors before MinimalOpenAPI's required-field check, so a multipart request that is both incomplete and invalid may get the validation problem instead of the required-field one; either way it is rejected with a 400 validation problem and the handler does not run.
+  ```csharp
+  builder.Services.AddValidation();
+  ```
+
+  MinimalOpenAPI does not generate the call on .NET 10, because a second call site in a project fails ASP.NET Core's validation generator there (`CS8785`). Warning `MOA031` reports a project whose generated endpoints have validated request inputs but no `AddValidation()` call site, and `MOA032` a project with several call sites. Both are suppressible; they detect call sites in the project's code and do not prove that the application runs them.
+
+> **Behavior change on .NET 11:** applications that did not call `AddValidation()` previously accepted requests violating the contract's constraints. On .NET 11 with two-phase generation, these requests are now answered with a validation problem (400) before the handler runs. The registration also covers handwritten endpoints mapped in the same project, as an explicit `AddValidation()` call would. To keep the previous behavior for a project, set `<MinimalOpenApiPreCompilation>false</MinimalOpenApiPreCompilation>` (single-phase generation, which also disables Native AOT support) or target .NET 10.
+
+Once registered, a request violating the constraints is answered with a validation problem (400) before the handler runs, with or without the Request Delegate Generator, and with Native AOT. This covers JSON request bodies, query and header parameters (also for operations with generated enum inputs), and multipart form fields, including nested fields, arrays and file lists. Without validation registered nothing is enforced. Missing required multipart fields, malformed values and invalid enum values are rejected whether validation is enabled or not. With validation, ASP.NET Core can report its errors before MinimalOpenAPI's required-field check, so a multipart request that is both incomplete and invalid may get the validation problem instead of the required-field one; either way it is rejected with a 400 validation problem and the handler does not run.
 
 Omitted optional multipart arrays do not violate `minItems`: validation uses presence-aware properties rather than the empty arrays produced by framework binding. Handlers retain their existing values (including an empty file list when no files were posted).
 
@@ -504,8 +511,8 @@ String length constraints use `StringLength`; generated arrays and multipart fil
 
 Limitations:
 
-- Single-phase generation (older compilers, or `MinimalOpenApiPreCompilation=false`): generated endpoints are not validated.
-- Validation is per project. ASP.NET Core's validation generator only describes endpoints mapped in the project that calls `AddValidation()`, so the host's call does not cover endpoints mapped in a referenced class library (handwritten ones included). A library that maps endpoints opts in with its own extension method calling `AddValidation()`, which the host calls next to its own (ASP.NET Core's documented [cross-assembly pattern](https://learn.microsoft.com/aspnet/core/fundamentals/validation#register-validation-across-assemblies)). The order does not matter, and this also works with Native AOT:
+- Single-phase generation (older compilers, or `MinimalOpenApiPreCompilation=false`): generated endpoints are not validated, and no registration is generated. A project that calls `AddValidation()` and generates endpoints with validated request inputs in a single phase gets warning `MOA033`.
+- Validation is per project. ASP.NET Core's validation generator only describes endpoints mapped in the project that calls `AddValidation()`, so the host's call does not cover endpoints mapped in a referenced class library (handwritten ones included). On .NET 11 each endpoint-generating library registers its own (generated endpoints and the library's handwritten ones). On .NET 10, a library that maps endpoints opts in with its own extension method calling `AddValidation()`, which the host calls next to its own (ASP.NET Core's documented [cross-assembly pattern](https://learn.microsoft.com/aspnet/core/fundamentals/validation#register-validation-across-assemblies)). The order does not matter, and this also works with Native AOT:
 
   ```csharp
   // In the class library
@@ -520,7 +527,7 @@ Limitations:
   builder.Services.AddCatalogValidation();  // the library's endpoints
   ```
 
-  Keep one `AddValidation()` call site per project: on .NET 10, a project with two call sites fails ASP.NET Core's validation generator (warning `CS8785`), and that project's endpoints are silently not validated. A library without such a method is not validated. A library that is not an ASP.NET Core project needs the `Microsoft.Extensions.Validation` package for `AddValidation()`.
+  On .NET 10, keep one `AddValidation()` call site per project: a project with two call sites fails ASP.NET Core's validation generator (warning `CS8785`, reported in advance by `MOA032`), and that project's endpoints are silently not validated. A library without such a method is not validated on .NET 10. A library that is not an ASP.NET Core project needs the `Microsoft.Extensions.Validation` package for `AddValidation()`.
 - Path parameters get no data annotations, so their constraints are not enforced.
 - Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
 - Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
@@ -576,7 +583,7 @@ This applies to full API libraries, to each of several libraries, and to a `Gene
 Two-phase generation is a prerequisite for Native AOT, not Native AOT support. Trimming and Native AOT are not supported yet; [#128](https://github.com/Kralizek/MinimalOpenApi/issues/128) tracks the remaining work. Two differences from single-phase generation:
 
 - With the Request Delegate Generator enabled (also implied by `PublishAot`), it now builds the generated endpoints, including multipart operations, and it reports its own diagnostics for any it cannot build. With `TreatWarningsAsErrors`, such a build fails.
-- In an application that calls ASP.NET Core's `builder.Services.AddValidation()`, the validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400) before the handler runs. This covers JSON bodies, parameters and multipart form fields, the same way on .NET 10 and .NET 11. Single-phase generation does not, as before. See [Validation](#validation) for what is and is not validated.
+- ASP.NET Core's validation source generator now sees the generated endpoints and enforces the generated data annotations (for example `minLength`) on them, returning a validation problem (400) before the handler runs: on .NET 11 through the registration MinimalOpenAPI generates, on .NET 10 in a project that calls `builder.Services.AddValidation()`. This covers JSON bodies, parameters and multipart form fields. Single-phase generation does not, as before. See [Validation](#validation) for what is and is not validated.
 - A `<MinimalOpenApiType>` whose `ClrType` cannot be resolved still reports `MOA024`, but because the contract was generated before compilation the build also reports compiler errors for the missing type.
 
 The [phase 5 baseline and design checkpoint](docs/native-aot-phase5.md) records actual packed-package native execution, remaining blockers and the proposed mapped-form construction design. The focused native smoke gate publishes an executable with `PublishAot=true`, verifies RDG interception and exercises its HTTP responses. It is not certification of every supported JIT contract shape or project layout. In particular, keep the mapped-complex multipart and class-library limitations above in mind; do not suppress their warnings to obtain a successful publish.
@@ -604,7 +611,7 @@ The repository also includes a BenchmarkDotNet comparison under [`benchmarks/`](
 
 - MinimalOpenAPI does not generate an OpenAPI document from C# at runtime.
 - Schema unions are limited to supported JSON shapes and are not a JSON Schema validator.
-- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. `AddValidation()` enforces them only with two-phase generation, and on endpoints mapped in a referenced class library only if that library registers its own validation (see [Validation](#validation)).
+- Generated data annotations are metadata; ASP.NET Core Minimal APIs do not automatically execute `DataAnnotations` validation. ASP.NET Core validation enforces them only with two-phase generation: automatically on .NET 11, and on .NET 10 only in projects that call `AddValidation()` themselves, including each class library that maps endpoints (see [Validation](#validation)).
 - Cookie parameters are surfaced in the generated parameter model but require application-specific binding or access through `HttpContext`.
 - OpenAPI 2.0 documents are not supported.
 
@@ -612,7 +619,7 @@ See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the d
 
 ## Diagnostics
 
-The generator reports stable `MOA001`–`MOA030` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, Native AOT builds whose generated code other source generators cannot see, and Native AOT or trimmed hosts referencing library endpoints that were not intercepted.
+The generator reports stable `MOA001`–`MOA033` diagnostics for missing implementations, duplicate handlers or configurations, parser failures, unsupported configuration, unresolved references, unsupported multipart shapes, generated-name collisions, invalid handler-response configuration, duplicate operation IDs, unsupported schema references, responses whose media types are all unsupported, unresolved response references, contracts that are missing or out of date in projects that generate only endpoints, invalid `MinimalOpenApiType` mappings, unsupported schema unions, missing JSON union support, Native AOT builds whose generated code other source generators cannot see, Native AOT or trimmed hosts referencing library endpoints that were not intercepted, native publishing with the Request Delegate Generator disabled, and validation registration problems (.NET 10 projects without or with several `AddValidation()` call sites, and single-phase projects calling it).
 
 See [`docs/architecture.md`](docs/architecture.md) for the complete diagnostic table and internal design.
 

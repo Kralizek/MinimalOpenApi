@@ -116,7 +116,9 @@ for validation in false true; do
   expect POST /validated 204 '' -H 'content-type: application/json' --data '{"name":"valid","small":2,"negative":-2}'
   expect POST /validated 204 '' -H 'content-type: application/json' \
     --data '{"name":"valid","shortName":"ok","code":"abc","items":[1,2],"tags":["x"]}'
-  if [[ "$validation" == true ]]; then
+  # On .NET 11 the generated assembly-local registration run by AddMinimalOpenApi() validates without an explicit
+  # AddValidation() call (#168); on .NET 10 only the explicit call does.
+  if [[ "$validation" == true || "$tfm" == net11.0 ]]; then
     expect POST /validated 400 '.errors.Name | length > 0' -H 'content-type: application/json' --data '{"name":"x"}'
     expect POST /validated 400 '(.errors.Exact | length > 0) and (.errors.Upper | length > 0) and (.errors.Lower | length > 0) and (.errors.Fractional | length > 0)' \
       -H 'content-type: application/json' --data '{"name":"valid","exact":9007199254740992,"upper":9223372036854775807,"lower":-9223372036854775808,"fractional":9007199254740992}'
@@ -136,4 +138,4 @@ for validation in false true; do
   wait "$pid" || true
   pid=""
 done
-echo "Native HTTP smoke passed ($tfm, validation enabled and disabled)"
+echo "Native HTTP smoke passed ($tfm, with and without an explicit AddValidation() call)"

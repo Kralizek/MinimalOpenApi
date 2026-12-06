@@ -908,9 +908,29 @@ binder, a failed enum binding still runs the filters before its 400), then the v
 application filters and the required-field filter (see above), as for a handwritten endpoint.
 Endpoints mapped in another
 project, such as a class library, are not seen by the host's validation generator, so the host's
-`AddValidation()` alone does not validate them; the library validates them when it registers its own
-assembly-local `AddValidation()` (exposed as an extension method that the host calls, for example
-`AddCatalogValidation()`). Single-phase generation is not validated either way.
+`AddValidation()` alone does not validate them. Single-phase generation is not validated either way.
+
+**Validation registration.** The registration is framework-specific. On .NET 11 and later, the
+pre-compilation output of every compilation that generates endpoints contains one
+`MinimalOpenApi/ValidationRegistration.g.cs`, guarded by `#if NET11_0_OR_GREATER`: an internal class whose
+`[ModuleInitializer]` registers `services => services.AddValidation()` through `RegisterGeneratedServices`, so
+`AddMinimalOpenApi()` runs it. Because the call is emitted before compilation, ASP.NET Core's validation
+generator sees and intercepts it with that assembly's own resolver; a call inside the precompiled MinimalOpenAPI
+runtime would not be equivalent. It is emitted once per compilation, not per document, and the module initializer
+runs once per assembly; a referenced library's initializer runs when the host's generated code registers that
+library's documents. Explicit consumer calls stay harmless (several call sites per project are supported by the
+.NET 11 validation generator). On .NET 10 the block compiles to nothing: a second call site fails the .NET 10
+validation generator with CS8785, so registration stays explicit, one `AddValidation()` per endpoint-mapping
+project (in a library, an extension method the host calls, for example `AddCatalogValidation()`).
+
+The regular phase finds `AddValidation()` call sites semantically (invocations binding to
+`ValidationServiceCollectionExtensions.AddValidation` in the project's own sources) and, with
+`RequestValidationScanner`, whether the endpoint-generating documents have request inputs carrying generated
+validation attributes (JSON and multipart bodies with the schemas they reach, query and header parameters; not
+path parameters, read-only properties, response-only schemas or array items). On .NET 10 it reports MOA031 when
+there are such inputs but no call site, and MOA032 for several call sites; with single-phase generation it reports
+MOA033 when the project calls `AddValidation()` but the generated endpoints, invisible to the validation generator,
+have such inputs. A detected call site does not prove that the application runs it.
 
 For every `integer` schema, both parsers retain `MinimumLiteral` and `MaximumLiteral` alongside the existing
 `double?` model properties. Schema cloning preserves these literals, and `allOf` conflict checks compare
@@ -969,6 +989,9 @@ are read from the body and not inferred from the route or query string.
 | **MOA027** | Error / Warning | The generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). An error when the project publishes with `PublishAot` or `PublishTrimmed`; a warning when a JIT project sets `EnableRequestDelegateGenerator=true`. Not reported for other JIT builds or in design-time builds. |
 | **MOA028** | Error | The project sets `PublishAot` or `PublishTrimmed` and references a class library whose generated endpoints are not intercepted by the Request Delegate Generator: the library was generated in a single phase or did not set `EnableRequestDelegateGenerator=true`. The reason is recorded in the library's `MinimalOpenApiDocumentAttribute.NativeAotLimitation`; a library without a limitation records `NativeAotCompatible = true`. A document with neither was compiled by an earlier release, so its compatibility is unknown and it is reported too, with rebuild guidance. Not reported in design-time builds. |
 | **MOA030** | Error | The project publishes with `PublishAot` or `PublishTrimmed`, generates endpoints, and sets `EnableRequestDelegateGenerator=false`, so the Request Delegate Generator does not build them. Remove the setting (the SDK enables the generator for native publishing) or set it to `true`. Not reported in design-time builds or for documents that generate only contracts. |
+| **MOA031** | Warning | .NET 10: the endpoint-generating documents have request inputs with generated validation attributes, but the project's sources contain no `AddValidation()` call site, so they are not validated. Suppressible. Not reported on .NET 11 (registration is generated), with single-phase generation or in design-time builds. |
+| **MOA032** | Warning | .NET 10: the project's sources contain several `AddValidation()` call sites, which fails ASP.NET Core's validation generator (CS8785), so none of the project's endpoints are validated. Suppressible. |
+| **MOA033** | Warning | Single-phase generation in a project that calls `AddValidation()` and generates endpoints with validated request inputs: the validation generator cannot see them, so they are not validated. Not reported in design-time builds. |
 
 ---
 
