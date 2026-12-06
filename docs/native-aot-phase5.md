@@ -175,32 +175,36 @@ The SDK enables the Request Delegate Generator (RDG) only in the project that se
 generated in a referenced class library were never intercepted, and the host's setting cannot
 change that. Interception has to be decided where the mappings are compiled.
 
-`MinimalOpenAPI.targets` therefore enables RDG in every class library (`OutputType=Library`) with an
-`<OpenApi>` item that generates endpoints (no `Generate` metadata, or one containing `Endpoints`),
-unless the project sets `EnableRequestDelegateGenerator` itself. The target runs before the SDK's
-`ResolveOffByDefaultAnalyzers`, so the SDK keeps the ref-pack analyzer, and adds
-`Microsoft.AspNetCore.Http.Generated` to `InterceptorsPreviewNamespaces`. Contracts-only libraries
-and applications are unchanged; the consumer still only sets `<PublishAot>true</PublishAot>` in
-the host. There is no manual mapping, module initializer, assembly scanning or JSON type list.
+**Maintainer decision (explicit RDG):** MinimalOpenAPI does not enable RDG. An earlier revision of this
+work package enabled it automatically in endpoint-generating libraries from `MinimalOpenAPI.targets`; that
+target and its marker property were removed. MinimalOpenAPI respects the consumer's settings and the SDK's
+defaults: a library that maps endpoints for a native host sets `EnableRequestDelegateGenerator=true` in its
+own project, and the SDK then also adds `Microsoft.AspNetCore.Http.Generated` to
+`InterceptorsPreviewNamespaces`. `IsAotCompatible` is not treated as proof of interception. The host still only
+sets `<PublishAot>true</PublishAot>`. There is no manual mapping, module initializer, assembly scanning or
+JSON type list.
 
 A library that cannot provide intercepted endpoints records the reason in its
 `[assembly: MinimalOpenApiDocument(..., NativeAotLimitation = "...")]`:
 
 - single-phase generation (compiler without pre-compilation source output, or
   `MinimalOpenApiPreCompilation=false`);
-- `EnableRequestDelegateGenerator=false` set by the library.
+- `EnableRequestDelegateGenerator` not set to `true` by the library.
 
-A host that sets `PublishAot` or `PublishTrimmed` reports warning **MOA028** for each referenced
+A host that sets `PublishAot` or `PublishTrimmed` fails with error **MOA028** for each referenced
 document with a limitation, naming the library and reason (not in design-time builds). JIT hosts
 are unaffected. A library without a limitation records `NativeAotCompatible = true`; a referenced document
 with neither record was compiled by an earlier release, so its compatibility is unknown and MOA028 reports it
 too, asking for a rebuild (review follow-up: previously such libraries were silently trusted).
 
-An application that explicitly sets `EnableRequestDelegateGenerator=false` while publishing natively gets no
-MOA diagnostic. Verified with the packed package (net11.0, `PublishAot=true`): the publish reports `IL2026` and
-`IL3050` for each generated `MapEndpoints` method and the framework `MapGet`/`MapPost`/`MapPut` calls in it, and
-the endpoints are built with reflection. A dedicated MOA warning is a possible follow-up (maintainer decision). RDG enabled automatically in a library does not report MOA027; an explicit
-`EnableRequestDelegateGenerator=true` still does.
+**Maintainer decision (fail early):** native compatibility problems are build errors. An application that
+publishes with `PublishAot` or `PublishTrimmed` but sets `EnableRequestDelegateGenerator=false` fails with
+**MOA030** (previously no MOA diagnostic: the publish reported `IL2026`/`IL3050` for the generated `MapEndpoints`
+methods and built the endpoints with reflection). A single-phase build fails with **MOA027** when it publishes
+with `PublishAot` or `PublishTrimmed` (trimming alone is a trigger), and warns with MOA027 when a JIT project sets
+`EnableRequestDelegateGenerator=true`. A library without RDG is a JIT build and reports nothing itself. Ordinary
+JIT builds and design-time builds report none of these. `NativePublishingDiagnosticsTests` (both generator
+suites) and `LibraryNativeAotTests` cover each case, including trimming-only requests.
 
 `scripts/verify-rdg-interceptions.py` checks, per compilation, that every generated `Map*` call site in
 `*.EndpointMapping.g.cs` (`MapGet` through `MapOptions` and `MapMethods`) is the target of exactly one RDG
@@ -222,13 +226,19 @@ package D it reports 8/10 and fails (the two forms that fall back to the complex
 handlers, and a host document) against the single freshly packed package, from an isolated package
 cache, with `PublishAot`, `--warnaserror` and IL/ILC warnings as errors. It byte-compares the
 resolved package, verifies interceptions in all four compilations, rejects a managed entry
-assembly and runs the HTTP checks against the native binary.
+assembly and runs the HTTP checks against the native binary. The three endpoint-generating libraries set
+`EnableRequestDelegateGenerator=true` in their own projects; no global `PublishAot` reaches them.
+`native-prebuilt` builds the libraries on their own first and publishes the host against those outputs
+(`BuildProjectReferences=false`). `native-without-library-rdg` is the negative control: the libraries are built
+without RDG and the native publish must fail with MOA028 for each of the three documents.
 
 | Configuration, SDK 11.0.100, linux-x64 | Result |
 | --- | --- |
 | net10.0, Native AOT | Pass: no publish warnings; Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1 intercepted; all HTTP checks incl. multipart |
 | net11.0, Native AOT | Pass: the same |
 | net10.0, JIT | Pass (unchanged) |
+| net10.0, Native AOT, prebuilt libraries | Pass: Catalog 2/2, Billing 1/1, Inventory.Api 1/1, Host 1/1 intercepted; all HTTP checks |
+| net10.0, Native AOT, libraries without RDG (negative control) | Pass: publish fails with MOA028 for Catalog, Billing and Inventory.Api |
 
 The split Contracts/Endpoints layout is natively supported here as well, because the Endpoints
 library is an endpoint-generating library. The smoke workflow runs the native mode for both
@@ -302,7 +312,7 @@ optional field targets an `init`-only member (assigning it would discard its ini
 type is incompatible, or the form contains an array of objects, a dictionary or `allOf`. The fallback
 is the previous complex `[FromForm]` binding model (prefixed `Runtime`), mapped in the regular phase:
 JIT behaviour is unchanged and there is no `RDG003`. `PublishAot`/`PublishTrimmed` projects report
-**MOA029** (warning) with the reason; a library appends the operations to its `NativeAotLimitation`
+**MOA029** with the reason (an error since the maintainer's fail-early decision); a library appends the operations to its `NativeAotLimitation`
 (MOA028 in the host). The required-field filter checks whichever model the endpoint uses.
 
 Without pre-compilation output, a generated type used by the consumer type (for example a generated
@@ -384,9 +394,8 @@ the malformed member. That is unchanged from earlier versions; it is why constru
 1. **Factory scope.** The factory is implemented as approved in the handover. Open points: the factory
    applies to multipart forms only (JSON bodies of mapped types keep System.Text.Json); `Create`
    exceptions surface as 500; the interface is available on .NET 10+ only (static abstract members).
-2. **MOA029 severity.** Implemented as a warning, like MOA027/MOA028 and the framework's IL2026/IL3050:
-   it fails `--warnaserror` native builds, but a trimmed application that never calls the endpoint still
-   publishes. The work package A text suggested an error under Native AOT; switching is a one-line change.
+2. **MOA029 severity.** Decided (fail early): an error under `PublishAot`/`PublishTrimmed`, like MOA027 and
+   MOA028; the JIT warning about lost validation when the Request Delegate Generator runs stays a warning.
 3. **Missing values.** Implemented as "optional settable members are assigned only when posted";
    optional `init`-only members are not supported conventionally (fallback). This avoids both
    exponential generation and double construction.

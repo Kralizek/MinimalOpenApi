@@ -211,7 +211,8 @@ public class MultipartRuntimeBindingTests
             Assert.That(moa029, Has.Count.EqualTo(expected ? 1 : 0));
             if (expected)
             {
-                Assert.That(moa029[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+                // Native AOT and trimming cannot run the complex form mapper: the build fails (#169).
+                Assert.That(moa029[0].Severity, Is.EqualTo(DiagnosticSeverity.Error));
                 Assert.That(moa029[0].GetMessage(), Does.Contain("uploadContact"));
                 Assert.That(moa029[0].GetMessage(), Does.Contain("'Domain.ContactCard' (form field 'contact') cannot be constructed"));
             }
@@ -225,7 +226,7 @@ public class MultipartRuntimeBindingTests
     // output) hides every generated endpoint instead (MOA027 under PublishAot), so MOA029 does not report it.
     [TestCase(null, false, TestName = "MOA029 is not reported for a validated JIT fallback (RDG off)")]
     [TestCase("EnableRequestDelegateGenerator", true, TestName = "MOA029 reports the lost validation of a JIT fallback (RDG on)")]
-    [TestCase("Library", true, TestName = "MOA029 reports the lost validation of a fallback in an endpoint-generating library")]
+    [TestCase("Library", true, TestName = "MOA029 reports the lost validation of a fallback in a library that enables the Request Delegate Generator")]
     [TestCase("DesignTime", false, TestName = "MOA029 is not reported for a JIT fallback in a design-time build")]
     public void A_JIT_build_reports_MOA029_only_when_the_fallback_loses_validation(string? setting, bool loses)
     {
@@ -238,7 +239,6 @@ public class MultipartRuntimeBindingTests
             case "Library":
                 properties["OutputType"] = "Library";
                 properties["EnableRequestDelegateGenerator"] = "true";
-                properties["_MinimalOpenApiRequestDelegateGenerator"] = "enabled-for-library";
                 break;
             case "DesignTime":
                 properties["EnableRequestDelegateGenerator"] = "true";
@@ -278,6 +278,7 @@ public class MultipartRuntimeBindingTests
         Assert.Multiple(() =>
         {
             Assert.That(moa029, Has.Count.EqualTo(1));
+            Assert.That(moa029[0].Severity, Is.EqualTo(DiagnosticSeverity.Error));
             Assert.That(moa029[0].GetMessage(), Does.Contain("which Native AOT and trimming do not support")
                 .And.Not.Contain("AddValidation() does not validate"));
         });
@@ -290,7 +291,6 @@ public class MultipartRuntimeBindingTests
         {
             ["OutputType"] = "Library",
             ["EnableRequestDelegateGenerator"] = "true",
-            ["_MinimalOpenApiRequestDelegateGenerator"] = "enabled-for-library",
         }, root: "Lib");
 
         // A compiler without pre-compilation output (Roslyn 4.11) records its own limitation first.
@@ -305,7 +305,6 @@ public class MultipartRuntimeBindingTests
         {
             ["OutputType"] = "Library",
             ["EnableRequestDelegateGenerator"] = "true",
-            ["_MinimalOpenApiRequestDelegateGenerator"] = "enabled-for-library",
         }, root: "Lib");
 
         Assert.That(GeneratorTestHelper.GetGeneratedSource(result, "Contacts.EntryPoint.g.cs"), Does.Not.Contain("MOA029"));

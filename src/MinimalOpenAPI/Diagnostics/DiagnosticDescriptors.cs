@@ -253,26 +253,53 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SinglePhaseGeneration = new(
         id: "MOA027",
         title: "Generated endpoints are not visible to other source generators",
-        messageFormat: "MinimalOpenAPI generated this project's code in a single phase because {0}. The Request Delegate Generator and the System.Text.Json source generator cannot see the generated endpoints and contracts, so this build does not support Native AOT or trimming for them.",
+        messageFormat: "MinimalOpenAPI generated this project's code in a single phase because {0}. EnableRequestDelegateGenerator is set to true, but the Request Delegate Generator and the System.Text.Json source generator cannot see the generated endpoints and contracts, so the generated endpoints are built with reflection at run time. They still run under JIT; this build does not support Native AOT or trimming for them.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     /// <summary>
-    /// An application published with Native AOT or trimming references a library whose generated endpoints were
-    /// compiled without the Request Delegate Generator.
+    /// MOA027, as an error: the project publishes with Native AOT or trimming (<c>PublishAot</c> or
+    /// <c>PublishTrimmed</c>), but the generated code is generated in a single phase, which that deployment cannot run.
     /// </summary>
+    // MOA027 has one release-tracking entry (Warning); this descriptor raises it to an error for native publishing.
+#pragma warning disable RS2001 // The same rule with a different severity, by design.
+    public static readonly DiagnosticDescriptor SinglePhaseGenerationNativePublishing = new(
+        id: "MOA027",
+        title: "Generated endpoints are not visible to other source generators",
+        messageFormat: "This project publishes with Native AOT or trimming (PublishAot or PublishTrimmed), but MinimalOpenAPI generated its code in a single phase because {0}. The Request Delegate Generator and the System.Text.Json source generator cannot see the generated endpoints and contracts, so they cannot run in that deployment. Build with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later) and without setting MinimalOpenApiPreCompilation to false, or publish without PublishAot and PublishTrimmed.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+#pragma warning restore RS2001
+
     /// <summary>
-    /// MOA029: a multipart operation is bound by the framework's reflection-based complex form mapper, which Native AOT
-    /// and trimming do not support, in a project published with either. JIT applications keep that binding unchanged.
+    /// MOA030: the project publishes with Native AOT or trimming, but sets <c>EnableRequestDelegateGenerator</c> to
+    /// false, so its generated endpoints would be built with reflection at run time.
     /// </summary>
+    public static readonly DiagnosticDescriptor NativePublishingWithoutRequestDelegateGenerator = new(
+        id: "MOA030",
+        title: "Native publishing with the Request Delegate Generator disabled",
+        messageFormat: "This project publishes with Native AOT or trimming (PublishAot or PublishTrimmed), but EnableRequestDelegateGenerator is set to false, so the Request Delegate Generator does not build the endpoints generated from '{0}' and they would be built with reflection at run time, which that deployment does not support. Remove the EnableRequestDelegateGenerator setting (the SDK enables it for PublishAot and PublishTrimmed) or set it to true.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA029, as an error: a multipart operation is bound by the framework's reflection-based complex form mapper,
+    /// which Native AOT and trimming do not support, in a project published with either. JIT applications keep that
+    /// binding unchanged.
+    /// </summary>
+    // MOA029 has one release-tracking entry (Warning, the JIT case below); native publishing raises it to an error.
+#pragma warning disable RS2001 // The same rule with a different severity, by design.
     public static readonly DiagnosticDescriptor MultipartRuntimeBinding = new(
         id: "MOA029",
         title: "Multipart form bound with reflection at run time",
-        messageFormat: "The multipart form of operation '{0}' is bound by the framework's complex form mapper, which Native AOT and trimming do not support, because {1}. Bind the form field by field: map the component to a type MinimalOpenAPI can construct (an accessible constructor, and an assignable member of the same name and type for each property of the schema), or avoid arrays of objects, dictionaries and allOf in the form.",
+        messageFormat: "The multipart form of operation '{0}' is bound by the framework's complex form mapper, which Native AOT and trimming do not support and this project publishes with, because {1}. Bind the form field by field: map the component to a type MinimalOpenAPI can construct (an accessible constructor, and an assignable member of the same name and type for each property of the schema), or avoid arrays of objects, dictionaries and allOf in the form.",
         category: "MinimalOpenAPI",
-        defaultSeverity: DiagnosticSeverity.Warning,
+        defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+#pragma warning restore RS2001
 
     /// <summary>
     /// MOA029, in a JIT build in which the Request Delegate Generator runs: a multipart operation is bound by the
@@ -288,10 +315,50 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    /// <summary>
+    /// MOA028: an application published with Native AOT or trimming references a library whose generated endpoints were
+    /// compiled without the Request Delegate Generator.
+    /// </summary>
     public static readonly DiagnosticDescriptor ReferencedEndpointsNotNativeAotCompatible = new(
         id: "MOA028",
         title: "Referenced generated endpoints do not support Native AOT",
-        messageFormat: "The endpoints of OpenAPI document '{0}' in referenced assembly '{1}' do not support Native AOT or trimming: {2}. {3}.",
+        messageFormat: "The endpoints of OpenAPI document '{0}' in referenced assembly '{1}' do not support Native AOT or trimming, which this project publishes with: {2}. {3}.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA031: on .NET 10, generated endpoints have validated request inputs but the project contains no
+    /// <c>AddValidation()</c> call site, so ASP.NET Core does not validate them.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ValidationNotRegistered = new(
+        id: "MOA031",
+        title: "Generated endpoints are not registered for validation",
+        messageFormat: "The endpoints generated from '{0}' have request inputs with generated validation attributes, but no AddValidation() call was found in this project. On .NET 10, ASP.NET Core only validates the endpoints of the project whose code calls AddValidation(), and MinimalOpenAPI does not call it for you there, so these constraints are not enforced. Call builder.Services.AddValidation() in this project; in a class library, call it from an extension method that the host calls. On .NET 11 and later MinimalOpenAPI registers validation itself. Suppress this warning if the constraints are intentionally not enforced.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA032: on .NET 10, the project has several <c>AddValidation()</c> call sites, which fails ASP.NET Core's
+    /// validation generator (CS8785), so none of the project's endpoints are validated.
+    /// </summary>
+    public static readonly DiagnosticDescriptor MultipleValidationRegistrations = new(
+        id: "MOA032",
+        title: "Several AddValidation() call sites in one project",
+        messageFormat: "This project calls AddValidation() at {0} call sites. On .NET 10, ASP.NET Core's validation generator fails for a project with more than one call site (warning CS8785), and then validates none of this project's endpoints, including the endpoints generated from '{1}'. Keep a single AddValidation() call site in this project.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>
+    /// MOA033: the project calls <c>AddValidation()</c>, but single-phase generation hides the generated endpoints
+    /// from ASP.NET Core's validation generator, so they are not validated.
+    /// </summary>
+    public static readonly DiagnosticDescriptor SinglePhaseValidationNotApplied = new(
+        id: "MOA033",
+        title: "Generated endpoints are not validated in single-phase generation",
+        messageFormat: "This project calls AddValidation(), but MinimalOpenAPI generated its code in a single phase because {0}, so ASP.NET Core's validation generator cannot see the endpoints generated from '{1}' and does not validate their request inputs. Build with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later) and without setting MinimalOpenApiPreCompilation to false. Registering validation again does not change this.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);

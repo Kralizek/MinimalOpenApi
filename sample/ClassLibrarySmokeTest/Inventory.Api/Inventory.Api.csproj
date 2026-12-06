@@ -2,6 +2,13 @@
 
   <PropertyGroup>
     <RootNamespace>Inventory.Api</RootNamespace>
+    <!--
+      This library maps endpoints that a Native AOT host serves, so it opts into the Request Delegate Generator
+      explicitly: MinimalOpenAPI never enables it, and only this compilation can intercept the library's Map* calls.
+      scripts/smoke-test-class-library.sh native-without-library-rdg sets SmokeLibraryRequestDelegateGenerator=false
+      as the negative control (the native host then fails with MOA028).
+    -->
+    <EnableRequestDelegateGenerator Condition="'$(SmokeLibraryRequestDelegateGenerator)' != 'false'">true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
   <ItemGroup>

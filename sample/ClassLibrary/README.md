@@ -39,3 +39,18 @@ curl http://localhost:5000/openapi/billing.yaml   # authored documents, served f
 
 End-to-end coverage: `tests/MinimalOpenAPI.ClassLibrary.IntegrationTests` (project references) and
 `sample/ClassLibrarySmokeTest` (packed NuGet package).
+
+## Native AOT
+
+To publish the host with `<PublishAot>true</PublishAot>`, each library that **maps endpoints**
+(`Catalog`, `Billing`, `Inventory.Api`) must enable the Request Delegate Generator in its own project:
+
+```xml
+<EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+```
+
+The Request Delegate Generator only intercepts `Map*` calls compiled in the same project, and the host's
+`PublishAot` does not reach the libraries. MinimalOpenAPI never enables it for you. A native host that
+references a library without it fails with error `MOA028`, naming the library and the fix. A contracts-only
+library (`Inventory.Contracts`) needs nothing. [`sample/ClassLibrarySmokeTest`](../ClassLibrarySmokeTest)
+publishes this layout with Native AOT in CI.
