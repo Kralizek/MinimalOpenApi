@@ -1,0 +1,2 @@
+<!-- The smoke test supplies the exact packed version, outside central package management. -->
+<Project />

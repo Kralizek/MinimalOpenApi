@@ -1,0 +1,193 @@
+openapi: "3.0.3"
+info: { title: Package certification, version: "1" }
+paths:
+  /cert/items/{itemId}:
+    get:
+      operationId: getCertItem
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: color, in: query, required: true, schema: { $ref: "#/components/schemas/Color" } }
+        - { name: tags, in: query, schema: { type: array, items: { type: string } } }
+        - { name: X-Trace, in: header, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The bound values, echoed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itemId, color, tags, trace]
+                properties:
+                  itemId: { type: integer, format: int64 }
+                  color: { $ref: "#/components/schemas/Color" }
+                  tags: { type: array, items: { type: string } }
+                  trace: { type: string }
+        "404":
+          description: Unknown item.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ItemProblem" }
+  /cert/readings:
+    post:
+      operationId: recordReading
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [temperature, label]
+              properties:
+                temperature: { $ref: "#/components/schemas/Temperature" }
+                label: { type: string, maxLength: 8 }
+      responses:
+        "201":
+          description: The recorded reading.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reading" }
+  /cert/uploads:
+    post:
+      operationId: uploadCertFiles
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [meta, files]
+              properties:
+                meta:
+                  type: object
+                  required: [title]
+                  properties:
+                    title: { type: string, maxLength: 10 }
+                    rating: { type: integer, format: int32 }
+                files: { type: array, items: { type: string, format: binary } }
+                scores: { type: array, items: { type: integer, format: int32 } }
+                labels: { type: string }
+                color: { $ref: "#/components/schemas/Color" }
+      responses:
+        "200":
+          description: The bound form, summarised.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text: { type: string }
+  /cert/pets:
+    post:
+      operationId: createCertPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Pet" }
+      responses:
+        "201":
+          description: The created pet (allOf, nested read-only/write-only members, dictionaries).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pet" }
+  /cert/inventory:
+    get:
+      operationId: getCertInventory
+      responses:
+        "200":
+          description: A dictionary response.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { type: integer, format: int32 }
+  /cert/outcomes/{code}:
+    get:
+      operationId: getCertOutcome
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: integer, format: int32 } }
+      responses:
+        "200":
+          description: A file the handler returns.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Outcome" }
+        "202":
+          description: Accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Outcome" }
+        "204":
+          description: No content.
+        "404":
+          description: Unknown outcome.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ItemProblem" }
+        "409":
+          description: Conflict.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Outcome" }
+        "422":
+          description: Unprocessable, the seventh result type (tail-nested Results).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ItemProblem" }
+components:
+  schemas:
+    Color: { type: string, enum: [dark-red, light-blue] }
+    Temperature: { type: number, format: double }
+    ItemProblem:
+      type: object
+      required: [itemId]
+      properties:
+        itemId: { type: integer, format: int64 }
+    Reading:
+      type: object
+      required: [temperature, label, internalNote]
+      properties:
+        temperature: { $ref: "#/components/schemas/Temperature" }
+        label: { type: string }
+        internalNote: { type: string }
+    Outcome:
+      type: object
+      required: [code]
+      properties:
+        code: { type: integer, format: int32 }
+    PetBase:
+      type: object
+      required: [name]
+      properties:
+        id: { type: string, readOnly: true }
+        name: { type: string, maxLength: 12 }
+    Pet:
+      allOf:
+        - $ref: "#/components/schemas/PetBase"
+        - type: object
+          properties:
+            owner: { $ref: "#/components/schemas/Owner" }
+            labels:
+              type: object
+              additionalProperties: { type: string }
+            notes:
+              type: object
+              additionalProperties: { $ref: "#/components/schemas/Note" }
+    Owner:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        pin: { type: string, writeOnly: true }
+        since: { type: string, readOnly: true }
+    Note:
+      type: object
+      properties:
+        text: { type: string }
+        editedBy: { type: string, readOnly: true }

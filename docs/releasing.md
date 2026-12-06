@@ -78,6 +78,17 @@ Every workflow-driven release, including a dry run, performs the important relea
 
 The package-layout and downstream-consumption checks are MOA-specific release gates. They intentionally remain in this repository rather than in the shared GitHub Actions.
 
+To exercise an integrated 1.2 candidate locally, stage its package as the only `.nupkg` in `artifacts/` and run `bash scripts/test-packed-jit.sh`. This runs the packed consumer with JSON reflection disabled on .NET 10 and .NET 11, with RDG on and off and both framework validation modes. It uses a fresh NuGet cache and the HTTP assertions can also be run against another compatible host. It does not publish a package, trim, or compile the application natively.
+
+To inspect the generator pipeline with the same package, install SDKs 10.0.100, 10.0.404 and 11.0.100 and use a new output directory:
+
+```bash
+MINIMALOPENAPI_PROBE_PACKAGE=artifacts/MinimalOpenAPI.<version>.nupkg \
+  bash scripts/generator-orchestration-probe.sh artifacts/compiler-probe 10.0.100 10.0.404 11.0.100
+```
+
+The probe records the package checksum, compiler versions, MOA027, RDG interceptions and HTTP results. The SDK 10.0.100 consumer is a single-phase control; it builds and serves requests normally, but does not support generated reflection-free JSON contexts.
+
 ## Dry run
 
 Use **Actions → Release → Run workflow** and enable `dry_run` to validate a release candidate without publishing it.
