@@ -73,7 +73,7 @@ Depending on the task, inspect the relevant files before touching any code:
 | Task type | Files to read first |
 |-----------|---------------------|
 | Generator change | `docs/architecture.md` §2–§9, `src/MinimalOpenAPI/`, `tests/MinimalOpenAPI.Generator.Tests/` |
-| Runtime change | `docs/architecture.md` §4.2, `src/MinimalOpenAPI.Runtime/`, `tests/MinimalOpenAPI.Runtime.Tests/` |
+| Runtime change | `docs/architecture.md` §4.2, `src/MinimalOpenAPI/Runtime/`, `tests/MinimalOpenAPI.Runtime.Tests/` |
 | Parser change | `docs/architecture.md` §4.3–§4.5 and §10, `src/MinimalOpenAPI.Parser.Yaml/` or `.Json/` |
 | Type-mapping change | `docs/architecture.md` §7, `src/MinimalOpenAPI/TypeMapper.cs` |
 | Packaging / release | `docs/releasing.md`, `Directory.Build.props`, `Directory.Packages.props` |
@@ -150,7 +150,7 @@ bash scripts/smoke-test-class-library.sh
 - Also run `MinimalOpenAPI.IntegrationTests` to catch end-to-end regressions.
 - Run the smoke test (pack + build `sample/SmokeTest`) to confirm the packed NuGet artifact still works as a real downstream consumer would experience it.
 - If the handler-facing API of generated code changes (handler bases, their records and result wrappers, contracts, enums, unions), `MinimalOpenAPI.ConsumerTests` fails against `ApiBaseline/handler-facing-api.txt`. Treat that as a public API change: review it, then regenerate the baseline with `MINIMALOPENAPI_UPDATE_API_BASELINE=1 dotnet test tests/MinimalOpenAPI.ConsumerTests`. The baseline must be identical on every target framework and for every generator pipeline.
-- Diagnostics live in `MinimalOpenAPI.Generator`; the codes are `MOA001`–`MOA027` (see `docs/architecture.md` §8).
+- Generator diagnostics live under `src/MinimalOpenAPI/Diagnostics/`; see `docs/architecture.md` §8 for the shipped IDs and their meanings.
 
 ### Runtime changes
 - Cover the change with a new or updated test in `MinimalOpenAPI.Runtime.Tests`.

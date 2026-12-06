@@ -347,7 +347,7 @@ merely to reduce the union size.
 |---|---|
 | Documents | OpenAPI 3.0 and 3.1; YAML and JSON; multiple documents per project. |
 | Object schemas | Component and inline object records, nested inline objects, and inline objects used as array items. |
-| Composition | `allOf` object composition is flattened into one generated contract. A 3.0 `nullable: true` wrapper with only one `$ref` in `allOf`, or a 3.1 `anyOf` containing only one `$ref` and a `type: 'null'` branch, uses the referenced CLR type with nullability. `oneOf` is not treated as equivalent: an already nullable target could make null match both branches. |
+| Composition | `allOf` object composition is flattened into one generated contract. A 3.0 `nullable: true` wrapper with only one `$ref` in `allOf` is a supported compatibility convention, not a general reinterpretation of `allOf`. That wrapper, or a 3.1 `anyOf` containing only one `$ref` and a `type: 'null'` branch, uses the referenced CLR type with nullability. `oneOf` is not treated as equivalent: an already nullable target could make null match both branches. |
 | Schema unions | Supported `oneOf` and `anyOf` schemas generate native C# 15 unions for JSON payloads. |
 | Enums | String enums generate C# enums whose wire format is the document's values, in JSON, unions and route, query, header and form inputs; C# names and case variants are also read. Pure `$ref` aliases use the referenced enum type. See [Generated enums](docs/enums.md). |
 | Dictionaries | `additionalProperties` maps to `Dictionary<string, T>`. |
@@ -407,7 +407,7 @@ Use a generated union through its own type: convert from a case (`Pet pet = new 
 - An object alternative mapped to an existing CLR type with `<MinimalOpenApiType>` becomes that type in the union; it is still classified by the wire shape its schema declares. An enum alternative can be mapped to an existing enum that declares `[JsonConverter(typeof(JsonStringEnumConverter))]` (or a converter deriving from it) whose names match the schema's values; a converter registered only in the JSON options cannot be seen at build time. A union component that is itself mapped generates no union and needs no System.Text.Json 11 reference.
 - MOA025 reports unsupported shapes, including unions in parameters or multipart bodies, an enum next to string, number or other enum alternatives, mapped scalar alternatives, mapped enums without a string enum converter, a discriminator combined with scalar alternatives, nullable union schemas/cases, a union used directly as another union's case, and conflicting composition. See the [schema roadmap](docs/schema-feature-roadmap.md) for boundaries.
 
-Classification selects a CLR case; it is **not JSON Schema validation** and does not enforce `oneOf` exclusivity or `anyOf` match counts. The authored document and JSON wire shape are unchanged. Use reflection-based JSON metadata for generated unions: a `JsonSerializerContext` in the same compilation cannot see generated contracts, and trimming and Native AOT support for these contracts are not established.
+Classification selects a CLR case; it is **not JSON Schema validation** and does not enforce `oneOf` exclusivity or `anyOf` match counts. The authored document and JSON wire shape are unchanged. Two-phase generation supplies JSON metadata for generated unions; a single-phase build needs reflection-based metadata for generated types. Trimming and Native AOT are not supported.
 
 ## `readOnly` and `writeOnly`
 
@@ -454,7 +454,7 @@ Antiforgery, request-size limits, file validation, and storage policies remain a
 
 Compatible objects and collections mapped through `<MinimalOpenApiType>` bind using the authored multipart field names. MinimalOpenAPI constructs the mapped values through accessible constructors and assignable members, including nested mapped values. Optional settable members retain their initializers when omitted. A present mapped object must contain its required wire fields. The handler still receives the mapped CLR type; framework validation, when active, validates that type's own attributes.
 
-Unmapped array-of-object and dictionary form fields still report `MOA011`. If a mapped shape cannot be constructed field by field, the operation keeps ASP.NET Core's complex form mapper. This fallback uses CLR member names, not property-level `FromForm(Name)`, and a required mapped field is present only when at least one member binds. With two-phase generation, the fallback retains ASP.NET Core validation when `AddValidation()` is used, even with RDG enabled.
+Unmapped array-of-object and dictionary form fields still report `MOA011`. If a mapped shape cannot be constructed field by field, the operation keeps ASP.NET Core's complex form mapper. This fallback uses CLR member names, not property-level `FromForm(Name)`, and a required mapped field is present only when at least one member binds. It retains framework validation in two-phase builds, even with RDG enabled; the fallback itself still binds at runtime.
 
 ## Publishing authored schemas
 
@@ -532,7 +532,7 @@ On a compiler with Roslyn's pre-compilation source output (Roslyn 5.9 or later: 
 - **Before compilation**, everything that depends only on the contract: DTOs, generated enums and unions, handler and endpoint configuration base classes, and endpoint mapping. Other source generators see these types and calls, as if you had written them: the ASP.NET Core Request Delegate Generator (`EnableRequestDelegateGenerator`, on by default with `PublishAot`) intercepts the generated `Map*` calls, and the System.Text.Json source generator can see generated contracts.
 - **During compilation**, everything that depends on your code: handler discovery, DI registration, the document entry point and every `MOA` diagnostic.
 
-With two-phase generation, every project that generates a document's endpoints also gets a generated, internal `JsonSerializerContext` (`{SpecName}MinimalOpenApiJsonContext_{hash}`) of the document's JSON request and response payloads, including inline, problem, union and mapped types and the types they reach. The generated registration adds it to the HTTP JSON options, so the payloads use source-generated metadata on JIT as they would under Native AOT, with no JSON type list to maintain. It works with reflection-based serialization disabled (`JsonSerializerIsReflectionEnabledByDefault=false`).
+With two-phase generation, every project that generates a document's endpoints also gets a generated, internal `JsonSerializerContext` (`{SpecName}MinimalOpenApiJsonContext_{hash}`) of the document's JSON request and response payloads, including inline, problem, union and mapped types and the types they reach. The generated registration adds it to the HTTP JSON options, so JIT applications use source-generated metadata with no JSON type list to maintain. It works with reflection-based serialization disabled (`JsonSerializerIsReflectionEnabledByDefault=false`).
 
 The registration runs before your own `ConfigureHttpJsonOptions` calls, wherever they are made:
 
