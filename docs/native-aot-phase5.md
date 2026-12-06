@@ -274,6 +274,13 @@ the documented pattern: the library exposes an extension method calling `AddVali
 host calls it next to its own. Generated endpoints work with it unchanged, with and without RDG and
 natively. No custom validation framework and no reflection.
 
+Update (#168, maintainer decision): on .NET 11 with two-phase generation, each endpoint-generating
+compilation now gets one generated `AddValidation()` call that `AddMinimalOpenApi()` runs, emitted
+before compilation so the validation generator intercepts it with that assembly's resolver. .NET 11
+accepts several call sites, so consumer calls stay harmless. .NET 10 keeps the opt-in pattern above
+(warnings MOA031/MOA032). `MinimalOpenApiValidationRegistration=false` omits the generated call in the
+project that sets it only; referenced libraries keep theirs unless they set it themselves.
+
 Evidence: `sample/ClassLibrary` uses the pattern (`AddCatalogValidation()`, host `AddValidation()`).
 `MinimalOpenAPI.ClassLibrary.IntegrationTests` and the class-library smoke check the host's query
 parameter (`probe`, `maxLength: 8`) and the library's multipart field (`caption`, `maxLength: 20`).

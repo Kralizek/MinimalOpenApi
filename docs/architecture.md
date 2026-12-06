@@ -923,6 +923,13 @@ library's documents. Explicit consumer calls stay harmless (several call sites p
 validation generator with CS8785, so registration stays explicit, one `AddValidation()` per endpoint-mapping
 project (in a library, an extension method the host calls, for example `AddCatalogValidation()`).
 
+`MinimalOpenApiValidationRegistration` (a `CompilerVisibleProperty`, read into `Orchestration.ValidationRegistration`)
+set to `false` omits the registration source in that compilation; any other value or none keeps it. Nothing else
+changes: validation attributes and the `RequestValidationScanner` diagnostics are the same, and an explicit
+`AddValidation()` call in the project is intercepted as usual. Because the registration is per compilation, the
+property is assembly-local: a host that sets it still runs the module initializers of referenced libraries that
+did not, and each library opts out in its own project.
+
 The regular phase finds `AddValidation()` call sites semantically (invocations binding to
 `ValidationServiceCollectionExtensions.AddValidation` in the project's own sources) and, with
 `RequestValidationScanner`, whether the endpoint-generating documents have request inputs carrying generated
