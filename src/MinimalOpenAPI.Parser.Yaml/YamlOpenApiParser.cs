@@ -142,6 +142,8 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             Pattern = GetString(node, "pattern"),
             Minimum = GetNullableDouble(node, "minimum"),
             Maximum = GetNullableDouble(node, "maximum"),
+            MinimumLiteral = GetString(node, "minimum"),
+            MaximumLiteral = GetString(node, "maximum"),
             MinItems = GetNullableInt(node, "minItems"),
             MaxItems = GetNullableInt(node, "maxItems"),
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node),
@@ -235,7 +237,7 @@ public sealed class YamlOpenApiParser : IOpenApiParser
     // ── Operations ────────────────────────────────────────────────────────
 
     private static readonly string[] HttpMethods =
-        { "get", "post", "put", "patch", "delete", "head", "options" };
+        { "get", "post", "put", "patch", "delete", "head", "options", "trace" };
 
     private static List<OpenApiOperation> ExtractOperations(YamlMappingNode root)
     {

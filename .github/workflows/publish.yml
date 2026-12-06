@@ -118,6 +118,9 @@ jobs:
       - name: Test generated union endpoints against the packed package
         run: bash scripts/test-packed-unions.sh
 
+      - name: Test reflection-free JSON endpoints against the packed package
+        run: bash scripts/test-packed-reflection-free-json.sh
+
       - name: Restore package-consumption smoke test
         run: >-
           dotnet restore sample/SmokeTest/SmokeTest.csproj

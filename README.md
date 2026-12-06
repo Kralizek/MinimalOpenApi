@@ -390,6 +390,10 @@ Unions can also be inline in JSON request and response schemas, object propertie
 
 Use the .NET 11 SDK and C# 15 (`<LangVersion>15.0</LangVersion>` if not already selected). On `net11.0`, use the framework's System.Text.Json 11. On `net10.0`, add an explicit `System.Text.Json` 11 package reference to the application; MinimalOpenAPI supplies the compiler marker types for unions. If the union API is missing, MOA026 points to the OpenAPI file. Applications without schema unions don't need this additional reference.
 
+On `net10.0`, PolySharp sees MinimalOpenAPI's union markers with the default two-phase generation. With single-phase generation, both generators can emit `IUnion` and `UnionAttribute`, causing duplicate-type errors. If PolySharp (1.17.1 or later, with both markers enabled) supplies them, set `<MinimalOpenApiEmitUnionPolyfills>false</MinimalOpenApiEmitUnionPolyfills>` in that project. Leave the default unchanged unless another source supplies both markers. This setting does not disable other PolySharp features or change generated union declarations.
+
+For split `Contracts` and `Endpoints` projects, set the opt-out in the project that generates the union, not in the project that only consumes it. MinimalOpenAPI does not infer marker availability from a PolySharp package reference: PolySharp's settings and the compilation's existing types determine which markers it emits.
+
 Use a generated union through its own type: convert from a case (`Pet pet = new Dog { ... };`), read `Value`, and pattern-match on the cases (`pet switch { Dog d => ..., Cat c => ... }`). That code is the same on `net10.0` and `net11.0`. Don't depend on `System.Runtime.CompilerServices.IUnion`:
 
 - On `net11.0`, generated unions implement the framework's public `IUnion`.
@@ -507,7 +511,7 @@ Limitations:
 - Path parameters get no data annotations, so their constraints are not enforced.
 - Error keys are C# property names (for example `Name`, or `Details_Name` for the multipart field `details.name`), not the authored names, as for handwritten endpoints.
 - Only the keywords above are translated: `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `uniqueItems` and constraints on array items are not validated. MinimalOpenAPI is not a JSON Schema validator.
-- `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). `int64` bounds are checked as `double`, so bounds beyond 2^53 are approximate.
+- `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). Integer `minimum` and `maximum` are exact, including `int64` values beyond 2^53. Fractional integer bounds are rounded inward; if no value of the CLR type satisfies both bounds, validation rejects every supplied value. Generated validation uses `Int64RangeAttribute` for `int64` bounds and empty integer ranges, `StringLengthAttribute` for string lengths, and `CollectionLengthAttribute` for item counts. HTTP validation messages for these constraints may differ from earlier versions.
 - Length and pattern constraints of `uuid`, `date`, `date-time` and enum strings are not enforced: these bind `Guid`, date and enum types, not the submitted text.
 - A JSON or parameter property declared as a `$ref` to a constrained component (for example an array component with `maxItems`) does not take the component's constraints; multipart fields do.
 

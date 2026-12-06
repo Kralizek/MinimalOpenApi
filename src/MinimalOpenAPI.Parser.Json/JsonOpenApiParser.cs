@@ -149,6 +149,8 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             Pattern = GetString(node, "pattern"),
             Minimum = GetNullableDouble(node, "minimum"),
             Maximum = GetNullableDouble(node, "maximum"),
+            MinimumLiteral = GetNumericLiteral(node, "minimum"),
+            MaximumLiteral = GetNumericLiteral(node, "maximum"),
             MinItems = GetNullableInt(node, "minItems"),
             MaxItems = GetNullableInt(node, "maxItems"),
             AdditionalProperties = ExtractAdditionalPropertiesSchema(node),
@@ -242,7 +244,7 @@ public sealed class JsonOpenApiParser : IOpenApiParser
     // ── Operations ────────────────────────────────────────────────────────
 
     private static readonly string[] HttpMethods =
-        { "get", "post", "put", "patch", "delete", "head", "options" };
+        { "get", "post", "put", "patch", "delete", "head", "options", "trace" };
 
     private static List<OpenApiOperation> ExtractOperations(JsonObject root)
     {
@@ -610,6 +612,11 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             return null;
         return value.GetValueKind() == JsonValueKind.Number ? value.GetValue<double>() : null;
     }
+
+    private static string? GetNumericLiteral(JsonObject node, string key)
+        => node.TryGetPropertyValue(key, out var value) && value?.GetValueKind() == JsonValueKind.Number
+            ? value.ToJsonString()
+            : null;
 
     private static JsonObject? GetObject(JsonObject node, params string[] path)
     {

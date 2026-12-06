@@ -120,12 +120,20 @@ and is packed as the **`MinimalOpenAPI`** package.
 
 The project is multi-targeted:
 
-- `netstandard2.0` — builds the Roslyn analyzer DLL (required by the Roslyn host).
-  All parser and abstractions DLLs are bundled here under `analyzers/dotnet/cs/`
-  alongside the generator.
-- `net10.0` — builds the runtime DLL (`lib/net10.0/MinimalOpenAPI.dll`) which
-  contains the ASP.NET Core extension methods (`AddMinimalOpenApi`,
-  `MapMinimalOpenApiEndpoints`, `MapOpenApiSchemas`) and supporting types.
+- `netstandard2.0` — builds the Roslyn analyzer DLL from `MinimalOpenApiGenerator.cs`,
+  `Engine/`, `CodeGen/` and `Diagnostics/`. The parser and abstractions DLLs are
+  bundled under `analyzers/dotnet/cs/` alongside the generator.
+- `net10.0` / `net11.0` — build the runtime DLLs under `lib/` from `Runtime/` only.
+  They contain the ASP.NET Core extension methods (`AddMinimalOpenApi`,
+  `MapMinimalOpenApiEndpoints`, `MapOpenApiSchemas`) and supporting types, without
+  compiling generator code or referencing Roslyn or the parsers.
+
+Both builds retain the `MinimalOpenAPI` assembly name and the generated-file
+inspection path `MinimalOpenAPI/MinimalOpenAPI.Generator.MinimalOpenApiGenerator/`.
+The generator suites use `MinimalOpenAPI.Generator.TestAssembly`, which builds the
+same compiler sources against the same Roslyn floor as `MinimalOpenAPI.Generator`
+so a test process can load the runtime and generator side by side. The generator
+implementation is not a supported consumer API.
 
 A consumer only needs:
 
@@ -373,8 +381,9 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
 - JSON contexts: in the two-phase orchestration, when System.Text.Json is referenced, each document that
   generates endpoints gets `{SpecName}MinimalOpenApiJsonContext_{hash}` (`JsonContextGenerator`, a contract
   source) listing the payload types the endpoint mapping names (`EndpointMappingGenerator.GetJsonPayloadTypes`:
-  JSON request bodies, response bodies including problems, `HttpValidationProblemDetails` for multipart
-  bodies). The System.Text.Json generator names its files after the context's simple name and fails for every
+  JSON request bodies, response bodies including typed and untyped problems, and `HttpValidationProblemDetails`
+  for framework validation and multipart required-field checks). Problem results resolve their metadata from the
+  application's HTTP JSON options. The System.Text.Json generator names its files after the context's simple name and fails for every
   context of the compilation on a duplicate, so the name carries eight hex digits of the SHA-256 of
   `{RootNamespace}.{SpecName}`. Each entry has an explicit `TypeInfoPropertyName` derived from the full type
   name (SYSLIB1031 otherwise), except bare `System`/`System.Text.Json` types, which keep their simple name
@@ -891,6 +900,18 @@ single-phase generation.
 
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
+
+The JSON and YAML parsers retain authored numeric literals alongside the existing double accessors, and
+schema cloning preserves both. `allOf` compares bounds before converting them to CLR ranges: integer
+properties compare permitted integral bounds, while number properties compare exact decimal values.
+For `int32` and `int64`, the generator rounds fractional bounds inward and intersects them with the
+corresponding CLR range. It uses `Int64RangeAttribute` for `int64` and for an empty intersection, which
+rejects supplied values without treating `null` as required. `number` properties still use
+floating-point validation in the generated `Range` attribute.
+
+Generated strings use `StringLength`; array and multipart file counts use `CollectionLengthAttribute`
+without reflective `Count` lookup. Optional missing multipart collections still skip count validation.
+ASP.NET Core continues to own validation ordering and error serialization.
 
 ## 8. Diagnostics
 
