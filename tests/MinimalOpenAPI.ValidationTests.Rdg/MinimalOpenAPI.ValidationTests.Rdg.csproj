@@ -13,6 +13,8 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>MinimalOpenAPI.ValidationTests</RootNamespace>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <!-- The fallback endpoints deliberately exercise the unavailable validation reported by MOA036. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);MOA036</WarningsNotAsErrors>
     <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
   </PropertyGroup>
 
@@ -40,6 +42,9 @@
 
   <ItemGroup>
     <OpenApi Include="..\MinimalOpenAPI.ValidationTests\validation.yaml" Namespace="Validation" />
+    <MinimalOpenApiType Include="Profile" ClrType="MinimalOpenAPI.ValidationTests.ProfileCard" />
+    <MinimalOpenApiType Include="Line" ClrType="MinimalOpenAPI.ValidationTests.LineCard" />
+    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.ValidationTests.BadgeCard" />
   </ItemGroup>
 
 </Project>

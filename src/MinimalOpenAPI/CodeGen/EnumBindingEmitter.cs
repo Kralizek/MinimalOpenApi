@@ -88,24 +88,41 @@ internal sealed class EnumBindingEmitter
         var bindParameters = parameters.Any(static entry => entry.Binding is not null);
 
         // A multipart body is always bound field by field (see MultipartFormBinding).
+        var className = TypeMapper.ToPascalCase(operation.OperationId) + "EndpointBinding";
         MultipartFormBinding? form = null;
+        MultipartFormBinding? runtimeForm = null;
         if (TypeMapper.ShouldGenerateMultipartFormBody(operation.RequestBody))
         {
             var formRecords = MultipartFormModel.Create(
                 TypeMapper.GetInlineRequestBodyTypeName(), operation.RequestBody!.Schema!, directionality, schemas, [], _contractsNamespace);
-            form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped);
+            form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped,
+                directionality, _contractsNamespace, bindingClass: className);
+            // A form with a shape that needs the framework's complex form mapper binds all its mapped components with it.
+            if (form.Mode == MultipartBindingMode.Runtime && form.Nodes.Count > 0)
+            {
+                var cause = form.ComplexFields.ToArray();
+                form = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped, bindingClass: className)
+                {
+                    RuntimeCauseFields = cause,
+                };
+            }
+            // A form constructing mapped components falls back to the framework's complex form mapper when the
+            // regular phase finds that they cannot be constructed: both bindings are generated.
+            if (form.Mode == MultipartBindingMode.Constructed)
+                runtimeForm = new MultipartFormBinding(this, handlerType, formRecords, schemas, directionality.IsMapped, typePrefix: "Runtime", bindingClass: className);
         }
 
         if (path.Count == 0 && !bindParameters && form is null)
             return null;
 
         return new OperationBinding(
-            TypeMapper.ToPascalCase(operation.OperationId) + "EndpointBinding",
+            className,
             handlerType,
             operation.OperationId,
             path,
             bindParameters ? parameters.Select(static entry => (entry.Parameter, entry.Type, entry.Binding)).ToList() : null,
-            form);
+            form,
+            runtimeForm);
     }
 
     /// <summary>The adapter that binds a value of C# type <paramref name="type"/>, or <see langword="null"/> when it is not a generated enum.</summary>
@@ -158,7 +175,8 @@ internal sealed class OperationBinding
         string operationId,
         IReadOnlyDictionary<string, BindingType> path,
         IReadOnlyList<(OpenApiParameter Parameter, string Type, BindingType? Binding)>? parameters,
-        MultipartFormBinding? form)
+        MultipartFormBinding? form,
+        MultipartFormBinding? runtimeForm = null)
     {
         ClassName = className;
         _handlerType = handlerType;
@@ -166,10 +184,19 @@ internal sealed class OperationBinding
         _path = path;
         _parameters = parameters;
         Form = form;
+        RuntimeForm = runtimeForm;
     }
 
     /// <summary>The field-by-field binding of the multipart body, or <see langword="null"/> without one.</summary>
     public MultipartFormBinding? Form { get; }
+
+    /// <summary>
+    /// The complex form binding a <see cref="MultipartBindingMode.Constructed"/> form falls back to, or <see langword="null"/>.
+    /// </summary>
+    public MultipartFormBinding? RuntimeForm { get; }
+
+    /// <summary>The operation id.</summary>
+    public string OperationId => _operationId;
 
     /// <summary>The generated static class holding the operation's binding models.</summary>
     public string ClassName { get; }
@@ -196,7 +223,10 @@ internal sealed class OperationBinding
     public string ParametersType => $"{ContainerName}.{ClassName}.Parameters";
 
     /// <summary>The type of the bound multipart binding model.</summary>
-    public string FormType => $"{ContainerName}.{ClassName}.{TypeMapper.GetInlineRequestBodyTypeName()}";
+    public string FormType => $"{ContainerName}.{ClassName}.{Form?.RootTypeName ?? TypeMapper.GetInlineRequestBodyTypeName()}";
+
+    /// <summary>The type of the complex binding model a constructed form falls back to.</summary>
+    public string RuntimeFormType => $"{ContainerName}.{ClassName}.{RuntimeForm!.RootTypeName}";
 
     /// <summary>The expression projecting the bound <c>[AsParameters]</c> model <paramref name="variable"/> to the handler's record.</summary>
     public string ProjectParameters(string variable) => Project(variable, $"{_handlerType}.Parameters", nullable: false);
@@ -204,6 +234,11 @@ internal sealed class OperationBinding
     /// <summary>The expression projecting the bound multipart model <paramref name="variable"/> to the handler's record.</summary>
     public string ProjectForm(string variable) => Project(
         Form is { RequiresComplexBinding: true } ? $"({variable} ?? new {FormType}())" : variable,
+        $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
+
+    /// <summary>The expression projecting the bound complex fallback model <paramref name="variable"/> to the handler's record.</summary>
+    public string ProjectRuntimeForm(string variable) => Project(
+        $"({variable} ?? new {RuntimeFormType}())",
         $"{_handlerType}.{TypeMapper.GetInlineRequestBodyTypeName()}", nullable: false);
 
     // Binding models implement IHandlerArgument<T>.ToHandlerArgument explicitly: their properties are named
@@ -254,6 +289,12 @@ internal sealed class OperationBinding
             if (!first)
                 sb.AppendLine();
             Form.Emit(sb);
+        }
+
+        if (RuntimeForm is not null)
+        {
+            sb.AppendLine();
+            RuntimeForm.Emit(sb);
         }
 
         sb.AppendLine("    }");

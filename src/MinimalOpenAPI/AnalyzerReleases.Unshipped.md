@@ -12,3 +12,4 @@ MOA024 | MinimalOpenAPI | Error | Unresolved CLR type
 MOA025 | MinimalOpenAPI | Error | Unsupported schema union
 MOA026 | MinimalOpenAPI | Error | Schema unions require System.Text.Json 11
 MOA027 | MinimalOpenAPI | Warning | Generated endpoints are not visible to other source generators
+MOA036 | MinimalOpenAPI | Warning | Framework validation is unavailable for a multipart fallback

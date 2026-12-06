@@ -26,13 +26,38 @@ internal static class MultipartRequiredFieldsFilterEmitter
     /// <summary>Name of the generated helper that tests whether a form field has an empty value.</summary>
     public const string HasEmptyValueHelperName = "HasEmptyFormValue";
 
-    public static void Emit(StringBuilder sb, string endpointVariable, MultipartFormBinding form, string formType)
+    /// <summary>
+    /// Emits the filter of <paramref name="form"/>; with <paramref name="runtimeCondition"/>, the filter of the complex
+    /// <paramref name="runtimeForm"/> binding when the condition holds, and of <paramref name="form"/> otherwise.
+    /// </summary>
+    public static void Emit(StringBuilder sb, string endpointVariable, MultipartFormBinding form, string formType,
+        MultipartFormBinding? runtimeForm = null, string? runtimeFormType = null, string? runtimeCondition = null)
+    {
+        sb.AppendLine();
+        sb.AppendLine("        // Enforce the OpenAPI 'required' list of the multipart form; ASP.NET Core form binding does not.");
+        if (runtimeCondition is null)
+        {
+            EmitFilter(sb, endpointVariable, form, formType);
+        }
+        else
+        {
+            sb.AppendLine($"        if ({runtimeCondition})");
+            EmitFilter(sb, endpointVariable, runtimeForm!, runtimeFormType!);
+            sb.AppendLine("        else");
+            EmitFilter(sb, endpointVariable, form, formType);
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("        // The Request Delegate Generator answers a form request that failed antiforgery validation with a 500");
+        sb.AppendLine("        // (dotnet/aspnetcore#58441); reject it with a 400, as the runtime binder does.");
+        sb.AppendLine($"        ((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder){endpointVariable}).Finally({RejectInvalidAntiforgeryHelperName});");
+    }
+
+    private static void EmitFilter(StringBuilder sb, string endpointVariable, MultipartFormBinding form, string formType)
     {
         var checks = new StringBuilder();
         AppendChecks(checks, form, form.Root, prefix: string.Empty, access: "bound?.", indent: "            ");
 
-        sb.AppendLine();
-        sb.AppendLine("        // Enforce the OpenAPI 'required' list of the multipart form; ASP.NET Core form binding does not.");
         sb.AppendLine($"        global::Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter({endpointVariable}, static async (context, next) =>");
         sb.AppendLine("        {");
         sb.AppendLine("            if (!context.HttpContext.Request.HasFormContentType)");
@@ -62,10 +87,6 @@ internal static class MultipartRequiredFieldsFilterEmitter
         sb.AppendLine();
         sb.AppendLine("            return await next(context);");
         sb.AppendLine("        });");
-        sb.AppendLine();
-        sb.AppendLine("        // The Request Delegate Generator answers a form request that failed antiforgery validation with a 500");
-        sb.AppendLine("        // (dotnet/aspnetcore#58441); reject it with a 400, as the runtime binder does.");
-        sb.AppendLine($"        ((global::Microsoft.AspNetCore.Builder.IEndpointConventionBuilder){endpointVariable}).Finally({RejectInvalidAntiforgeryHelperName});");
     }
 
     /// <summary>Name of the generated helper that rejects form requests that failed antiforgery validation.</summary>
@@ -163,7 +184,62 @@ internal static class MultipartRequiredFieldsFilterEmitter
                 continue;
             }
 
+            if (form.NodeAt(fieldName) is { } node)
+            {
+                // A mapped component bound field by field is present when one of its fields is. Its schema's required
+                // properties are then enforced as wire fields, like those of a generated record; the consumer type's
+                // own validation (AddValidation()) is separate.
+                if (field.IsRequired)
+                    AppendCheck(sb, indent, "!" + form.Presence(node, "form"), required);
+                AppendNodeChecks(sb, form, node, indent);
+                continue;
+            }
+
             var leaf = form.LeafAt(fieldName);
+            AppendLeafChecks(sb, leaf, field, fieldName, literal, required, access, indent);
+        }
+    }
+
+    // The fields of a mapped component, checked when the form contains it: required properties (recursing into
+    // nested mapped components that are present), and values the binder would misread (empty and repeated values).
+    private static void AppendNodeChecks(StringBuilder sb, MultipartFormBinding form, MappedNode node, string indent)
+    {
+        if (node.Items is { } items)
+        {
+            AppendLeafChecks(sb, items, items.Field with { IsRequired = false }, node.Path, Literal(node.Path), string.Empty, string.Empty, indent);
+            return;
+        }
+
+        var inner = indent + "    ";
+        var checks = new StringBuilder();
+        foreach (var member in node.Members)
+        {
+            var path = node.Path + "." + member.Name;
+            var literal = Literal(path);
+            var required = $"errors[{literal}] = new[] {{ {Literal($"The {path} field is required.")} }};";
+            if (form.NodeAt(path) is { } nested)
+            {
+                if (member.IsRequired)
+                    AppendCheck(checks, inner, "!" + form.Presence(nested, "form"), required);
+                AppendNodeChecks(checks, form, nested, inner);
+            }
+            else
+            {
+                AppendLeafChecks(checks, form.LeafAt(path), member, path, literal, required, string.Empty, inner);
+            }
+        }
+
+        if (checks.Length == 0)
+            return;
+        sb.AppendLine($"{indent}if ({form.Presence(node, "form")})");
+        sb.AppendLine($"{indent}{{");
+        sb.Append(checks);
+        sb.AppendLine($"{indent}}}");
+    }
+
+    private static void AppendLeafChecks(StringBuilder sb, MultipartFormBinding.Leaf leaf, MultipartFormField field, string fieldName, string literal, string required, string access, string indent)
+    {
+        {
             var hasEmpty = $"{HasEmptyValueHelperName}(form, {literal})";
             switch (leaf.Kind)
             {

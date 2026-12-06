@@ -108,6 +108,8 @@ public sealed class MultipartEndpointTests
     [TestCase("/forms/all")]
     [TestCase("/forms/optional")]
     [TestCase("/forms/enums")]
+    // Mapped components constructed field by field (#128).
+    [TestCase("/forms/constructed")]
     public void GeneratedMultipartMapping_IsInterceptedByTheRequestDelegateGenerator(string path)
     {
         var endpoint = _host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -127,12 +129,15 @@ public sealed class MultipartEndpointTests
         Assert.That(IsGenerated(inner), Is.EqualTo(GeneratedMappingsIntercepted), inner.Method.DeclaringType?.FullName);
     }
 
-    [Test]
-    public void MappedMultipartMapping_UsesTheRuntimeBinder()
+    // Arrays of mapped objects, and mapped types that cannot be constructed from their schema, keep the framework's
+    // complex form mapper: mapped in the regular phase, where the Request Delegate Generator does not see it.
+    [TestCase("/forms/mapped")]
+    [TestCase("/forms/fallback")]
+    public void MappedMultipartMapping_UsesTheRuntimeBinder(string path)
     {
         var endpoint = _host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
-            .Single(e => e.RoutePattern.RawText == "/forms/mapped");
+            .Single(e => e.RoutePattern.RawText == path);
         var inner = (Delegate)endpoint.RequestDelegate!.Target!.GetType()
             .GetField("inner", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
             .GetValue(endpoint.RequestDelegate.Target)!;
