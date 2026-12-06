@@ -850,16 +850,19 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
-An operation containing an opaque mapped complex CLR field (an object, or a collection such as a
-`List<int>` subclass mapped to an array component) instead keeps complex `[FromForm]` binding
-of a recursive binding model, with the same enum adapters and handler projection as before. Complex
-objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
-compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
-scalar `ContainsKey` presence test. A required mapped field is present when the complex mapper created
-it (one of its members bound), not when a key with its prefix was posted. It retains CLR-name binding
-and the framework's `RDG003` warning;
-these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
-the OpenAPI schema.
+For a mapped object or collection, early generation still plans transport leaves from the OpenAPI
+document. Regular generation inspects the mapped CLR type, including types from a referenced Contracts
+project, and emits the partial construction methods. Supported shapes use matching constructors,
+property initializers or setters, and arrays or compatible `Add` methods for primitive collections.
+Each mapped occurrence is cached on the request's binding model. Construction checks the required
+wire fields and invalid scalar occurrences recursively, so framework validation or a group filter
+reading `GetHandlerArgument<T>()` before the required-field filter does not construct invalid data.
+
+When this plan is unavailable, the operation keeps complex `[FromForm]` binding of a recursive
+binding model, preserving indexed arrays and enum projection without placing complex leaves in
+`[AsParameters]`. This fallback binds by CLR member name. Without RDG its mapping remains visible to
+the validation generator. With RDG it moves to regular generation; the early binding models are
+explicitly marked with ASP.NET Core's `ValidatableType` so the framework can still validate them.
 
 Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
 (the inline object of a component referenced under two names), and each occurrence binds its own values.

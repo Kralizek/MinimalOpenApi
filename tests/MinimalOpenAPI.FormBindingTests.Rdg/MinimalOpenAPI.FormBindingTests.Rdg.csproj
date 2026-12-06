@@ -15,9 +15,6 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>MinimalOpenAPI.FormBindingTests</RootNamespace>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-    <!-- The mapped-object operation intentionally keeps complex form binding (RDG003). Keep the warning
-         visible; interception tests ensure the other multipart operations still use generated delegates. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);RDG003</WarningsNotAsErrors>
     <DefineConstants>$(DefineConstants);MOA_RDG</DefineConstants>
   </PropertyGroup>
 
@@ -42,6 +39,10 @@
   <ItemGroup>
     <OpenApi Include="..\MinimalOpenAPI.FormBindingTests\multipart.yaml" Namespace="Multipart" />
     <MinimalOpenApiType Include="Address" ClrType="MinimalOpenAPI.FormBindingTests.PostalAddress" />
+    <MinimalOpenApiType Include="HomeAddress" ClrType="MinimalOpenAPI.FormBindingTests.PostalAddress" />
+    <MinimalOpenApiType Include="Contact" ClrType="MinimalOpenAPI.FormBindingTests.ContactCard" />
+    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.FormBindingTests.Badge" />
+    <MinimalOpenApiType Include="NumberList" ClrType="MinimalOpenAPI.FormBindingTests.NumberList" />
   </ItemGroup>
 
 </Project>

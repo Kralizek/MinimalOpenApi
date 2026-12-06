@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using System.Text.RegularExpressions;
 
 using MinimalOpenAPI.Abstractions.Models;
@@ -20,6 +21,18 @@ namespace MinimalOpenAPI.Generator.CodeGen;
 /// </remarks>
 internal static class ValidationAttributeEmitter
 {
+    public static void MarkValidatableType(StringBuilder sb)
+    {
+        // ASP0029: experimental in .NET 10. ASP0037: these generated models are emitted before validation generation.
+        sb.AppendLine("#pragma warning disable ASP0029, ASP0037");
+        sb.AppendLine("#if NET10_0_OR_GREATER");
+        sb.AppendLine("        [global::Microsoft.Extensions.Validation.ValidatableType]");
+        sb.AppendLine("#endif");
+    }
+
+    public static void RestoreValidatableTypeWarnings(StringBuilder sb)
+        => sb.AppendLine("#pragma warning restore ASP0029, ASP0037");
+
     /// <summary>
     /// Returns attribute strings for all applicable validation constraints
     /// on <paramref name="schema"/>.

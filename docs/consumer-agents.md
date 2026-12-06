@@ -380,7 +380,7 @@ The following are limitations of MinimalOpenAPI's generator, **not** invalid Ope
 - **OpenAPI 2.0:** not supported; use OpenAPI 3.0 or 3.1.
 - **Request media types:** JSON and multipart are supported; other media types are deferred. Multiple request media types are limited, with JSON preferred where JSON and multipart coexist.
 - **Response media types:** non-JSON text and multiple response media types are not generated; a response whose media types are all unsupported reports MOA018.
-- **Multipart form shapes:** arrays of objects and dictionaries are unsupported (MOA011), unlike JSON inline object arrays.
+- **Multipart form shapes:** unmapped arrays of objects and dictionaries are unsupported (MOA011), unlike JSON inline object arrays. Compatible mapped objects and collections bind by authored field name. Other mapped shapes keep ASP.NET Core's CLR-name form mapper and retain framework validation in two-phase generation with or without RDG.
 - **Parameter serialization:** `style` and `explode` configuration is not generated.
 - **Response headers:** not generated as typed response contracts.
 - **DTO property `default`:** not generated; supported operation parameter defaults are generated.

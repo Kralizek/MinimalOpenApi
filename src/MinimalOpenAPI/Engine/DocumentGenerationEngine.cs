@@ -802,13 +802,24 @@ internal static class DocumentGenerationEngine
         output.AddSource(InfrastructureHintName(input.SpecName, "JsonContext"), JsonContextGenerator.Generate(input.RootNamespace, input.SpecName, context.PayloadTypes));
     }
 
-    /// <summary>Emits the endpoint mapping of a document.</summary>
-    internal static void EmitEndpointMapping(GenerationOutput output, DocumentPlan plan)
+    /// <summary>
+    /// Emits the endpoint mapping of a document; with <paramref name="shapes"/> (the regular phase), also the
+    /// implementation of its partial methods. Returns the operations bound by the framework's complex form mapper.
+    /// </summary>
+    internal static EndpointMappingGenerator.Result PlanEndpointMapping(
+        DocumentPlan plan, IReadOnlyDictionary<string, ClrConstructionShape>? shapes, bool mapRuntimeFormsEarly, bool twoPhase)
     {
         var input = plan.Input;
-        var mappingSource = EndpointMappingGenerator.Generate(plan.Operations, input.RootNamespace, input.SpecName, plan.Directionality,
-            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis);
-        output.AddSource(InfrastructureHintName(input.SpecName, "EndpointMapping"), mappingSource);
+        return EndpointMappingGenerator.Generate(plan.Operations, input.RootNamespace, input.SpecName, plan.Directionality,
+            input.Document.Schemas, plan.ContractsNamespace, plan.UnionAnalysis, shapes, mapRuntimeFormsEarly, twoPhase);
+    }
+
+    internal static void EmitEndpointMapping(GenerationOutput output, DocumentPlan plan, EndpointMappingGenerator.Result mapping)
+    {
+        var specName = plan.Input.SpecName;
+        output.AddSource(InfrastructureHintName(specName, "EndpointMapping"), mapping.Mapping);
+        if (mapping.Construction is not null)
+            output.AddSource(InfrastructureHintName(specName, "MappedForms"), mapping.Construction, GeneratedSourceKind.Registration);
     }
 
     internal static bool TryParseGenerationLayers(string? value, out GenerationLayers layers)

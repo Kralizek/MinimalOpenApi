@@ -256,7 +256,7 @@ public class TypeMappingObjectTests
     }
 
     [Test]
-    public void MultipartFields_OfAMappedScalarCollection_UseTheComplexFormMapper()
+    public void MultipartFields_OfAConstructibleMappedScalarCollection_BindElementsAndConstructTheCollection()
     {
         const string contract = """
             openapi: "3.0.0"
@@ -283,13 +283,13 @@ public class TypeMappingObjectTests
             "namespace Domain { public sealed class ScoreList : System.Collections.Generic.List<int> { } }",
             [("openapi.yaml", contract)], rootNamespace: "Test", specNameOverride: "Scores",
             typeMappings: [(null, "ScoreList", "Domain.ScoreList")]);
-        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "Scores.EndpointMapping.g.cs");
+        var construction = GeneratorTestHelper.GetGeneratedSource(result, "Scores.MappedForms.g.cs");
 
         Assert.Multiple(() =>
         {
             Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
-            Assert.That(mapping, Does.Contain("[global::Microsoft.AspNetCore.Mvc.FromForm] MinimalOpenApiEndpointBindings.UploadScoresEndpointBinding.Request request"),
-                "a mapped collection is not a scalar array the binder can parse inside [AsParameters]");
+            Assert.That(construction, Does.Contain("UseRuntimeBindingUploadScoresEndpointBinding() => false;"));
+            Assert.That(construction, Does.Contain("new global::Domain.ScoreList()"));
         });
     }
 

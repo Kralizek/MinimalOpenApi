@@ -311,7 +311,9 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
             var output = GenerateAll(documents, classes, duplicates, pipeline.Right, isLibrary, referenced, input.Right.Right,
                 supportsJsonUnions, includeRegistration: true, emitJsonContexts: mode.TwoPhase && hasJsonContexts,
-                emitUnionPolyfills: mode.EmitUnionPolyfills);
+                emitUnionPolyfills: mode.EmitUnionPolyfills,
+                mapRuntimeFormsEarly: !mode.RequestsRequestDelegateGenerator,
+                twoPhase: mode.TwoPhase);
 
             if (!mode.TwoPhase)
             {
@@ -356,17 +358,18 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
             .Combine(duplicateSpecNames)
             .Combine(handlers.Collect())
             .Combine(referencedContracts.Combine(typeMappings).Combine(supportsJsonUnions.Combine(hasJsonSerializerContext)))
-            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.EmitUnionPolyfills, mode.ValidationRegistration)))
+            .Combine(orchestration.Select(static (mode, _) => (mode.TwoPhase, mode.EmitUnionPolyfills, mode.ValidationRegistration, MapRuntimeFormsEarly: !mode.RequestsRequestDelegateGenerator)))
             .Combine(rootNamespace);
 
         PreCompilationSupport.TryRegister(context, input, static (addSource, pair) =>
         {
-            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, emitUnionPolyfills, validationRegistration)), _) = pair;
+            var (((((documents, duplicates), handlerItems), ((referenced, mappings), (unions, hasJsonContexts))), (twoPhase, emitUnionPolyfills, validationRegistration, mapRuntimeFormsEarly)), _) = pair;
             if (!twoPhase)
                 return;
 
             var output = GenerateAll(documents, [], duplicates, handlerItems, isLibrary: false, referenced, mappings, unions,
-                includeRegistration: false, emitJsonContexts: hasJsonContexts, emitUnionPolyfills: emitUnionPolyfills);
+                includeRegistration: false, emitJsonContexts: hasJsonContexts, emitUnionPolyfills: emitUnionPolyfills,
+                mapRuntimeFormsEarly: mapRuntimeFormsEarly, twoPhase: twoPhase);
             output.AddSourcesTo(addSource, GeneratedSourceKind.Contract);
             if (validationRegistration && output.Sources.Any(static source => source.HintName.EndsWith(".EndpointMapping.g.cs", StringComparison.Ordinal)))
                 addSource(ValidationRegistrationHintName, ValidationRegistrationSource);
@@ -389,17 +392,36 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         bool supportsJsonUnions,
         bool includeRegistration,
         bool emitJsonContexts,
-        bool emitUnionPolyfills)
+        bool emitUnionPolyfills,
+        bool mapRuntimeFormsEarly,
+        bool twoPhase)
     {
         var output = new GenerationOutput();
         var resolved = DocumentGenerationEngine.ResolveHandlerResponses(output, documents, handlerItems);
         var mappedTypes = DocumentGenerationEngine.ResolveTypeMappings(output, documents, typeMappings);
+        Dictionary<string, ClrConstructionShape>? shapes = null;
+        if (includeRegistration)
+        {
+            shapes = new Dictionary<string, ClrConstructionShape>(StringComparer.Ordinal);
+            foreach (var mapping in typeMappings.Items)
+            {
+                if (mapping is { Type: { } type, Construction: { } construction } && !shapes.ContainsKey(type.TypeName))
+                    shapes[type.TypeName] = construction;
+            }
+
+            foreach (var shape in referenced.MappedShapes)
+            {
+                if (!shapes.ContainsKey(shape.TypeName))
+                    shapes[shape.TypeName] = shape;
+            }
+        }
+
         var needsUnionPolyfills = false;
         foreach (var document in documents)
         {
             needsUnionPolyfills |= GenerateDocument(output, document, classes, duplicates, resolved, isLibrary, referenced,
                 mappedTypes.TryGetValue(document.Path, out var mapped) ? mapped : DocumentGenerationEngine.NoMappedTypes,
-                supportsJsonUnions, includeRegistration, emitJsonContexts);
+                supportsJsonUnions, includeRegistration, emitJsonContexts, shapes, mapRuntimeFormsEarly, twoPhase);
         }
 
         if (emitUnionPolyfills && needsUnionPolyfills)
@@ -446,7 +468,10 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
         IReadOnlyDictionary<string, MappedClrType> mappedTypes,
         bool supportsJsonUnions,
         bool includeRegistration,
-        bool emitJsonContexts)
+        bool emitJsonContexts,
+        IReadOnlyDictionary<string, ClrConstructionShape>? shapes,
+        bool mapRuntimeFormsEarly,
+        bool twoPhase)
     {
         if (!DocumentGenerationEngine.TryCreateGenerationInput(output, parsed, duplicatesBySpecName, out var input))
             return false;
@@ -465,9 +490,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
 
         var jsonContext = emitJsonContexts ? DocumentGenerationEngine.PlanJsonContext(plan) : null;
         DocumentGenerationEngine.EmitOperations(output, plan);
+        var mapping = DocumentGenerationEngine.PlanEndpointMapping(plan, shapes, mapRuntimeFormsEarly, twoPhase);
+
         if (includeRegistration)
             HandlerRegistration.Emit(output, plan, classes, isLibrary, jsonContext);
-        DocumentGenerationEngine.EmitEndpointMapping(output, plan);
+        DocumentGenerationEngine.EmitEndpointMapping(output, plan, mapping);
         if (jsonContext is not null)
             DocumentGenerationEngine.EmitJsonContext(output, plan, jsonContext);
         return hasUnionTypes;
