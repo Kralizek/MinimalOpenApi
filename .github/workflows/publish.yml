@@ -94,10 +94,14 @@ jobs:
           CHANGELOG_NOTES: ${{ steps.changelog.outputs['notes-file'] }}
         run: bash .github/workflows/scripts/compose-release-notes.sh "$VERSION" "$CHANGELOG_NOTES" "$RUNNER_TEMP/release-notes.md"
 
-      - name: Setup .NET 10 runtime
+      - name: Setup .NET 10 runtime and compiler probes
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.100
+            10.0.404
+            10.0.x
+            11.0.100
 
       - name: Build and test
         uses: Kralizek/github-actions/actions/dotnet-build@v0.8
@@ -134,6 +138,30 @@ jobs:
       - name: Test generated union endpoints against the packed package
         run: bash scripts/test-packed-unions.sh
 
+      - name: Test reflection-free JSON endpoints against the packed package
+        run: bash scripts/test-packed-reflection-free-json.sh
+
+      - name: Certify the packed JIT consumer matrix
+        id: jit
+        env:
+          MINIMALOPENAPI_JIT_EVIDENCE_DIR: ${{ runner.temp }}/jit-certification
+        run: bash scripts/test-packed-jit.sh
+
+      - name: Upload failing JIT certification evidence
+        if: failure() && steps.jit.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: jit-certification-failure
+          path: ${{ runner.temp }}/jit-certification
+          if-no-files-found: warn
+
+      - name: Verify packed generator orchestration across SDKs
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          export MINIMALOPENAPI_PROBE_PACKAGE="artifacts/MinimalOpenAPI.$EXPECTED_VERSION.nupkg"
+          bash scripts/generator-orchestration-probe.sh "$RUNNER_TEMP/compiler-probe" 10.0.100 10.0.404 11.0.100
+
       - name: Test packed smoke consumers and published schema
         env:
           EXPECTED_VERSION: ${{ steps.version.outputs.version }}
@@ -141,6 +169,9 @@ jobs:
 
       - name: Compile unchanged v1.1.0 consumers against the packed package
         run: bash scripts/test-packed-compatibility.sh
+
+      - name: Validation registration opt-out (host, library and both)
+        run: bash scripts/test-validation-registration.sh Release
 
       - name: Verify staged package hashes after validation
         working-directory: artifacts

@@ -21,7 +21,8 @@ internal sealed class TestHost : IAsyncDisposable
     public static async Task<TestHost> StartAsync(
         Action<WebApplicationBuilder>? configureBuilder = null,
         Action<WebApplication>? configureApp = null,
-        HttpMessageHandler? handler = null)
+        HttpMessageHandler? handler = null,
+        Action<RouteGroupBuilder>? configureEndpoints = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -31,7 +32,8 @@ internal sealed class TestHost : IAsyncDisposable
 
         var app = builder.Build();
         configureApp?.Invoke(app);
-        app.MapMinimalOpenApiEndpoints();
+        var endpoints = app.MapMinimalOpenApiEndpoints();
+        configureEndpoints?.Invoke(endpoints);
 
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>()

@@ -203,7 +203,16 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnresolvedSchemaReference = new(
         id: "MOA017",
         title: "Unresolved or unsupported schema reference",
-        messageFormat: "Schema reference '{0}' in '{1}' could not be resolved. MinimalOpenAPI supports only references to schemas declared in the same document under components/schemas; external and remote schema references are not supported.",
+        messageFormat: "Schema reference '{0}' in '{1}' could not be resolved. {2}.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    /// <summary>A referenced parameter default cannot be emitted as its generated CLR type.</summary>
+    public static readonly DiagnosticDescriptor UnsupportedReferencedParameterDefault = new(
+        id: "MOA034",
+        title: "Unsupported referenced parameter default",
+        messageFormat: "Default for parameter '{0}' of operation '{1}' in '{2}' is invalid or unsupported: {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -257,4 +266,38 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor ValidationNotRegistered = new(
+        id: "MOA031",
+        title: "Generated endpoints are not registered for validation",
+        messageFormat: "The endpoints generated from '{0}' have request inputs with generated validation attributes, but no AddValidation() call site was found in this project. On .NET 10, call builder.Services.AddValidation() in this project; in a class library, put the call in an extension method that the host invokes. Static call-site discovery does not verify that a call executes. On .NET 11 and later MinimalOpenAPI registers validation itself. Suppress this warning if the constraints are intentionally not enforced.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor MultipleValidationRegistrations = new(
+        id: "MOA032",
+        title: "Several AddValidation() call sites in one project",
+        messageFormat: "This project has {0} AddValidation() call sites. On .NET 10, ASP.NET Core's validation generator fails for a project with more than one call site (warning CS8785), regardless of which calls execute, and then validates none of this project's endpoints, including the endpoints generated from '{1}'. Keep a single AddValidation() call site in this project.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SinglePhaseValidationNotApplied = new(
+        id: "MOA033",
+        title: "Generated endpoints are not validated in single-phase generation",
+        messageFormat: "This project has an AddValidation() call site, but MinimalOpenAPI generated its code in a single phase because {0}, so ASP.NET Core's validation generator cannot see the endpoints generated from '{1}' and does not validate their request inputs. Build with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later) and without setting MinimalOpenApiPreCompilation to false. Registering validation again does not change this.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    /// <summary>A cookie schema has no supported scalar representation.</summary>
+    public static readonly DiagnosticDescriptor UnsupportedCookieParameter = new(
+        id: "MOA035",
+        title: "Unsupported cookie parameter schema",
+        messageFormat: "Cookie parameter '{0}' in operation '{1}' must use a supported scalar schema or a mapped CLR type with public static bool TryParse(string, IFormatProvider, out T)",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
 }

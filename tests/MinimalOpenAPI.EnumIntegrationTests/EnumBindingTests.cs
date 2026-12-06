@@ -45,6 +45,7 @@ public sealed class EnumBindingTests
     [TestCase("", "q", "null")]
     [TestCase("qs=delivered&qs=InTransit", "qs", """["delivered","in-transit"]""")]
     [TestCase("n=1", "n", "\"1\"")]
+    [TestCase("", "n", "\"10\"")]
     [TestCase("n=10", "n", "\"10\"")]
     [TestCase("n=Value2", "n", "\"2\"")]
     [TestCase("e=", "e", "\"\"")]
@@ -61,11 +62,16 @@ public sealed class EnumBindingTests
     [TestCase("q=0")]
     [TestCase("q=1")]
     [TestCase("q=")]
+    [TestCase("q=&q=")]
+    [TestCase("q=delivered&q=")]
+    [TestCase("q=&q=delivered")]
     [TestCase("q=unknown")]
     [TestCase("q=Delivered,InTransit")]
     [TestCase("qs=delivered&qs=0")]
+    [TestCase("qs=delivered&qs=")]
     [TestCase("n=0")]
     [TestCase("n=3")]
+    [TestCase("n=")]
     public async Task Invalid_query_parameters_are_bad_requests(string query)
         => await AssertStatusAsync($"/binding/delivered?{query}", HttpStatusCode.BadRequest);
 
@@ -77,6 +83,31 @@ public sealed class EnumBindingTests
         var echo = await GetEchoAsync("/binding/delivered", request => request.Headers.Add("X-State", header));
 
         Assert.That(echo["header"]!.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [TestCase(null, "10")]
+    [TestCase("2", "2")]
+    public async Task Referenced_header_default_is_used_only_when_the_header_is_missing(string? header, string expected)
+    {
+        var echo = await GetEchoAsync("/binding/delivered", request =>
+        {
+            if (header is not null)
+                request.Headers.Add("X-Code", header);
+        });
+
+        Assert.That(echo["headerCode"]!.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [TestCase("0")]
+    [TestCase("")]
+    public async Task Invalid_header_value_does_not_fall_back_to_its_referenced_default(string value)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
+        request.Headers.Add("X-Code", value);
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
     [Test]
@@ -93,6 +124,7 @@ public sealed class EnumBindingTests
 
     [TestCase("0")]
     [TestCase("unknown")]
+    [TestCase("")]
     public async Task Invalid_header_parameters_are_bad_requests(string header)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
@@ -103,13 +135,86 @@ public sealed class EnumBindingTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
     }
 
-    [Test]
-    public async Task Cookie_parameters_keep_binding_from_the_query_by_property_name()
+    [TestCase("", "")]
+    [TestCase("delivered", "")]
+    [TestCase("", "delivered")]
+    public async Task Repeated_scalar_headers_with_empty_values_are_rejected(string first, string second)
     {
-        // A pre-existing limitation, unchanged: cookie parameters have no binding attribute.
-        var echo = await GetEchoAsync("/binding/delivered?SessionState=InTransit", request => request.Headers.Add("Cookie", "session-state=delivered"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
+        request.Headers.Add("X-State", [first, second]);
+        using var response = await _host.Client.SendAsync(request);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
 
-        Assert.That(echo["cookie"]!.GetValue<string>(), Is.EqualTo("in-transit"));
+    [TestCase("session-state=delivered", "delivered")]
+    [TestCase(null, null)]
+    public async Task Cookie_parameters_bind_from_the_authored_cookie_only(string? cookie, string? expected)
+    {
+        var echo = await GetEchoAsync("/binding/delivered?SessionState=InTransit", request =>
+        {
+            if (cookie is not null)
+                request.Headers.Add("Cookie", cookie);
+        });
+
+        Assert.That(echo["cookie"]?.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Invalid_cookie_is_bad_request_even_when_the_query_value_is_valid()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered?SessionState=InTransit");
+        request.Headers.Add("Cookie", "session-state=unknown");
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("visit-count=7", HttpStatusCode.OK)]
+    [TestCase("visit-count=bad", HttpStatusCode.BadRequest)]
+    [TestCase(null, HttpStatusCode.BadRequest)]
+    public async Task Required_scalar_cookie_binds_without_an_enum_binding_model(string? cookie, HttpStatusCode status)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/cookie-count?VisitCount=17");
+        if (cookie is not null)
+            request.Headers.Add("Cookie", cookie);
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(status));
+        if (status == HttpStatusCode.OK)
+            Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("7"));
+    }
+
+    [Test]
+    public async Task Scalar_cookie_constraints_are_enforced_by_framework_validation()
+    {
+        await using var host = await TestHost.StartAsync(configureBuilder: builder => builder.Services.AddValidation());
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/cookie-count");
+        request.Headers.Add("Cookie", "visit-count=11");
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("desktop", HttpStatusCode.OK)]
+    [TestCase("tablet", HttpStatusCode.BadRequest)]
+    [TestCase(null, HttpStatusCode.OK)]
+    public async Task Mapped_cookie_uses_the_domain_parser(string? device, HttpStatusCode status)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/cookie-device?DeviceId=mobile");
+        if (device is not null)
+            request.Headers.Add("Cookie", $"device-id={device}");
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(status));
+        if (status == HttpStatusCode.OK)
+        {
+            var echo = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            Assert.That(echo["text"]?.GetValue<string>(), Is.EqualTo(device));
+        }
     }
 
     [Test]
@@ -134,6 +239,17 @@ public sealed class EnumBindingTests
 
         await AssertStatusAsync("/binding-required?qr=delivered", HttpStatusCode.BadRequest);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/binding-required");
+        request.Headers.Add("X-Required", "delivered");
+        using var response = await _host.Client.SendAsync(request);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [TestCase("qr=")]
+    [TestCase("qr=&qr=delivered")]
+    [TestCase("qr=unknown")]
+    public async Task Required_nullable_enum_parameters_reject_invalid_values(string query)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/binding-required?{query}");
         request.Headers.Add("X-Required", "delivered");
         using var response = await _host.Client.SendAsync(request);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
@@ -332,6 +448,19 @@ public sealed class EnumBindingErrorHandlingTests
             Assert.That((int)response.StatusCode, Is.EqualTo(599), url);
             Assert.That(response.Headers.GetValues(TestHost.ExceptionHeader).Single(), Is.EqualTo(nameof(BadHttpRequestException)), url);
         }
+    }
+
+    [TestCase("q=")]
+    [TestCase("q=&q=")]
+    public async Task ThrowOnBadRequest_raises_BadHttpRequestException_for_an_explicit_empty_enum(string query)
+    {
+        await using var host = await TestHost.StartAsync(
+            configureBuilder: builder => builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true),
+            configureApp: TestHost.ExceptionCapture);
+
+        using var response = await host.Client.GetAsync($"/binding/delivered?{query}");
+        Assert.That((int)response.StatusCode, Is.EqualTo(599));
+        Assert.That(response.Headers.GetValues(TestHost.ExceptionHeader).Single(), Is.EqualTo(nameof(BadHttpRequestException)));
     }
 
     [Test]

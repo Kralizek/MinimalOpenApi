@@ -37,6 +37,7 @@
     <OpenApi Include="enum-binding.yaml" Namespace="Binding" />
     <!-- An externally mapped enum keeps its own converter: MinimalOpenAPI does not impose its wire rules. -->
     <MinimalOpenApiType Include="Switch" OpenApiFile="enum-json.yaml" ClrType="MinimalOpenAPI.EnumIntegrationTests.MappedSwitch" />
+    <MinimalOpenApiType Include="Device" OpenApiFile="enum-binding.yaml" ClrType="MinimalOpenAPI.EnumIntegrationTests.Device" />
   </ItemGroup>
 
 </Project>

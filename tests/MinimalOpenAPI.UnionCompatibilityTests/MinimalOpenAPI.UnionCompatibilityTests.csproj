@@ -22,6 +22,10 @@
     <PackageReference Include="MinimalOpenAPI" VersionOverride="[$(PackedMinimalOpenApiVersion)]" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TestWithPolySharp)' == 'true'">
+    <PackageReference Include="PolySharp" PrivateAssets="all" />
+  </ItemGroup>
+
   <Import Project="..\..\src\MinimalOpenAPI\buildTransitive\MinimalOpenAPI.targets"
           Condition="'$(PackedMinimalOpenApiVersion)' == ''" />
 

@@ -6,7 +6,7 @@ MinimalOpenAPI uses a workflow-driven release process. Maintainers start a relea
 
 MinimalOpenAPI follows Semantic Versioning and uses MinVer to derive package versions from Git tags.
 
-Configuration lives in `Directory.Build.props`. Release tags use the `v` prefix. The release workflow uses `calculate-next-version@v0.4` with a minimum version of `1.0.0`, and the selected release version is supplied to the build through `MinVerVersionOverride`.
+Configuration lives in `Directory.Build.props`. Release tags use the `v` prefix. The release workflow uses `calculate-next-version@v0.8` with a minimum version of `1.0.0`, and the selected release version is supplied to the build through `MinVerVersionOverride`.
 
 The workflow supports `major`, `minor`, and `patch` bumps and the `stable`, `alpha`, `beta`, and `rc` channels.
 
@@ -18,7 +18,7 @@ The repository publishes one package: `MinimalOpenAPI`.
 
 It contains:
 
-- `lib/net10.0/MinimalOpenAPI.dll` and `lib/net11.0/MinimalOpenAPI.dll` for ASP.NET Core runtime services;
+- `lib/net10.0/MinimalOpenAPI.dll` and `lib/net11.0/MinimalOpenAPI.dll` for ASP.NET Core runtime services only (no compiler code, no Roslyn or parser dependency);
 - the Roslyn generator and bundled parser assemblies under `analyzers/dotnet/cs/`;
 - `build/` and `buildTransitive/` targets;
 - the NuGet README;
@@ -71,13 +71,25 @@ Every workflow-driven release, including a dry run, performs the important relea
 2. shared restore, format verification, build, and tests;
 3. pack `MinimalOpenAPI` with the calculated release version;
 4. run `scripts/validate-package.sh` against the produced package;
-5. run `bash scripts/test-packed-unions.sh` to test generated union endpoints against the exact package on .NET 10 and .NET 11;
+5. run `bash scripts/test-packed-unions.sh` and `bash scripts/test-packed-reflection-free-json.sh` to test generated union endpoints and reflection-free JSON, including problem responses and schema publishing, against the exact package on .NET 10 and .NET 11;
 6. run `bash scripts/test-packed-smoke.sh "$EXPECTED_VERSION"`, also used by the package-consumption workflow. It restores the exact local package into a fresh NuGet cache, builds and publishes the non-union consumer, checks that its published schema is byte-identical and that it has no System.Text.Json 11 dependency, then builds, publishes and exercises the class-library host;
-7. fetch the `v1.1.0` tag and run `bash scripts/test-packed-compatibility.sh` to compile the same v1.1.0 sample sources and contracts against the published 1.1.0 baseline and the exact release package, each in a fresh NuGet cache. A pinned runtime API comparison allows only the removal of the accidentally exposed generator implementation type.
+7. fetch and verify `v1.1.0`, then run `bash scripts/test-packed-compatibility.sh` to compile the same v1.1.0 sources against the published baseline and the staged package, each in a fresh NuGet cache. The pinned `dotnet-inspect` comparison rejects breaking changes to the .NET 10 runtime API except removal of the unsupported generator implementation type;
+8. run the packed JIT matrix and compiler probe against that same staged package, and the source validation-registration opt-out matrix.
 
-The validation job records SHA-256 checksums for the package and symbol package before testing them. The publishing job downloads the specific validated workflow artifact and verifies both package hashes against that job's checksum manifest before publishing. It does not pack again.
+The validation job records SHA-256 hashes before the gates, checks them afterward, and uploads the packages with their checksum manifest. The publication job downloads that exact artifact from the same run and verifies the manifest and package hashes before creating the release. It does not repack.
 
 The package-layout and downstream-consumption checks are MOA-specific release gates. They intentionally remain in this repository rather than in the shared GitHub Actions.
+
+To exercise an integrated 1.2 candidate locally, stage its package as the only `.nupkg` in `artifacts/` and run `bash scripts/test-packed-jit.sh`. This runs the packed consumer with JSON reflection disabled on .NET 10 and .NET 11, with RDG on and off and both framework validation modes. It compares the restored package bytes in a fresh NuGet cache with the staged package. On failure it reports the evidence location, including the configuration, HTTP results and host logs; CI uploads those logs as `jit-certification-failure`. Set `MINIMALOPENAPI_JIT_EVIDENCE_DIR` to retain those logs in a known directory even on success. The HTTP assertions can also be run against another compatible host. This check does not publish a package, trim, or compile the application natively.
+
+To inspect the generator pipeline with the same package, install SDKs 10.0.100, 10.0.404 and 11.0.100 and use a new output directory:
+
+```bash
+MINIMALOPENAPI_PROBE_PACKAGE="artifacts/MinimalOpenAPI.${VERSION}.nupkg" \
+  bash scripts/generator-orchestration-probe.sh artifacts/compiler-probe 10.0.100 10.0.404 11.0.100
+```
+
+The probe records the package checksum, compiler versions, MOA027, RDG interceptions and HTTP results. The SDK 10.0.100 consumer is a single-phase control; it builds and serves requests normally, but does not support generated reflection-free JSON contexts.
 
 ## Dry run
 

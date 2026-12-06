@@ -120,12 +120,20 @@ and is packed as the **`MinimalOpenAPI`** package.
 
 The project is multi-targeted:
 
-- `netstandard2.0` — builds the Roslyn analyzer DLL (required by the Roslyn host).
-  All parser and abstractions DLLs are bundled here under `analyzers/dotnet/cs/`
-  alongside the generator.
-- `net10.0` — builds the runtime DLL (`lib/net10.0/MinimalOpenAPI.dll`) which
-  contains the ASP.NET Core extension methods (`AddMinimalOpenApi`,
-  `MapMinimalOpenApiEndpoints`, `MapOpenApiSchemas`) and supporting types.
+- `netstandard2.0` — builds the Roslyn analyzer DLL from `MinimalOpenApiGenerator.cs`,
+  `Engine/`, `CodeGen/` and `Diagnostics/`. The parser and abstractions DLLs are
+  bundled under `analyzers/dotnet/cs/` alongside the generator.
+- `net10.0` / `net11.0` — build the runtime DLLs under `lib/` from `Runtime/` only.
+  They contain the ASP.NET Core extension methods (`AddMinimalOpenApi`,
+  `MapMinimalOpenApiEndpoints`, `MapOpenApiSchemas`) and supporting types, without
+  compiling generator code or referencing Roslyn or the parsers.
+
+Both builds retain the `MinimalOpenAPI` assembly name and the generated-file
+inspection path `MinimalOpenAPI/MinimalOpenAPI.Generator.MinimalOpenApiGenerator/`.
+The generator suites use `MinimalOpenAPI.Generator.TestAssembly`, which builds the
+same compiler sources against the same Roslyn floor as `MinimalOpenAPI.Generator`
+so a test process can load the runtime and generator side by side. The generator
+implementation is not a supported consumer API.
 
 A consumer only needs:
 
@@ -373,8 +381,9 @@ the generator. The generator is compiled against Roslyn 4.11, so one analyzer as
 - JSON contexts: in the two-phase orchestration, when System.Text.Json is referenced, each document that
   generates endpoints gets `{SpecName}MinimalOpenApiJsonContext_{hash}` (`JsonContextGenerator`, a contract
   source) listing the payload types the endpoint mapping names (`EndpointMappingGenerator.GetJsonPayloadTypes`:
-  JSON request bodies, response bodies including problems, `HttpValidationProblemDetails` for multipart
-  bodies). The System.Text.Json generator names its files after the context's simple name and fails for every
+  JSON request bodies, response bodies including typed and untyped problems, and `HttpValidationProblemDetails`
+  for framework validation and multipart required-field checks). Problem results resolve their metadata from the
+  application's HTTP JSON options. The System.Text.Json generator names its files after the context's simple name and fails for every
   context of the compilation on a duplicate, so the name carries eight hex digits of the SHA-256 of
   `{RootNamespace}.{SpecName}`. Each entry has an explicit `TypeInfoPropertyName` derived from the full type
   name (SYSLIB1031 otherwise), except bare `System`/`System.Text.Json` types, which keep their simple name
@@ -649,7 +658,9 @@ the generated file is a valid single-pass compilation unit.
 the parent schema's `required` array. For a `$ref` property, the referenced component's
 nullability counts too, following chains of references, so a required property that
 references a `nullable: true` component is nullable and not `required` in C#. Nullable
-properties are never emitted with the C# `required` modifier.
+properties are never emitted with the C# `required` modifier. In generated JSON DTOs,
+`JsonRequired` enforces wire presence separately for required nullable properties,
+including in directional projections. An explicit JSON `null` satisfies presence.
 
 **Existing CLR types (`<MinimalOpenApiType>`)**: an item maps a named component schema of one
 document to an existing CLR type, given by its metadata name:
@@ -839,16 +850,19 @@ presence (an absent array binds as empty; nested objects have no binding of thei
 `EnumParameter` arrays. The model implements `IHandlerArgument<Request>` and reconstructs the handler's
 unchanged `Request` record, including nested records only when the form contains their fields.
 
-An operation containing an opaque mapped complex CLR field (an object, or a collection such as a
-`List<int>` subclass mapped to an array component) instead keeps complex `[FromForm]` binding
-of a recursive binding model, with the same enum adapters and handler projection as before. Complex
-objects inside `[AsParameters]` can crash `RequestDelegateFactory` while building all routes. The
-compatibility path avoids that crash and preserves indexed mapped-object arrays without applying a
-scalar `ContainsKey` presence test. A required mapped field is present when the complex mapper created
-it (one of its members bound), not when a key with its prefix was posted. It retains CLR-name binding
-and the framework's `RDG003` warning;
-these operations remain outside Native AOT support. It does not infer a mapped CLR type's members from
-the OpenAPI schema.
+For a mapped object or collection, early generation still plans transport leaves from the OpenAPI
+document. Regular generation inspects the mapped CLR type, including types from a referenced Contracts
+project, and emits the partial construction methods. Supported shapes use matching constructors,
+property initializers or setters, and arrays or compatible `Add` methods for primitive collections.
+Each mapped occurrence is cached on the request's binding model. Construction checks the required
+wire fields and invalid scalar occurrences recursively, so framework validation or a group filter
+reading `GetHandlerArgument<T>()` before the required-field filter does not construct invalid data.
+
+When this plan is unavailable, the operation keeps complex `[FromForm]` binding of a recursive
+binding model, preserving indexed arrays and enum projection without placing complex leaves in
+`[AsParameters]`. This fallback binds by CLR member name. Without RDG its mapping remains visible to
+the validation generator. With RDG it moves to regular generation; the early binding models are
+explicitly marked with ASP.NET Core's `ValidatableType` so the framework can still validate them.
 
 Leaves are keyed by their dotted wire path, because a nested record can be shared by several fields
 (the inline object of a component referenced under two names), and each occurrence binds its own values.
@@ -885,12 +899,29 @@ absent file list is null for validation (handlers still receive the existing emp
 `minItems` from making optional fields required. Binding failures are answered first (with the runtime
 binder, a failed enum binding still runs the filters before its 400), then the validation filter, then
 application filters and the required-field filter (see above), as for a handwritten endpoint.
-Endpoints mapped in another
-project, such as a class library, are not seen by the host's validation generator, and neither is
-single-phase generation.
+Validation metadata is assembly-local. In two-phase .NET 11 builds, every compilation that emits
+endpoint mappings emits one guarded `AddValidation()` call before compilation, so the framework
+generator supplies the assembly's own resolver. A module initializer contributes the call via
+`RegisterGeneratedServices`; the host's `AddMinimalOpenApi()` runs it. Contracts-only or failed
+documents do not cause a registration. `MinimalOpenApiValidationRegistration=false` omits only the
+current compilation's generated call. In .NET 10 builds each endpoint-owning project instead needs
+its own explicit call, exactly once per project. Single-phase generation cannot provide the
+framework with generated endpoint metadata.
 
 JSON request bodies are bound with an explicit `[FromBody]`, so scalar bodies (enums, strings, numbers)
 are read from the body and not inferred from the route or query string.
+
+The JSON and YAML parsers retain authored numeric literals alongside the existing double accessors, and
+schema cloning preserves both. `allOf` compares bounds before converting them to CLR ranges: integer
+properties compare permitted integral bounds, while number properties compare exact decimal values.
+For `int32` and `int64`, the generator rounds fractional bounds inward and intersects them with the
+corresponding CLR range. It uses `Int64RangeAttribute` for `int64` and for an empty intersection, which
+rejects supplied values without treating `null` as required. `number` properties still use
+floating-point validation in the generated `Range` attribute.
+
+Generated strings use `StringLength`; array and multipart file counts use `CollectionLengthAttribute`
+without reflective `Count` lookup. Optional missing multipart collections still skip count validation.
+ASP.NET Core continues to own validation ordering and error serialization.
 
 ## 8. Diagnostics
 
@@ -912,7 +943,7 @@ are read from the body and not inferred from the route or query string.
 | **MOA014** | Error | A generated request/response variant or inline-derived object or enum name conflicts with another generated contract symbol. Rename one of the schemas or properties so every generated C# type name is unique. |
 | **MOA015** | Error | Handler response configuration names an unknown contract, missing operation, undeclared response, or malformed HTTP status code. |
 | **MOA016** | Error | Two or more operations in one OpenAPI document share an `operationId`; generation is aborted for that document. |
-| **MOA017** | Error | A schema `$ref` is unresolved or unsupported. MinimalOpenAPI currently supports only local `#/components/schemas/{name}` references; generation is aborted for that document. |
+| **MOA017** | Error | A schema `$ref` is unresolved or unsupported, or a chain of schema aliases has no concrete target because it is cyclic. Only local `#/components/schemas/{name}` references are supported; generation is aborted for that document. Recursive object properties that refer back to a concrete schema are not alias cycles. |
 | **MOA018** | Warning | A response declares content, but none of its media types is supported (for example `text/plain`, `text/csv` without a binary schema, or `application/xml`). The generated handler result and endpoint metadata describe the response without a body. |
 | **MOA019** | Error | A response `$ref` is unresolved or unsupported. Local `#/components/responses/{name}` references, including chains of them, are resolved by the parsers and generate the same code as the inline response; external, missing and cyclic references abort generation for that document. |
 | **MOA020** | Error | A document generates only `Endpoints`, but no referenced assembly (or more than one) generates its `Contracts`. |
@@ -923,6 +954,11 @@ are read from the body and not inferred from the route or query string.
 | **MOA025** | Error | A schema union cannot be safely represented or bound. The diagnostic names the schema or operation path and explains the unsupported shape; generation is aborted for that document. |
 | **MOA026** | Error | A document would generate schema unions, but the consumer compilation does not reference the System.Text.Json union API. Generation is aborted for that document. |
 | **MOA027** | Warning | The project sets `PublishAot` or `EnableRequestDelegateGenerator`, but the generator runs the single-phase orchestration (the compiler has no pre-compilation source output, or `MinimalOpenApiPreCompilation=false`), so other source generators cannot see the generated endpoints and contracts (§6, Orchestrations). Not reported in design-time builds. |
+| **MOA031** | Warning | A two-phase .NET 10 project maps generated endpoints with validation attributes but has no local `AddValidation()` call site. |
+| **MOA032** | Warning | An endpoint-generating .NET 10 project has multiple `AddValidation()` call sites. Keep only one to avoid disabling the framework's generator. |
+| **MOA033** | Warning | The project calls `AddValidation()` but single-phase generation prevents ASP.NET Core from seeing its generated endpoints with validation attributes. |
+| **MOA034** | Error | An optional query, header or cookie parameter has a referenced default that violates a supported scalar constraint or cannot be represented as its CLR type. Match the schema's scalar type; for example, an enum wire value of `"10"` needs a string default, not the number `10` or a C# enum member name. Mapped CLR defaults are not supported. |
+| **MOA035** | Error | Cookie parameter schema has no supported scalar representation. Use a supported scalar, a generated enum, or a mapped type with `public static bool TryParse(string, IFormatProvider, out T)`. |
 
 ---
 

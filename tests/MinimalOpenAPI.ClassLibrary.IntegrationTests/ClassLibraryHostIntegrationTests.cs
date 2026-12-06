@@ -239,4 +239,85 @@ public class ClassLibraryHostIntegrationTests
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.That(json.RootElement.GetProperty("status").GetString(), Is.EqualTo("ok"));
     }
+
+#if MOA_SINGLE_PHASE
+    // With MinimalOpenApiPreCompilation=false the validation generator does not see generated endpoints.
+    private const HttpStatusCode Overlength = HttpStatusCode.OK;
+#else
+    private const HttpStatusCode Overlength = HttpStatusCode.BadRequest;
+#endif
+
+    /// <summary>
+    /// ASP.NET Core validation is per project (#128): the host's <c>AddValidation()</c> covers the endpoints
+    /// mapped in the host, and the library's own registration (<c>AddCatalogValidation()</c>) covers those mapped
+    /// in the library. Single-phase generation is not validated (<c>Overlength</c> is then OK).
+    /// </summary>
+    [TestCase("12345678", HttpStatusCode.OK)]
+    [TestCase("123456789", Overlength)]
+    public async Task HostEndpoint_IsValidatedByTheHostRegistration(string probe, HttpStatusCode expected)
+    {
+        var response = await _client.GetAsync($"/health?probe={probe}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (expected == HttpStatusCode.BadRequest)
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("\"Probe\""));
+    }
+
+    [TestCase("twenty characters ok", HttpStatusCode.OK)]
+    [TestCase("twenty-one characters!", Overlength)]
+    public async Task LibraryEndpoint_IsValidatedByTheLibraryRegistration(string caption, HttpStatusCode expected)
+    {
+        using var form = ImageForm(("kind", "thumbnail"), ("caption", caption));
+
+        var response = await _client.PostAsync("/catalog/items/7/images", form);
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        if (expected == HttpStatusCode.BadRequest)
+            Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("\"Caption\""));
+    }
+
+    /// <summary>
+    /// Negative controls for the assembly-local boundary: each project's validation registration covers only the
+    /// endpoints mapped in that project. The host is started without one project's generated validation resolver,
+    /// which is what it gets when it calls only <c>AddValidation()</c> (host only) or only
+    /// <c>AddCatalogValidation()</c> (library only). Two-phase generation only: single-phase endpoints are never
+    /// validated.
+    /// </summary>
+#if !MOA_SINGLE_PHASE
+    [TestCase("host only", HttpStatusCode.BadRequest, HttpStatusCode.OK)]
+    [TestCase("library only", HttpStatusCode.OK, HttpStatusCode.BadRequest)]
+    public async Task Each_registration_validates_only_the_endpoints_mapped_in_its_own_project(
+        string registration, HttpStatusCode host, HttpStatusCode library)
+    {
+        var removedFrom = registration == "host only"
+            ? typeof(Contracts.CatalogValidationExtensions).Assembly
+            : typeof(MinimalOpenAPI.Samples.ClassLibrary.Host.Program).Assembly;
+        var removed = 0;
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.PostConfigure<Microsoft.Extensions.Validation.ValidationOptions>(options =>
+            {
+                // Test-only: the resolver list is an evaluation API (ASP0029); it is used here only to start the
+                // sample host without one project's registration, not by MinimalOpenAPI or the samples.
+#pragma warning disable ASP0029
+                foreach (var resolver in options.Resolvers.Where(resolver => resolver.GetType().Assembly == removedFrom).ToList())
+                {
+                    options.Resolvers.Remove(resolver);
+                    removed++;
+                }
+#pragma warning restore ASP0029
+            })));
+        using var client = factory.CreateClient();
+        using var form = ImageForm(("kind", "thumbnail"), ("caption", "twenty-one characters!"));
+
+        var hostResponse = await client.GetAsync("/health?probe=123456789");
+        var libraryResponse = await client.PostAsync("/catalog/items/7/images", form);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed, Is.GreaterThan(0), "the project's generated validation resolver was registered");
+            Assert.That(hostResponse.StatusCode, Is.EqualTo(host), "host endpoint");
+            Assert.That(libraryResponse.StatusCode, Is.EqualTo(library), "library endpoint");
+        });
+    }
+#endif
 }
