@@ -361,7 +361,7 @@ everywhere (verified net10.0/net11.0 without RDG), but the attribute is experime
 pre-compilation output), so it needs two local suppressions in generated code. **Maintainer decision
 (review of #169):** keep the framework fallback, do not add the experimental `[ValidatableType]`
 suppressions, and widen MOA029 to two-phase JIT builds in which the Request Delegate Generator runs
-(`EnableRequestDelegateGenerator`, endpoint-generating libraries) with a message distinct from the
+(`EnableRequestDelegateGenerator=true`, also in a class library that sets it) with a message distinct from the
 native one: the operation runs, but `AddValidation()` does not validate it. JIT builds without the
 Request Delegate Generator validate the fallback and report nothing (`MultipartRuntimeBindingTests`
 covers RDG on, off, library and design-time cases). The `.Rdg` test fixtures, which test that gap on
