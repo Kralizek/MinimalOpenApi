@@ -14,7 +14,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
     <PackageVersion Include="PolySharp" Version="1.17.1" />
     <PackageVersion Include="YamlDotNet" Version="16.3.0" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.0" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Update="System.Text.Json"
                     Version="11.0.0"
                     Condition="'$(TargetFramework)' == 'net10.0' and ('$(MSBuildProjectName)' == 'MinimalOpenAPI.UnionCompatibilityTests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.EnumIntegrationTests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.Generator.Tests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.Generator.PreCompilationTests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.ReflectionFreeJsonTests' or '$(MSBuildProjectName)' == 'UnionsAndEnums')" />
