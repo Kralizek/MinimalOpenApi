@@ -14,7 +14,7 @@
 
   <!-- Schema unions need the System.Text.Json 11 union API; net11.0 has it in the framework. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="System.Text.Json" VersionOverride="$(SystemTextJsonUnionVersion)" />
   </ItemGroup>
 
   <!--

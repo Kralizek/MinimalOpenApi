@@ -2,6 +2,9 @@
   <PropertyGroup>
     <!-- Enable central package management, https://learn.microsoft.com/en-us/nuget/consume-packages/Central-Package-Management -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- System.Text.Json 11 provides the schema union API on net10.0. Projects that need it reference
+         System.Text.Json with VersionOverride="$(SystemTextJsonUnionVersion)" for net10.0. -->
+    <SystemTextJsonUnionVersion>11.0.1</SystemTextJsonUnionVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Versioning -->
@@ -14,10 +17,7 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
     <PackageVersion Include="PolySharp" Version="1.17.1" />
     <PackageVersion Include="YamlDotNet" Version="16.3.0" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.0" />
-    <PackageVersion Update="System.Text.Json"
-                    Version="11.0.0"
-                    Condition="'$(TargetFramework)' == 'net10.0' and ('$(MSBuildProjectName)' == 'MinimalOpenAPI.UnionCompatibilityTests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.EnumIntegrationTests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.Generator.Tests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.Generator.PreCompilationTests' or '$(MSBuildProjectName)' == 'MinimalOpenAPI.ReflectionFreeJsonTests' or '$(MSBuildProjectName)' == 'UnionsAndEnums')" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <!-- Testing -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="NUnit" Version="4.5.1" />
