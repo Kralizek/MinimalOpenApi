@@ -29,9 +29,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.9.0" />
   </ItemGroup>
 
-  <!-- System.Text.Json 11 (see Directory.Packages.props) provides the union API on net10.0. -->
+  <!-- System.Text.Json 11 provides the union API on net10.0. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="System.Text.Json" VersionOverride="$(SystemTextJsonUnionVersion)" />
   </ItemGroup>
 
   <ItemGroup>
