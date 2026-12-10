@@ -62,7 +62,7 @@ Generation is aborted for an affected document rather than emitting ambiguous or
 | Path parameters | Supported | Typed and emitted with route constraints where available. |
 | Query parameters | Supported | Bound through generated `Parameters` records. |
 | Header parameters | Supported | Original header names are preserved with `[FromHeader(Name = ...)]`. |
-| Cookie parameters | Partial | Surfaced in the parameter model, but ASP.NET Core has no built-in `[FromCookie]` binding attribute. Applications may use `HttpContext`. |
+| Cookie parameters | Supported | Scalar cookies, generated string enums and mapped types with `TryParse` bind from the authored cookie name, never from the query string. Other cookie schemas report MOA035. |
 | Reusable component parameters | Supported | `$ref` values are resolved; failures produce `MOA008`. |
 | Path-level parameters | Supported | Operation-level declarations override matching path-level parameters. |
 | Parameter defaults | Supported | String, boolean, numeric, UUID, and date defaults are emitted where representable. |

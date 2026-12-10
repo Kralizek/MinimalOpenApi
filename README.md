@@ -370,7 +370,7 @@ merely to reduce the union size.
 
 A string enum generates a C# enum whose wire format is the OpenAPI document's. For `ShipmentState: { type: string, enum: [in-transit, delivered] }`, `ShipmentState.InTransit` is written as `"in-transit"` in every JSON location, and `in-transit`, `InTransit`, `IN-TRANSIT` and ` in-transit ` are read in JSON bodies, schema unions and route, query, header, cookie and form inputs. An exact authored value always wins; ambiguous spellings, numbers that are not authored values and flag combinations are rejected, and writing a value that is not a member fails. Member names and values are unchanged.
 
-> **Changed in this release.** Earlier versions wrote C# member names (`"InTransit"`), read integers as ordinals and read route, query and header values by exact C# name only. Handlers compile unchanged, but clients may observe the new wire format, and endpoint filters of operations with enum inputs see binding types (use `context.GetHandlerArgument<T>(index)`). See [Generated enums](docs/enums.md) for the rules, application JSON converters and migration.
+> **Changed in 1.2.** Earlier versions wrote C# member names (`"InTransit"`), read integers as ordinals and read route, query and header values by exact C# name only. Handlers compile unchanged, but clients may observe the new wire format, and endpoint filters of operations with enum inputs see binding types (use `context.GetHandlerArgument<T>(index)`). See [Generated enums](docs/enums.md) for the rules, application JSON converters and migration.
 
 ## Schema unions
 
@@ -586,7 +586,6 @@ The repository also includes a BenchmarkDotNet comparison under [`benchmarks/`](
 - MinimalOpenAPI does not generate an OpenAPI document from C# at runtime.
 - Schema unions are limited to supported JSON shapes and are not a JSON Schema validator.
 - Generated data annotations are enforced by ASP.NET Core only with two-phase generation and a validation registration in the assembly that maps the endpoint (see [Validation](#validation)).
-- Cookie parameters are surfaced in the generated parameter model but require application-specific binding or access through `HttpContext`.
 - OpenAPI 2.0 documents are not supported.
 
 See [`docs/schema-feature-roadmap.md`](docs/schema-feature-roadmap.md) for the detailed support matrix and post-1.0 roadmap.

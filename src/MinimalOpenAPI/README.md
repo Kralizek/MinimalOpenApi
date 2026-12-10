@@ -62,7 +62,10 @@ Parser and abstraction assemblies are bundled as implementation details. For sch
 - handler response filtering through `ExcludeStatusCodesFromHandlers` and per-operation `MinimalOpenApiHandler` include/exclude overrides
 - recursively nested ASP.NET Core `Results<>` unions for more than six distinct effective handler result types
 - [Generator diagnostics](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md#8-diagnostics) for invalid contracts, unsupported shapes and incompatible configurations
-- `multipart/form-data`, `IFormFile`, multiple files, and nested form objects
+- `multipart/form-data`, `IFormFile`, multiple files, and nested form objects, bound by authored field names
+- contracts, handlers and endpoints in class libraries, including split `Contracts` / `Endpoints` projects
+- existing CLR types for component schemas through `<MinimalOpenApiType>`
+- two-phase generation (.NET SDK 10.0.400 or later): generated code visible to the Request Delegate Generator and ASP.NET Core validation, and generated JSON contexts for reflection-free JIT applications
 - deterministic schema-name normalization with compile-time collision diagnostics
 - explicit schema publication through `PublishAs` and `MapOpenApiSchemas()`
 

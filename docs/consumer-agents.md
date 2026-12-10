@@ -392,7 +392,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 ## Other runtime limitations
 
 - With two-phase generation, ASP.NET Core validates JSON bodies, query/header parameters and multipart fields before the handler runs. On .NET 10, call `AddValidation()` exactly once in each endpoint-owning project (and invoke that registration from the host). On .NET 11, each endpoint-generating project registers automatically through `AddMinimalOpenApi()` unless it sets `MinimalOpenApiValidationRegistration=false`. This does not disable explicit calls or another project's registration. Single-phase generated endpoints and path constraints are not validated. Framework error keys use CLR names (`Details_Name` for `details.name`); document limitations rather than adding a custom validation framework.
-- Cookie parameters require application-specific binding or `HttpContext` access.
+- Cookie parameters must be scalars, generated string enums, or schemas mapped to a CLR type with `TryParse`; other cookie schemas report MOA035.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.
 - Endpoint filters of operations with generated enum inputs or a multipart body see binding types in `context.Arguments`; read them with `context.GetHandlerArgument<T>(index)`. Do not replace those arguments with the handler's types.
