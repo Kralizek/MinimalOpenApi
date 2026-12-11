@@ -8,7 +8,8 @@ namespace MinimalOpenAPI.Generator.Tests;
 /// guarded by <c>NET11_0_OR_GREATER</c> and registered for <c>AddMinimalOpenApi()</c>. On .NET 10 nothing is
 /// generated (a second call site fails ASP.NET Core's validation generator there) and MOA031/MOA032 report a missing
 /// or duplicated registration; MOA033 reports a call that single-phase generation cannot honour.
-/// <c>MinimalOpenApiValidationRegistration=false</c> omits the generated registration of that project only.
+/// <c>MinimalOpenApiValidationRegistration=false</c> omits the generated registration of that project only, and
+/// silences MOA031/MOA033 there: the project does not rely on ASP.NET Core validation for its generated endpoints.
 /// </summary>
 [TestFixture]
 public class ValidationRegistrationTests
@@ -260,15 +261,18 @@ public class ValidationRegistrationTests
     public void Other_values_keep_the_registration(string value)
         => Assert.That(RegistrationSource(Run("", Net11, properties: ("MinimalOpenApiValidationRegistration", value))), Is.Not.Null);
 
+    // An application that validates with its own stack (FluentValidation, filters) opts out on every framework.
     [Test]
-    public void The_opt_out_does_not_change_the_net10_diagnostics()
+    public void The_opt_out_silences_MOA031_on_net10_but_not_MOA032()
     {
-        var result = Run("", Net10, properties: ("MinimalOpenApiValidationRegistration", "false"));
-
         Assert.Multiple(() =>
         {
-            Assert.That(Find(result, "MOA031"), Has.Count.EqualTo(1), "an opted-out .NET 10 project without a call is still reported");
-            Assert.That(Find(Run(TwoCalls, Net10, properties: ("MinimalOpenApiValidationRegistration", "false")), "MOA032"), Has.Count.EqualTo(1));
+            Assert.That(Find(Run("", Net10, properties: ("MinimalOpenApiValidationRegistration", "false")), "MOA031"), Is.Empty);
+            Assert.That(Find(Run("", Net10, properties: ("MinimalOpenApiValidationRegistration", "true")), "MOA031"), Has.Count.EqualTo(1));
+            Assert.That(
+                Find(Run(TwoCalls, Net10, properties: ("MinimalOpenApiValidationRegistration", "false")), "MOA032"),
+                Has.Count.EqualTo(1),
+                "two call sites still break ASP.NET Core's validation generator for the whole project");
         });
     }
 
@@ -314,7 +318,8 @@ public class ValidationRegistrationTests
         {
             Assert.That(moa031, Has.Count.EqualTo(1));
             Assert.That(moa031[0].Severity, Is.EqualTo(DiagnosticSeverity.Warning));
-            Assert.That(moa031[0].GetMessage(), Does.Contain($"'{name}'").And.Contain("no AddValidation() call site was found in this project"));
+            Assert.That(moa031[0].GetMessage(), Does.Contain($"'{name}'").And.Contain("no AddValidation() call site was found in this project")
+                .And.Contain("set the MSBuild property MinimalOpenApiValidationRegistration to false"));
         });
     }
 
@@ -397,6 +402,17 @@ public class ValidationRegistrationTests
             Assert.That(Find(Run("", Net10, properties: singlePhase), "MOA033"), Is.Empty);
             Assert.That(Find(Run(OneCall, Net10, [("items.yaml", UnvalidatedRequestYaml)], properties: singlePhase), "MOA033"), Is.Empty);
         });
+    }
+
+    [Test]
+    public void MOA033_is_not_reported_with_the_opt_out()
+    {
+#if PRECOMPILATION
+        var result = Run(OneCall, Net11, properties: [("MinimalOpenApiPreCompilation", "false"), ("MinimalOpenApiValidationRegistration", "false")]);
+#else
+        var result = Run(OneCall, Net11, properties: ("MinimalOpenApiValidationRegistration", "false"));
+#endif
+        Assert.That(Find(result, "MOA033"), Is.Empty);
     }
 
 #if PRECOMPILATION

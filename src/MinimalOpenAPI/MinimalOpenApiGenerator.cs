@@ -579,7 +579,12 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                 .ThenBy(static location => location.SourceSpan.Start)
                 .ToList();
 
-        if (!mode.TwoPhase && sites.Count > 0 && validated.Count > 0)
+        // With MinimalOpenApiValidationRegistration=false the project does not rely on ASP.NET Core validation for
+        // the generated endpoints (for example, it validates with its own stack), so a missing or ineffective
+        // AddValidation() call is not reported. MOA032 still is: two call sites break the validation generator.
+        var reportsValidation = mode.ValidationRegistration && validated.Count > 0;
+
+        if (reportsValidation && !mode.TwoPhase && sites.Count > 0)
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 Diagnostics.DiagnosticDescriptors.SinglePhaseValidationNotApplied,
@@ -590,7 +595,7 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
                     : "the compiler does not support pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later, is required)",
                 string.Join("', '", validated)));
         }
-        else if (mode.TwoPhase && targetsNet10 && sites.Count == 0 && validated.Count > 0)
+        else if (reportsValidation && mode.TwoPhase && targetsNet10 && sites.Count == 0)
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 Diagnostics.DiagnosticDescriptors.ValidationNotRegistered,
@@ -615,7 +620,11 @@ public sealed class MinimalOpenApiGenerator : IIncrementalGenerator
     /// <param name="RequestsRequestDelegateGenerator">Whether the project sets <c>PublishAot</c> or <c>EnableRequestDelegateGenerator</c>.</param>
     /// <param name="IsDesignTimeBuild">Whether the options come from an IDE design-time build.</param>
     /// <param name="EmitUnionPolyfills">Whether to supply the .NET 10 compiler marker types when generating unions.</param>
-    /// <param name="ValidationRegistration">Whether .NET 11 two-phase builds register validation automatically.</param>
+    /// <param name="ValidationRegistration">
+    /// Whether the project relies on ASP.NET Core validation for its generated endpoints (not set to <c>false</c>):
+    /// .NET 11 two-phase builds register validation automatically, and MOA031/MOA033 report a missing or ineffective
+    /// <c>AddValidation()</c> call.
+    /// </param>
     private sealed record Orchestration(
         bool PreCompilationAvailable,
         bool TwoPhase,

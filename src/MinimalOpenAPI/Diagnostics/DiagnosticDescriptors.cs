@@ -270,7 +270,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ValidationNotRegistered = new(
         id: "MOA031",
         title: "Generated endpoints are not registered for validation",
-        messageFormat: "The endpoints generated from '{0}' have request inputs with generated validation attributes, but no AddValidation() call site was found in this project. On .NET 10, call builder.Services.AddValidation() in this project; in a class library, put the call in an extension method that the host invokes. Static call-site discovery does not verify that a call executes. On .NET 11 and later MinimalOpenAPI registers validation itself. Suppress this warning if the constraints are intentionally not enforced.",
+        messageFormat: "The endpoints generated from '{0}' have request inputs with generated validation attributes, but no AddValidation() call site was found in this project. On .NET 10, call builder.Services.AddValidation() in this project; in a class library, put the call in an extension method that the host invokes. Static call-site discovery does not verify that a call executes. On .NET 11 and later MinimalOpenAPI registers validation itself. If this project validates requests another way, for example with its own validation library, set the MSBuild property MinimalOpenApiValidationRegistration to false.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
@@ -286,7 +286,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SinglePhaseValidationNotApplied = new(
         id: "MOA033",
         title: "Generated endpoints are not validated in single-phase generation",
-        messageFormat: "This project has an AddValidation() call site, but MinimalOpenAPI generated its code in a single phase because {0}, so ASP.NET Core's validation generator cannot see the endpoints generated from '{1}' and does not validate their request inputs. Build with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later) and without setting MinimalOpenApiPreCompilation to false. Registering validation again does not change this.",
+        messageFormat: "This project has an AddValidation() call site, but MinimalOpenAPI generated its code in a single phase because {0}, so ASP.NET Core's validation generator cannot see the endpoints generated from '{1}' and does not validate their request inputs. Build with a compiler that supports pre-compilation source output (Roslyn 5.9 or later, as in the .NET SDK 10.0.400 or later) and without setting MinimalOpenApiPreCompilation to false. Registering validation again does not change this. If this project validates requests another way, set the MSBuild property MinimalOpenApiValidationRegistration to false.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
