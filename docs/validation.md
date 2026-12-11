@@ -12,6 +12,14 @@ On **.NET 11**, each project that generates endpoints registers validation throu
 
 This does not remove validation attributes, suppress explicit `AddValidation()` calls, or affect other assemblies' registrations. Contracts-only projects do not register automatically.
 
+**Validating with your own stack:** an application that validates requests another way (FluentValidation, endpoint filters, checks in the handler) and does not want ASP.NET Core validation for its generated endpoints sets the same property in each project that maps them:
+
+```xml
+<MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>
+```
+
+On .NET 11 the project then has no generated registration, and on any framework it does not report MOA031 (.NET 10: no `AddValidation()` call site) or MOA033 (a call that single-phase generation cannot honour). MOA032 is still reported, because two `AddValidation()` call sites break ASP.NET Core's validation generator for every endpoint of the project, including handwritten ones. The generated data annotations stay on the contracts, where other libraries can read them.
+
 When validation is enabled, ASP.NET Core answers violations with a validation problem (400) before the handler runs. This covers JSON request bodies, query, header and scalar cookie parameters, and multipart fields, including nested fields, arrays and file lists. Missing required multipart fields and malformed values are rejected by binding even without framework validation. A multipart request that is both incomplete and invalid may report the framework validation problem before the required-field check.
 
 Omitted optional multipart and query/header arrays do not violate `minItems`. Handlers retain the same bound values (including an empty file list when no files were posted).
