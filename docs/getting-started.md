@@ -5,7 +5,7 @@ MinimalOpenAPI is a contract-first OpenAPI framework for ASP.NET Core Minimal AP
 ## Prerequisites
 
 - An ASP.NET Core project targeting .NET 10 or .NET 11.
-- The .NET SDK 10.0.400 or later for two-phase generation, generated JSON metadata and framework validation. Use the .NET 11 SDK and C# 15 for [schema unions](../README.md#schema-unions), including when targeting .NET 10.
+- The .NET SDK 10.0.400 or later for two-phase generation, generated JSON metadata and framework validation. Use the .NET 11 SDK and C# 15 for [schema unions](unions.md), including when targeting .NET 10.
 - An OpenAPI 3.0 or 3.1 document in YAML or JSON
 
 ## 1. Install the package

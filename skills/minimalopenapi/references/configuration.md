@@ -40,4 +40,4 @@ Handlers and endpoint configurations may be implemented in the declaring library
 
 `ReadWriteSchemaHandling`: `Ignore` is neutral, `Auto` creates directional request/response shapes when needed (default), and `Split` always creates directional graphs from body roots.
 
-Inspect [main documentation](https://github.com/Kralizek/MinimalOpenApi/blob/master/README.md) and [getting started](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/getting-started.md) before adopting optional conventions.
+Inspect the [documentation guides](https://github.com/Kralizek/MinimalOpenApi/tree/master/docs) and [getting started](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/getting-started.md) before adopting optional conventions.

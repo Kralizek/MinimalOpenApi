@@ -62,13 +62,16 @@ Parser and abstraction assemblies are bundled as implementation details. For sch
 - handler response filtering through `ExcludeStatusCodesFromHandlers` and per-operation `MinimalOpenApiHandler` include/exclude overrides
 - recursively nested ASP.NET Core `Results<>` unions for more than six distinct effective handler result types
 - [Generator diagnostics](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/architecture.md#8-diagnostics) for invalid contracts, unsupported shapes and incompatible configurations
-- `multipart/form-data`, `IFormFile`, multiple files, and nested form objects
+- `multipart/form-data`, `IFormFile`, multiple files, and nested form objects, bound by authored field names
+- contracts, handlers and endpoints in class libraries, including split `Contracts` / `Endpoints` projects
+- existing CLR types for component schemas through `<MinimalOpenApiType>`
+- two-phase generation (.NET SDK 10.0.400 or later): generated code visible to the Request Delegate Generator and ASP.NET Core validation, and generated JSON contexts for reflection-free JIT applications
 - deterministic schema-name normalization with compile-time collision diagnostics
 - explicit schema publication through `PublishAs` and `MapOpenApiSchemas()`
 
 ## Schema unions
 
-Use the .NET 11 SDK and C# 15 for union contracts. Supported unions select one scalar or object case without changing the JSON payload or authored OpenAPI document. Cases must be distinguishable by token type, distinct required object properties, or an explicit string discriminator mapping to referenced object cases. This is classification, not validation of composition match counts. Two-phase generation supplies JSON metadata for generated unions. See the [schema union guide](https://github.com/Kralizek/MinimalOpenApi#schema-unions) for supported shapes and limitations.
+Use the .NET 11 SDK and C# 15 for union contracts. Supported unions select one scalar or object case without changing the JSON payload or authored OpenAPI document. Cases must be distinguishable by token type, distinct required object properties, or an explicit string discriminator mapping to referenced object cases. This is classification, not validation of composition match counts. Two-phase generation supplies JSON metadata for generated unions. See the [schema union guide](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/unions.md) for supported shapes and limitations.
 
 ## Directional contracts
 

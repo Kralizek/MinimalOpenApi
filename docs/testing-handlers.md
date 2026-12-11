@@ -27,7 +27,7 @@ referenced assembly.
 </Project>
 ```
 
-When the document is [split into a `Contracts` and an `Endpoints` library](../README.md#splitting-contracts-and-endpoints),
+When the document is [split into a `Contracts` and an `Endpoints` library](class-libraries.md#splitting-contracts-and-endpoints),
 reference the project with the handlers; the libraries arrive transitively. Every type a handler receives or
 returns is public, so the test needs no `InternalsVisibleTo`.
 
@@ -131,7 +131,7 @@ public async Task UnknownPet_IsNotFound()
 
 - A union is inspected through its own type: pattern-match on the cases (`pet switch { Dog d => ..., Cat c => ... }`,
   `outcome is Adoption { Adopter: "Ada" }`) or read `Value`. Don't cast to `IUnion`: on `net10.0` generated
-  unions implement only an internal copy of it (see [Schema unions](../README.md#schema-unions)), so a test
+  unions implement only an internal copy of it (see [Schema unions](unions.md)), so a test
   written against `IUnion` would compile on `net11.0` only.
 - A single result type is returned directly (`Ok<Pet[]>`, `Created<PetRecord>`): read `Value`, `Location`
   or `StatusCode`.

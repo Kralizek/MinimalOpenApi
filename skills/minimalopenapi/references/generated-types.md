@@ -73,6 +73,18 @@ Handlers are unit-testable without a host: construct the handler, build its `Req
 
 One concrete handler per operation, and at most one concrete `<OperationId>EndpointConfigurationBase` class. Never call base `HandleAsync` (it throws) or manually map the generated operation.
 
-To inspect emitted files, enable Roslyn emission using `EmitCompilerGeneratedFiles` and `CompilerGeneratedFilesOutputPath` as described in [the upstream README](https://github.com/Kralizek/MinimalOpenApi/blob/master/README.md#inspecting-generated-source). Exclude emitted files from `Compile` to avoid compiling duplicates.
+To inspect emitted files, enable Roslyn emission and exclude the emitted files from `Compile` to avoid compiling duplicates:
+
+```xml
+<PropertyGroup>
+  <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  <CompilerGeneratedFilesOutputPath>Generated</CompilerGeneratedFilesOutputPath>
+</PropertyGroup>
+<ItemGroup>
+  <Compile Remove="Generated/**/*.cs" />
+</ItemGroup>
+```
+
+MinimalOpenAPI files are under `MinimalOpenApi/{SpecName}/`, split into contracts, operations and infrastructure (see [inspecting generated source](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/configuration.md#inspecting-generated-source)).
 
 Generated `DataAnnotations` are enforced by ASP.NET Core when validation is registered and the generator uses two phases (see [feature support](feature-support.md) for framework-specific registration). Configure antiforgery, request limits, authentication, and storage policies in application code.

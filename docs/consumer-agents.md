@@ -376,7 +376,7 @@ Before adding manual models or endpoints, check the repository README, samples, 
 
 The following are limitations of MinimalOpenAPI's generator, **not** invalid OpenAPI syntax. Do not silently delete semantics or substitute a different construct to make generation succeed.
 
-- **`oneOf` and `anyOf`:** use native unions for supported JSON shapes on a package version that implements them. Use the .NET 11 SDK, C# 15, and System.Text.Json 11 (explicit package reference on `net10.0`). See [schema unions](../README.md#schema-unions) for case selection, diagnostics, and metadata limitations. Neither keyword is equivalent to `allOf`, and mapping to a CLR union does not validate JSON Schema match counts.
+- **`oneOf` and `anyOf`:** use native unions for supported JSON shapes on a package version that implements them. Use the .NET 11 SDK, C# 15, and System.Text.Json 11 (explicit package reference on `net10.0`). See [schema unions](unions.md) for case selection, diagnostics, and metadata limitations. Neither keyword is equivalent to `allOf`, and mapping to a CLR union does not validate JSON Schema match counts.
 - **OpenAPI 2.0:** not supported; use OpenAPI 3.0 or 3.1.
 - **Request media types:** JSON and multipart are supported; other media types are deferred. Multiple request media types are limited, with JSON preferred where JSON and multipart coexist.
 - **Response media types:** non-JSON text and multiple response media types are not generated; a response whose media types are all unsupported reports MOA018.
@@ -392,7 +392,7 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 ## Other runtime limitations
 
 - With two-phase generation, ASP.NET Core validates JSON bodies, query/header parameters and multipart fields before the handler runs. On .NET 10, call `AddValidation()` exactly once in each endpoint-owning project (and invoke that registration from the host). On .NET 11, each endpoint-generating project registers automatically through `AddMinimalOpenApi()` unless it sets `MinimalOpenApiValidationRegistration=false`. This does not disable explicit calls or another project's registration. Single-phase generated endpoints and path constraints are not validated. Framework error keys use CLR names (`Details_Name` for `details.name`); document limitations rather than adding a custom validation framework.
-- Cookie parameters require application-specific binding or `HttpContext` access.
+- Cookie parameters must be scalars, generated string enums, or schemas mapped to a CLR type with `TryParse`; other cookie schemas report MOA035.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.
 - Endpoint filters of operations with generated enum inputs or a multipart body see binding types in `context.Arguments`; read them with `context.GetHandlerArgument<T>(index)`. Do not replace those arguments with the handler's types.

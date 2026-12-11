@@ -29,7 +29,7 @@ Use this skill when a project references `MinimalOpenAPI`, asks to implement a c
 - [Response handling](references/response-handling.md) — filtering, middleware ownership, and nested `Results<>`.
 - [Diagnostics](references/diagnostics.md) — troubleshooting generator diagnostics.
 - [Migration from code-first](references/migration.md) — inventory and preserve externally visible HTTP behavior while adopting MOA incrementally.
-- [Migration between MOA versions](references/version-migration.md) — adopting 1.1 features and avoiding outdated 1.0 assumptions.
+- [Migration between MOA versions](references/version-migration.md) — upgrading from 1.0 to 1.1 and from 1.1 to 1.2, and avoiding outdated assumptions.
 
 ## Hard constraints
 
