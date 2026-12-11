@@ -436,10 +436,12 @@ internal static class DtoGenerator
             sb.AppendLine("        => (ref global::System.Text.Json.Utf8JsonReader reader) =>");
         }
 
+        // The exceptions have no message of their own, so System.Text.Json writes its standard message with
+        // the JSON path (#197); the inner exception says what was wrong with the discriminator.
         sb.AppendLine("        {");
         sb.AppendLine("            var input = reader;");
         sb.AppendLine("            if (input.TokenType != global::System.Text.Json.JsonTokenType.StartObject)");
-        sb.AppendLine($"                throw new global::System.Text.Json.JsonException(\"Expected an object with a '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
+        sb.AppendLine($"                throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"Expected an object with a '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\"));");
         sb.AppendLine();
         sb.AppendLine("            global::System.Type? caseType = null;");
         sb.AppendLine("            while (input.Read() && input.TokenType == global::System.Text.Json.JsonTokenType.PropertyName)");
@@ -447,9 +449,9 @@ internal static class DtoGenerator
         sb.AppendLine($"                var isDiscriminator = input.ValueTextEquals({propertyNameBytes});");
         sb.AppendLine($"                if (!isDiscriminator && options.PropertyNameCaseInsensitive");
         sb.AppendLine($"                    && global::System.String.Equals(input.GetString(), {propertyNameLiteral}, global::System.StringComparison.OrdinalIgnoreCase))");
-        sb.AppendLine("                    throw new global::System.Text.Json.JsonException(\"The discriminator property name must use its authored casing.\");");
+        sb.AppendLine("                    throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"The discriminator property name must use its authored casing.\"));");
         sb.AppendLine("                if (!input.Read())");
-        sb.AppendLine("                    throw new global::System.Text.Json.JsonException(\"Unexpected end of discriminator object.\");");
+        sb.AppendLine("                    throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"Unexpected end of discriminator object.\"));");
         sb.AppendLine();
         sb.AppendLine("                if (!isDiscriminator)");
         sb.AppendLine("                {");
@@ -458,9 +460,9 @@ internal static class DtoGenerator
         sb.AppendLine("                }");
         sb.AppendLine();
         sb.AppendLine("                if (caseType is not null || input.TokenType != global::System.Text.Json.JsonTokenType.String)");
-        sb.AppendLine($"                    throw new global::System.Text.Json.JsonException(\"Expected one string '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
+        sb.AppendLine($"                    throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"Expected one string '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\"));");
         sb.AppendLine();
-        var unknown = $"throw new global::System.Text.Json.JsonException(\"Unknown '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\")";
+        var unknown = $"throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"Unknown '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\"))";
         if (aliases.Count > 0)
         {
             sb.AppendLine("                var text = input.GetString();");
@@ -480,7 +482,7 @@ internal static class DtoGenerator
         sb.AppendLine("                };");
         sb.AppendLine("            }");
         sb.AppendLine();
-        sb.AppendLine($"            return caseType ?? throw new global::System.Text.Json.JsonException(\"Missing '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\");");
+        sb.AppendLine($"            return caseType ?? throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"Missing '{EscapeStringLiteral(definition.DiscriminatorPropertyName!)}' discriminator.\"));");
         sb.AppendLine("        };");
 
         if (aliases.Count > 0)

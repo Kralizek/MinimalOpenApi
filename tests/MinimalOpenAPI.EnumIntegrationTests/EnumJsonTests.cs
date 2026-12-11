@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Logging;
 
 using MinimalOpenAPI.EnumIntegrationTests.Json.Contracts;
 using MinimalOpenAPI.EnumIntegrationTests.Json.Endpoints;
@@ -279,5 +281,66 @@ public sealed class EnumJsonApplicationConverterTests
         using var response = await _host.PostJsonAsync("/json/holder", $$"""{"state":{{input}}}""");
 
         Assert.That(response.StatusCode, Is.EqualTo(expected));
+    }
+}
+/// <summary>
+/// ASP.NET Core logs the exception message of a rejected JSON body: an invalid enum value names its
+/// JSON path there, as System.Text.Json's own enum converter did before 1.2 (#197).
+/// </summary>
+[TestFixture]
+public sealed class EnumJsonRejectionLogTests
+{
+    private readonly CapturingLoggerProvider _logs = new();
+    private TestHost _host = null!;
+
+    [OneTimeSetUp]
+    public async Task StartAsync() => _host = await TestHost.StartAsync(configureBuilder: builder =>
+    {
+        builder.Logging.AddProvider(_logs);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Http.RequestDelegateFactory", LogLevel.Debug);
+    });
+
+    [OneTimeTearDown]
+    public async Task StopAsync() => await _host.DisposeAsync();
+
+    [TestCase("""{"state":"unknown"}""", "$.state")]
+    [TestCase("""{"state":1}""", "$.state")]
+    [TestCase("""{"state":"delivered","list":["delivered","unknown"]}""", "$.list[1]")]
+    [TestCase("""{"state":"delivered","map":{"k":"unknown"}}""", "$.map.k")]
+    public async Task The_logged_message_names_the_json_path(string json, string path)
+    {
+        _logs.Clear();
+
+        using var response = await _host.PostJsonAsync("/json/holder", json);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        var exception = _logs.Entries.Single(entry => entry.EventName == "InvalidJsonRequestBody").Exception;
+        Assert.That(exception, Is.InstanceOf<JsonException>());
+        Assert.That(exception!.Message, Does.Contain($"Path: {path}"));
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<(string? EventName, Exception? Exception)> _entries = new();
+
+        public IEnumerable<(string? EventName, Exception? Exception)> Entries => _entries;
+
+        public void Clear() => _entries.Clear();
+
+        public ILogger CreateLogger(string categoryName) => new Logger(_entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(ConcurrentQueue<(string? EventName, Exception? Exception)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => entries.Enqueue((eventId.Name, exception));
+        }
     }
 }

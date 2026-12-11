@@ -93,6 +93,23 @@ public class EnumInfrastructureTests
     public void Rejects_other_values_and_tokens(string json)
         => Assert.That(() => JsonSerializer.Deserialize<Shipment>(json, Web), Throws.InstanceOf<JsonException>());
 
+    // System.Text.Json appends the location to the message only for message-less JsonExceptions;
+    // ASP.NET Core logs the message of a rejected request body, so the path has to be in it (#197).
+    [TestCase("""{"state":"Unknown","optional":null,"list":[],"map":{}}""", "$.state")]
+    [TestCase("""{"state":1,"optional":null,"list":[],"map":{}}""", "$.state")]
+    [TestCase("""{"state":"delivered","optional":"Unknown","list":[],"map":{}}""", "$.optional")]
+    [TestCase("""{"state":"delivered","optional":null,"list":["delivered","Unknown"],"map":{}}""", "$.list[1]")]
+    [TestCase("""{"state":"delivered","optional":null,"list":[],"map":{"Unknown":1}}""", "$.map.Unknown")]
+    public void Read_errors_name_the_json_path_in_the_message(string json, string path)
+    {
+        var exception = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Holder>(json, Web));
+        Assert.Multiple(() =>
+        {
+            Assert.That(exception!.Path, Is.EqualTo(path));
+            Assert.That(exception.Message, Does.Contain($"Path: {path}"));
+        });
+    }
+
     [Test]
     public void Writes_the_authored_values_in_every_location()
     {

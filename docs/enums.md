@@ -57,6 +57,10 @@ Consequences:
 
 The precedence is decided when the code is generated; nothing is analyzed per request.
 
+A rejected JSON value throws a `JsonException` with System.Text.Json's standard message, which names
+the JSON path (`Path: $.event-type | LineNumber: ...`), so ASP.NET Core's log of a rejected request body
+says which property was wrong.
+
 ## Writing
 
 - A defined member is written as its exact authored value, including as a dictionary key.
