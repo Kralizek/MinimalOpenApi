@@ -376,7 +376,7 @@ Before adding manual models or endpoints, check the repository README, samples, 
 
 The following are limitations of MinimalOpenAPI's generator, **not** invalid OpenAPI syntax. Do not silently delete semantics or substitute a different construct to make generation succeed.
 
-- **`oneOf` and `anyOf`:** use native unions for supported JSON shapes on a package version that implements them. Use the .NET 11 SDK, C# 15, and System.Text.Json 11 (explicit package reference on `net10.0`). See [schema unions](../README.md#schema-unions) for case selection, diagnostics, and metadata limitations. Neither keyword is equivalent to `allOf`, and mapping to a CLR union does not validate JSON Schema match counts.
+- **`oneOf` and `anyOf`:** use native unions for supported JSON shapes on a package version that implements them. Use the .NET 11 SDK, C# 15, and System.Text.Json 11 (explicit package reference on `net10.0`). See [schema unions](unions.md) for case selection, diagnostics, and metadata limitations. Neither keyword is equivalent to `allOf`, and mapping to a CLR union does not validate JSON Schema match counts.
 - **OpenAPI 2.0:** not supported; use OpenAPI 3.0 or 3.1.
 - **Request media types:** JSON and multipart are supported; other media types are deferred. Multiple request media types are limited, with JSON preferred where JSON and multipart coexist.
 - **Response media types:** non-JSON text and multiple response media types are not generated; a response whose media types are all unsupported reports MOA018.

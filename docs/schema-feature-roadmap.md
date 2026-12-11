@@ -26,8 +26,8 @@ The OpenAPI document is the source of truth. MinimalOpenAPI focuses on features 
 | Arrays | Supported | Including nested arrays and generated inline item types. |
 | String enums | Supported | Generated C# enums read and write the authored values in JSON, unions and route, query, header, cookie and form inputs, also reading C# names and unambiguous case variants; see [Generated enums](enums.md). |
 | `additionalProperties` | Supported | Maps to `Dictionary<string, T>`; inline object values generate records. |
-| Existing CLR types for named schemas | Supported (unreleased) | `<MinimalOpenApiType>` maps a component schema to an existing type, which then replaces the generated one everywhere; the type owns parsing and JSON serialization. |
-| `allOf` | Supported | Object branches are flattened into one generated shape. Incompatible properties produce `MOA007` and fall back to `JsonElement`. |
+| Existing CLR types for named schemas | Supported (1.2) | `<MinimalOpenApiType>` maps a component schema to an existing type, which then replaces the generated one everywhere; the type owns parsing and JSON serialization. |
+| `allOf` | Supported | Object branches are flattened into one generated shape. Incompatible properties produce `MOA007` and fall back to `JsonElement`. A 3.0 `nullable: true` wrapper with only one `$ref` in `allOf`, or a 3.1 `anyOf` with one `$ref` and a `type: 'null'` branch, uses the referenced CLR type with nullability; this is a compatibility convention, not a general reinterpretation of `allOf`. |
 | `oneOf` / `anyOf` | Added after 1.0 | Native C# 15 JSON unions with System.Text.Json 11. Both keywords use the same CLR representation; neither enforces JSON Schema match counts. |
 | `nullable` | Supported | OpenAPI 3.0 nullable and OpenAPI 3.1 type-array forms. |
 | `required` | Supported | Drives required members and nullability. |
@@ -88,7 +88,7 @@ Antiforgery, request-size limits, file validation, and storage remain applicatio
 
 | Feature | 1.0 status | Notes |
 |---|---|---|
-| JSON response bodies | Supported | Typed results use generated component or inline contracts. |
+| JSON response bodies | Supported | Typed results use generated component or inline contracts. Body-bearing 200, 201, 202, 400, 404, 409, 422 and 500 responses use status-specific typed results; schema-less 500 uses `InternalServerError`. Combinations without a compatible typed payload result use `IResult` rather than an incorrect `Ok<T>`. |
 | Multiple status codes | Supported | Produces `Results<T1, T2, ...>` unions. |
 | Empty responses | Supported | Maps to status-specific no-content result types where applicable. |
 | `application/problem+json` | Supported | Produces status-specific typed wrappers around the declared problem payload. |
@@ -113,7 +113,7 @@ Antiforgery, request-size limits, file validation, and storage remain applicatio
 
 `oneOf` and `anyOf` support compatible scalar alternatives, string enum components (`type: string`), and local or inline object cases with distinguishable required properties, in any mix: System.Text.Json sends JSON objects to the object cases and other tokens to the scalar case of their type. An enum case cannot share a union with string, number or other enum cases. A generated enum case reads the same spellings as the enum elsewhere and writes its authored values, and a discriminator on a generated enum property also accepts the enum's spellings after the exact mapping values (see [Generated enums](enums.md#schema-unions)). Discriminators need explicit mappings to local referenced object alternatives and a string discriminator property on every case. The union can itself be inline or a component, including in JSON bodies, object properties, and array items. Directional case contracts follow `Ignore`, `Auto`, and `Split`. Object cases mapped with `<MinimalOpenApiType>` use the existing CLR type and are classified by their schema, as are enum cases mapped to an existing enum that declares a string enum converter; a mapped union component generates nothing.
 
-MOA025 reports unsafe or unsupported representations: overlapping token categories (including string plus number, and an enum plus a string, number or other enum), inline or integer enum cases, discriminators combined with scalar cases, mapped scalar cases, mapped enums without a string enum converter, nullable unions/cases, a union used directly as a case, conflicting composition, and uses outside JSON payloads. A `$ref` must name a generated union or object rather than a union-containing array or dictionary alias. In a top-level body array or dictionary, use a named object for union-bearing object items. The generator does not rewrite the authored contract or add wrapper objects. See the [README](../README.md#schema-unions) for .NET 10/11 requirements and JSON metadata limitations.
+MOA025 reports unsafe or unsupported representations: overlapping token categories (including string plus number, and an enum plus a string, number or other enum), inline or integer enum cases, discriminators combined with scalar cases, mapped scalar cases, mapped enums without a string enum converter, nullable unions/cases, a union used directly as a case, conflicting composition, and uses outside JSON payloads. A `$ref` must name a generated union or object rather than a union-containing array or dictionary alias. In a top-level body array or dictionary, use a named object for union-bearing object items. The generator does not rewrite the authored contract or add wrapper objects. See the [README](unions.md) for .NET 10/11 requirements and JSON metadata limitations.
 
 ## Post-1.0 priorities
 

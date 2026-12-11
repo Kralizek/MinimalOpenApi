@@ -56,6 +56,12 @@ sample/
   UnionsAndEnums/      ← native schema unions and generated enums in handler signatures (net10.0 + net11.0)
   ResponseResults/     ← typed response handling and middleware-owned statuses
 docs/
+  getting-started.md            ← consumer walkthrough from installation to a running endpoint
+  configuration.md, class-libraries.md, type-reuse.md, enums.md, unions.md, multipart.md,
+  validation.md, compiler-support.md, testing-handlers.md
+                                ← consumer feature guides (the README links to them)
+  schema-feature-roadmap.md     ← supported OpenAPI surface and deferred features
+  consumer-agents.md            ← guide for agents using MinimalOpenAPI in other applications
   architecture.md               ← internals, data flow, design decisions, extensibility
   releasing.md                  ← versioning (MinVer / Git tags) and release process
 .github/
@@ -77,7 +83,7 @@ Depending on the task, inspect the relevant files before touching any code:
 | Parser change | `docs/architecture.md` §4.3–§4.5 and §10, `src/MinimalOpenAPI.Parser.Yaml/` or `.Json/` |
 | Type-mapping change | `docs/architecture.md` §7, `src/MinimalOpenAPI/TypeMapper.cs` |
 | Packaging / release | `docs/releasing.md`, `Directory.Build.props`, `Directory.Packages.props` |
-| New feature | `README.md` (limitations), `docs/architecture.md` |
+| New feature | The relevant guide under `docs/`, `docs/schema-feature-roadmap.md`, `docs/architecture.md` |
 
 ---
 
@@ -87,7 +93,7 @@ Depending on the task, inspect the relevant files before touching any code:
 - **No unrelated refactors** — fix only what the task requires.
 - **Preserve the package split** unless the task explicitly requires restructuring.
 - **Extend existing patterns** (e.g. new type-mapping entry in `TypeMapper`, new parser following the `IOpenApiParser` pattern) rather than inventing new ones.
-- **Update docs and tests when behaviour changes** — if generated output changes, update generator test fixtures; if runtime behaviour changes, update runtime/integration tests; if public APIs change, update `README.md` and XML docs.
+- **Update docs and tests when behaviour changes** — if generated output changes, update generator test fixtures; if runtime behaviour changes, update runtime/integration tests; if public APIs change, update the relevant guide under `docs/` and XML docs.
 - **Public API changes need extra care** — the project is post-1.0; follow SemVer and justify breaking changes.
 
 ---
@@ -165,7 +171,8 @@ bash scripts/smoke-test-class-library.sh
 - Validate package metadata locally with `dotnet pack` before pushing.
 
 ### Public API changes
-- Document them in `README.md` (usage examples, limitations).
+- Document them in the relevant consumer guide under `docs/` (usage examples, limitations), or add a new guide when no existing one fits.
+- Keep `README.md` an introduction: a new feature gets at most a one-line entry in its **Features** list and, for a new guide, a row in its **Documentation** table. Do not add reference material to it.
 - Add XML doc comments to new public members.
 - Consider backward compatibility — since `1.0.0` has shipped, follow SemVer for breaking changes. Describe consumer-visible changes under `Unreleased` without rewriting published release sections.
 
@@ -200,7 +207,7 @@ Before closing the task, confirm all of the following:
 - [ ] `dotnet build --warnaserror` passes with zero warnings
 - [ ] `dotnet test` — all tests pass
 - [ ] New behaviour is covered by tests (generator tests, runtime tests, or integration tests as appropriate)
-- [ ] `README.md`, `docs/`, and XML doc comments are updated if public behaviour changed
+- [ ] The relevant `docs/` guides and XML doc comments are updated if public behaviour changed; `README.md` only links to them
 - [ ] `CHANGELOG.md` updated only if the change is consumer-visible and not already represented by an existing entry (see changelog policy in §6)
 - [ ] `dotnet pack` output looks correct for packaging/release changes
 - [ ] Sample app runs and the relevant endpoints work for generator/runtime changes

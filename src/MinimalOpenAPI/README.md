@@ -71,7 +71,7 @@ Parser and abstraction assemblies are bundled as implementation details. For sch
 
 ## Schema unions
 
-Use the .NET 11 SDK and C# 15 for union contracts. Supported unions select one scalar or object case without changing the JSON payload or authored OpenAPI document. Cases must be distinguishable by token type, distinct required object properties, or an explicit string discriminator mapping to referenced object cases. This is classification, not validation of composition match counts. Two-phase generation supplies JSON metadata for generated unions. See the [schema union guide](https://github.com/Kralizek/MinimalOpenApi#schema-unions) for supported shapes and limitations.
+Use the .NET 11 SDK and C# 15 for union contracts. Supported unions select one scalar or object case without changing the JSON payload or authored OpenAPI document. Cases must be distinguishable by token type, distinct required object properties, or an explicit string discriminator mapping to referenced object cases. This is classification, not validation of composition match counts. Two-phase generation supplies JSON metadata for generated unions. See the [schema union guide](https://github.com/Kralizek/MinimalOpenApi/blob/master/docs/unions.md) for supported shapes and limitations.
 
 ## Directional contracts
 
