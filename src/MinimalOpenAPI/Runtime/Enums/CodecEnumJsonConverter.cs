@@ -13,7 +13,10 @@ namespace MinimalOpenAPI.Enums;
 /// with the enum's generated codec and writes the exact authored OpenAPI value.
 /// </summary>
 /// <remarks>
-/// JSON numbers are rejected, as are values the codec does not accept. Writing a value that is not
+/// JSON numbers are rejected, as are values the codec does not accept. Read failures throw a
+/// <see cref="JsonException"/> without a message, so System.Text.Json fills in its standard message
+/// with the type and the JSON path, line and position (as for its own enum converter); ASP.NET Core
+/// logs that message for a rejected request body. Writing a value that is not
 /// a defined member throws a <see cref="JsonException"/>. Values are escaped with the writer's encoder:
 /// pre-encoded once with the options' encoder (as System.Text.Json's own enum converter does) when the
 /// writer uses it, and written as UTF-8 text for the writer to escape otherwise. Naming policies do
@@ -36,9 +39,9 @@ public sealed class CodecEnumJsonConverter<TEnum, TCodec> : JsonConverter<TEnum>
     public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType != JsonTokenType.String)
-            throw new JsonException($"The '{TCodec.SchemaName}' enum is read from a JSON string.");
+            throw Invalid();
 
-        return ReadText(ref reader, "value");
+        return ReadText(ref reader);
     }
 
     /// <inheritdoc />
@@ -59,7 +62,7 @@ public sealed class CodecEnumJsonConverter<TEnum, TCodec> : JsonConverter<TEnum>
 
     /// <inheritdoc />
     public override TEnum ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => ReadText(ref reader, "property name");
+        => ReadText(ref reader);
 
     /// <inheritdoc />
     public override void WriteAsPropertyName(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options)
@@ -77,11 +80,11 @@ public sealed class CodecEnumJsonConverter<TEnum, TCodec> : JsonConverter<TEnum>
             writer.WritePropertyName(EnumCodec.FormatOrThrow<TEnum, TCodec>(value));
     }
 
-    private static TEnum ReadText(ref Utf8JsonReader reader, string what)
+    private static TEnum ReadText(ref Utf8JsonReader reader)
     {
         var length = reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length;
         if (length > int.MaxValue / sizeof(char))
-            throw Invalid(what);
+            throw Invalid();
 
         // The unescaped text has at most as many UTF-16 code units as the raw token has bytes.
         char[]? rented = null;
@@ -100,7 +103,7 @@ public sealed class CodecEnumJsonConverter<TEnum, TCodec> : JsonConverter<TEnum>
                 ArrayPool<char>.Shared.Return(rented);
         }
 
-        throw Invalid(what);
+        throw Invalid();
     }
 
     /// <summary>
@@ -172,7 +175,7 @@ public sealed class CodecEnumJsonConverter<TEnum, TCodec> : JsonConverter<TEnum>
         }
     }
 
-    private static JsonException Invalid(string what)
-        => new($"The JSON {what} is not a value of the '{TCodec.SchemaName}' enum.");
+    // No message: System.Text.Json only appends the path to messages it writes itself (#197).
+    private static JsonException Invalid() => new();
 }
 #endif
