@@ -125,6 +125,32 @@ public sealed class EnumUnionTests
     public void Discriminators_reject_unknown_missing_numeric_and_duplicate_values(string json)
         => Assert.That(() => JsonSerializer.Deserialize<Event>(json, Web), Throws.InstanceOf<JsonException>());
 
+    // ASP.NET Core logs the message of a rejected request body: it has to name the JSON path (#197).
+    // The inner exception keeps the reason.
+    [TestCase("""[{"kind":"created","id":1},"not an object"]""", "Expected an object with a 'kind' discriminator.")]
+    [TestCase("""[{"kind":"created","id":1},{"kind":"unknown","id":1}]""", "Unknown 'kind' discriminator.")]
+    [TestCase("""[{"kind":"created","id":1},{"kind":0,"id":1}]""", "Expected one string 'kind' discriminator.")]
+    [TestCase("""[{"kind":"created","id":1},{"id":1}]""", "Missing 'kind' discriminator.")]
+    [TestCase("""[{"kind":"created","id":1},{"kind":"created","kind":"deleted","id":1}]""", "Expected one string 'kind' discriminator.")]
+    public void Discriminator_errors_name_the_json_path_in_the_message(string json, string reason)
+    {
+        var exception = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Event[]>(json, Web));
+
+        Assert.That(exception!.Message, Does.Contain("Path: $[1]"));
+        Assert.That(exception.InnerException?.Message, Is.EqualTo(reason));
+    }
+
+    [Test]
+    public void A_case_insensitive_discriminator_name_error_names_the_json_path_in_the_message()
+    {
+        var options = new JsonSerializerOptions(Web) { PropertyNameCaseInsensitive = true };
+
+        var exception = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Event[]>("""[{"KIND":"created","id":1}]""", options));
+
+        Assert.That(exception!.Message, Does.Contain("Path: $[0]"));
+        Assert.That(exception.InnerException?.Message, Is.EqualTo("The discriminator property name must use its authored casing."));
+    }
+
     [TestCase("""{"kind":"x-y"}""", typeof(CaseA))]
     [TestCase("""{"kind":"xy"}""", typeof(CaseB))]
     [TestCase("""{"kind":"X-Y"}""", typeof(CaseA))]

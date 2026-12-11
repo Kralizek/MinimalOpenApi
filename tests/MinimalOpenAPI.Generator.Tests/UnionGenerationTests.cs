@@ -1257,7 +1257,7 @@ public sealed class UnionGenerationTests
         var source = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
 
         Assert.That(source, Does.Contain("\"house-cat\" => typeof(Cat),"), "exact mapping keys first");
-        Assert.That(source, Does.Contain("_ => ResolveAlias(text) ?? throw new global::System.Text.Json.JsonException(\"Unknown 'kind' discriminator.\"),"));
+        Assert.That(source, Does.Contain("_ => ResolveAlias(text) ?? throw new global::System.Text.Json.JsonException(null, new global::System.Text.Json.JsonException(\"Unknown 'kind' discriminator.\")),"));
         Assert.That(source, Does.Contain("var codec0 = global::MinimalOpenAPI.Enums.EnumCodec.UsesCodecConverter<global::TestProject.Openapi.Contracts.CatKind, global::TestProject.Openapi.Contracts.MinimalOpenApiEnumCodecs.CatKindCodec>(options);"));
         Assert.That(source, Does.Contain("value0 == global::TestProject.Openapi.Contracts.CatKind.HouseCat"));
         Assert.That(source, Does.Not.Contain("DogKind"), "a plain string discriminator has no aliases");
