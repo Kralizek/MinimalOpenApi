@@ -692,16 +692,31 @@ internal static class HandlerBaseGenerator
         sb.AppendLine();
         sb.AppendLine($"        public {payloadType} Value {{ get; }}");
         sb.AppendLine();
-        sb.AppendLine("        public global::System.Threading.Tasks.Task ExecuteAsync(global::Microsoft.AspNetCore.Http.HttpContext httpContext)");
+        sb.AppendLine("        public async global::System.Threading.Tasks.Task ExecuteAsync(global::Microsoft.AspNetCore.Http.HttpContext httpContext)");
         sb.AppendLine("        {");
         sb.AppendLine($"            httpContext.Response.StatusCode = {statusCodeExpression};");
+        sb.AppendLine();
+        // As ASP.NET Core's ProblemHttpResult: an ASP.NET Core ProblemDetails (unschematized, or a schema mapped to it or
+        // a subclass) goes through the application's IProblemDetailsService when one is registered and accepts the request.
+        // Contract-authored problem types are not ProblemDetails and are always written as declared (#202).
+        sb.AppendLine("            if ((object?)Value is global::Microsoft.AspNetCore.Mvc.ProblemDetails problemDetails");
+        sb.AppendLine("                && global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions");
+        sb.AppendLine("                    .GetService<global::Microsoft.AspNetCore.Http.IProblemDetailsService>(httpContext.RequestServices) is { } problemDetailsService");
+        sb.AppendLine("                && await problemDetailsService.TryWriteAsync(new global::Microsoft.AspNetCore.Http.ProblemDetailsContext");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    HttpContext = httpContext,");
+        sb.AppendLine("                    ProblemDetails = problemDetails,");
+        sb.AppendLine("                }))");
+        sb.AppendLine("            {");
+        sb.AppendLine("                return;");
+        sb.AppendLine("            }");
         sb.AppendLine();
         sb.AppendLine("            var options = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions");
         sb.AppendLine("                .GetService<global::Microsoft.Extensions.Options.IOptions<global::Microsoft.AspNetCore.Http.Json.JsonOptions>>(httpContext.RequestServices)");
         sb.AppendLine("                ?.Value.SerializerOptions ?? new global::Microsoft.AspNetCore.Http.Json.JsonOptions().SerializerOptions;");
         sb.AppendLine($"            var jsonTypeInfo = GetJsonTypeInfo<{payloadType}>(options);");
         sb.AppendLine();
-        sb.AppendLine("            return global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync(");
+        sb.AppendLine("            await global::Microsoft.AspNetCore.Http.HttpResponseJsonExtensions.WriteAsJsonAsync(");
         sb.AppendLine("                httpContext.Response,");
         sb.AppendLine("                Value,");
         sb.AppendLine("                jsonTypeInfo,");

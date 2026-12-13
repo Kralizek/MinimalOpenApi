@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The runtime assemblies no longer contain compiler code or depend on Roslyn or the parsers.
 - Class libraries no longer report MOA001 for handlers implemented elsewhere. The application reports it when no project implements a handler.
 - Endpoint mapping always resolves the operation's endpoint configuration from DI at startup.
+- `application/problem+json` results whose payload is an ASP.NET Core `ProblemDetails` (responses without schema, or schemas mapped to `ProblemDetails`) are written by the application's `IProblemDetailsService` when `AddProblemDetails()` is registered, as `TypedResults.Problem(...)` is: the response gains the framework defaults (`type`, `title`, `traceId`) and `CustomizeProblemDetails`. Without the service, or when it cannot write the response, the payload is written as before. See [Problem details](docs/type-reuse.md#problem-details).
 
 ### Fixed
 

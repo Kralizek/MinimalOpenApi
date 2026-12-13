@@ -746,6 +746,15 @@ document order. Binary/file media types are `application/octet-stream`,
 `application/pdf`, `image/*`, `audio/*` and `video/*`, plus any other non-JSON,
 non-multipart media type whose schema is `type: string, format: binary`.
 `application/problem+json` responses generate a nested `<Status>Problem` wrapper;
+it sets the declared status and writes its payload with the application's JSON options
+and `application/problem+json`. As ASP.NET Core's `ProblemHttpResult`, a payload that is an
+ASP.NET Core `ProblemDetails` (a response without schema, or a schema mapped to
+`ProblemDetails` or a subclass such as `HttpValidationProblemDetails`) is first offered to
+the application's `IProblemDetailsService`, if one is registered (`AddProblemDetails()`),
+which applies `ProblemDetailsOptions.CustomizeProblemDetails` and the framework defaults
+(`type`, `title`, `traceId`). When no service is registered or no writer accepts the
+request, the wrapper writes the payload itself. Contract-authored problem schemas generate
+records that are not `ProblemDetails` and are always written as declared;
 binary/file responses generate a nested `<Status>File` wrapper (for example `OkFile`,
 `CreatedFile`, `Status206File`). A file wrapper implements `IResult`,
 `IStatusCodeHttpResult`, `IContentTypeHttpResult` and `IFileHttpResult`, accepts a
