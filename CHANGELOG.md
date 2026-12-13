@@ -52,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 1.2 supports JIT execution. Native AOT, trimming and library capability metadata are deferred to 1.3. Mapped-type factories are not included.
 - Framework validation uses CLR error keys ([#172](https://github.com/Kralizek/MinimalOpenApi/issues/172)). Path value constraints, general array-item and dictionary constraints, and ASP.NET Core header-array parsing remain unchanged ([#173](https://github.com/Kralizek/MinimalOpenApi/issues/173)). See [Validation](docs/validation.md).
+- Validation code compiled for `net10.0` does not load on the .NET 11 runtime: a `net10.0`-only library that maps validated endpoints, or a `net10.0` application rolled forward to .NET 11, returns 500 for every request. Target `net11.0` as well ([#176](https://github.com/Kralizek/MinimalOpenApi/issues/176)). See [Validation](docs/validation.md).
 
 ## 1.1.0
 
