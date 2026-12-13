@@ -123,9 +123,18 @@ public sealed class OpenApiSchema
 
     /// <summary>Whether an explicit default is null or a non-scalar value.</summary>
     public bool HasNonScalarDefault { get; init; }
+
+    /// <summary>
+    /// The scalar value of the JSON Schema <c>const</c> keyword (OpenAPI 3.1 and later), stored as its raw string
+    /// representation; <see langword="null"/> when absent, <see langword="null"/>, or not a scalar.
+    /// </summary>
+    public string? Const { get; init; }
+
+    /// <summary>The authored type of <see cref="Const"/>, when available from the parser.</summary>
+    public SchemaDefaultKind? ConstKind { get; init; }
 }
 
-/// <summary>The authored type of an OpenAPI scalar default.</summary>
+/// <summary>The authored type of an OpenAPI scalar <c>default</c> or <c>const</c> value.</summary>
 public enum SchemaDefaultKind
 {
     /// <summary>A string scalar.</summary>

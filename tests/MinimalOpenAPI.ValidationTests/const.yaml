@@ -1,0 +1,55 @@
+openapi: "3.1.0"
+info:
+  title: Const
+  version: "1.0.0"
+paths:
+  /const/items:
+    post:
+      operationId: createConstItem
+      parameters:
+        - { name: mode, in: query, schema: { type: string, const: fast } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConstItem' }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConstEcho' }
+  /const/uploads:
+    post:
+      operationId: uploadConst
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, const: item }
+                level: { type: integer, format: int32, const: 2 }
+      responses:
+        "200":
+          description: The bound values
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConstEcho' }
+components:
+  schemas:
+    ConstItem:
+      type: object
+      required: [kind, flag]
+      properties:
+        kind: { type: string, const: item }
+        flag: { type: boolean, const: true }
+        version: { type: integer, format: int64, const: 3 }
+        ratio: { type: number, format: float, const: 0.1 }
+    ConstEcho:
+      type: object
+      required: [summary]
+      properties:
+        summary: { type: string }

@@ -932,6 +932,14 @@ Generated strings use `StringLength`; array and multipart file counts use `Colle
 without reflective `Count` lookup. Optional missing multipart collections still skip count validation.
 ASP.NET Core continues to own validation ordering and error serialization.
 
+The parsers read `const` only in OpenAPI 3.1+ documents, keeping the scalar text and its JSON kind like
+`default`. `ValidationAttributeEmitter` translates a string, boolean, integer or number `const` (not
+combined with `enum`, and not on `Guid`/date/binary strings) into `AllowedValues` with a literal of the
+member's exact CLR type (`AllowedValues` compares with `Equals`), adding `null` when the member is
+nullable so that omitted optional values stay valid. `allOf` keeps a branch's `const` but does not
+compare it when merging properties. Nothing else uses `const`: it does not change CLR types, add
+initializers or select union cases.
+
 ## 8. Diagnostics
 
 | Code | Severity | Trigger |
