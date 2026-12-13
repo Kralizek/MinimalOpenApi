@@ -37,6 +37,21 @@ public override Task<NoContent> HandleAsync(GameContext gameContext, Cancellatio
 - With `Generate="Contracts"` / `"Endpoints"`, declare the mappings in the Contracts project; the Endpoints project uses them.
 - The authored document is published unchanged.
 
+### Problem details
+
+`application/problem+json` payloads resolve mappings like every other response: map the document's problem schemas to ASP.NET Core's types and the generated `<Status>Problem` wrappers, endpoint metadata and JSON metadata use them instead of generated records.
+
+```xml
+<MinimalOpenApiType Include="ProblemDetails" ClrType="Microsoft.AspNetCore.Mvc.ProblemDetails" />
+<MinimalOpenApiType Include="ValidationProblem" ClrType="Microsoft.AspNetCore.Http.HttpValidationProblemDetails" />
+```
+
+```csharp
+return new NotFoundProblem(new ProblemDetails { Title = "Document not found", Status = StatusCodes.Status404NotFound });
+```
+
+As for any mapped type, the CLR type owns the wire format: `ProblemDetails` writes its extension members at the top level and omits unset standard members.
+
 **The type owns its wire format.** MinimalOpenAPI does not check that it matches the schema and emits no schema-derived validation for it:
 
 - **Route, query and header values** are bound by ASP.NET Core through the type's `TryParse` / `IParsable<T>`. Invalid values are rejected with 400 before the handler runs. A mapped enum is parsed by its case-sensitive member names, so if its wire values differ from its member names, map the parameter to a type with `TryParse` instead. (Generated enums read the document's values; see [Generated enums](enums.md).)

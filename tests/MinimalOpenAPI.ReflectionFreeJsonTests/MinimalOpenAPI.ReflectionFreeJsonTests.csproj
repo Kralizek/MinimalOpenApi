@@ -58,6 +58,8 @@
     <MinimalOpenApiType Include="OptionalMoney" ClrType="ReflectionFree.Money" OpenApiFile="payloads.yaml" />
     <MinimalOpenApiType Include="OptionalTag" ClrType="ReflectionFree.Tag" OpenApiFile="payloads.yaml" />
     <MinimalOpenApiType Include="OptionalDay" ClrType="System.DateOnly" OpenApiFile="payloads.yaml" />
+    <MinimalOpenApiType Include="ProblemDetails" ClrType="Microsoft.AspNetCore.Mvc.ProblemDetails" OpenApiFile="problems.yaml" />
+    <MinimalOpenApiType Include="ValidationProblem" ClrType="Microsoft.AspNetCore.Http.HttpValidationProblemDetails" OpenApiFile="problems.yaml" />
   </ItemGroup>
 
 </Project>

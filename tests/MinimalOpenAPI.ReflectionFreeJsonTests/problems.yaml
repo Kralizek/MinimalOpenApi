@@ -15,3 +15,58 @@ paths:
                 name: { type: string, minLength: 2, maxLength: 20 }
       responses:
         "204": { description: Accepted. }
+  /problems/{kind}:
+    get:
+      operationId: getProblem
+      parameters:
+        - { name: kind, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: No problem. }
+        "400":
+          description: Mapped to HttpValidationProblemDetails.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ValidationProblem' }
+        "404":
+          description: Mapped to ProblemDetails.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        "409":
+          description: A nullable reference to the mapped ProblemDetails.
+          content:
+            application/problem+json:
+              schema:
+                nullable: true
+                allOf: [{ $ref: '#/components/schemas/ProblemDetails' }]
+        "422":
+          description: A contract-authored problem, generated.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/QuotaProblem' }
+components:
+  schemas:
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+    ValidationProblem:
+      allOf:
+        - { $ref: '#/components/schemas/ProblemDetails' }
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+    QuotaProblem:
+      type: object
+      required: [title, remaining]
+      properties:
+        title: { type: string }
+        remaining: { type: integer }
