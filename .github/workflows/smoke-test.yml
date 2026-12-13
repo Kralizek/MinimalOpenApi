@@ -66,6 +66,20 @@ jobs:
           path: ${{ runner.temp }}/jit-certification
           if-no-files-found: warn
 
+      - name: Certify the packed consumer as Native AOT and trimmed
+        id: native
+        env:
+          MINIMALOPENAPI_NATIVE_EVIDENCE_DIR: ${{ runner.temp }}/native-certification
+        run: bash scripts/test-packed-native.sh
+
+      - name: Upload failing native certification evidence
+        if: failure() && steps.native.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-certification-failure
+          path: ${{ runner.temp }}/native-certification
+          if-no-files-found: warn
+
       - name: Test packed smoke consumers and published schema
         run: bash scripts/test-packed-smoke.sh
 
