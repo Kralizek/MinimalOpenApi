@@ -324,7 +324,8 @@ internal static class HandlerBaseGenerator
             if (!directionality.ShouldIncludeProperty(propSchema, scope))
                 continue;
             var isRequired = schema.Required.Contains(propName, StringComparer.OrdinalIgnoreCase);
-            var nullable = directionality.IsNullable(propSchema) || !isRequired;
+            var permitsNull = directionality.IsNullable(propSchema);
+            var nullable = permitsNull || !isRequired;
             var csharpTypeName = TypeMapper.MapSchema(
                 propSchema,
                 nullable: nullable,
@@ -333,6 +334,9 @@ internal static class HandlerBaseGenerator
                 resolveReference: directionality.References(scope));
             var csharpName = TypeMapper.ToPascalCase(propName);
 
+            // An optional member whose schema does not permit null is absent, not null, when unset.
+            if (!isRequired && !permitsNull)
+                sb.AppendLine("        [global::System.Text.Json.Serialization.JsonIgnore(Condition = global::System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]");
             sb.AppendLine($"        [global::System.Text.Json.Serialization.JsonPropertyName(\"{propName}\")]");
             if (isRequired && nullable)
                 sb.AppendLine("        [global::System.Text.Json.Serialization.JsonRequired]");
