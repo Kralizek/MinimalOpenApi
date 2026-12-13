@@ -257,6 +257,20 @@ paths:
                 additionalProperties:
                   type: number
                   format: double
+  /presence/{mode}:
+    get:
+      operationId: getPresence
+      parameters:
+        - name: mode
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Optional members that do not permit null are absent when unset.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Presence' }
 components:
   schemas:
     Status:
@@ -323,3 +337,37 @@ components:
           nullable: true
         pet:
           $ref: '#/components/schemas/Pet'
+    PlainMoney:
+      type: object
+      properties:
+        amount:
+          type: number
+    Presence:
+      type: object
+      required: [requiredName, requiredNote, requiredCount]
+      properties:
+        requiredName: { type: string }
+        requiredNote: { type: string, nullable: true }
+        requiredCount: { type: integer, format: int32 }
+        optionalName: { type: string }
+        optionalNote: { type: string, nullable: true }
+        optionalCount: { type: integer, format: int32 }
+        optionalNullableCount: { type: integer, format: int32, nullable: true }
+        optionalFlag: { type: boolean }
+        optionalWhen: { type: string, format: date-time }
+        optionalId: { type: string, format: uuid }
+        optionalStatus: { $ref: '#/components/schemas/Status' }
+        optionalNullableStatus: { $ref: '#/components/schemas/OptionalStatus' }
+        optionalDog: { $ref: '#/components/schemas/Dog' }
+        optionalChild:
+          type: object
+          properties:
+            size: { type: integer, format: int32 }
+        optionalTags:
+          type: array
+          items: { type: string }
+        optionalScores:
+          type: object
+          additionalProperties: { type: number, format: double }
+        optionalMoney: { $ref: '#/components/schemas/PlainMoney' }
+        optionalNullableMoney: { $ref: '#/components/schemas/OptionalMoney' }

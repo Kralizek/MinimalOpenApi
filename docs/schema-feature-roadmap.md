@@ -30,7 +30,7 @@ The OpenAPI document is the source of truth. MinimalOpenAPI focuses on features 
 | `allOf` | Supported | Object branches are flattened into one generated shape. Incompatible properties produce `MOA007` and fall back to `JsonElement`. A 3.0 `nullable: true` wrapper with only one `$ref` in `allOf`, or a 3.1 `anyOf` with one `$ref` and a `type: 'null'` branch, uses the referenced CLR type with nullability; this is a compatibility convention, not a general reinterpretation of `allOf`. |
 | `oneOf` / `anyOf` | Added after 1.0 | Native C# 15 JSON unions with System.Text.Json 11. Both keywords use the same CLR representation; neither enforces JSON Schema match counts. |
 | `nullable` | Supported | OpenAPI 3.0 nullable and OpenAPI 3.1 type-array forms. |
-| `required` | Supported | Drives required members and nullability. |
+| `required` | Supported | Drives required members and nullability. Unset optional members whose schema does not permit `null` are omitted from JSON; required members and members whose schema permits `null` are written, as `null` when unset. An optional nullable member cannot distinguish absence from an explicit `null`. |
 | `readOnly` / `writeOnly` | Supported | Controlled by `ReadWriteSchemaHandling="Ignore|Auto|Split"`. |
 | `default` on operation parameters | Supported | Generates initializers for supported scalar formats. |
 | `default` on DTO properties | Not generated | Optional DTO properties already express absence through nullability. |

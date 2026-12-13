@@ -204,6 +204,23 @@ public sealed class EnumJsonTests
         Assert.That(() => JsonSerializer.Deserialize<Dictionary<ShipmentState, int>>("""{"0":1}""", options), Throws.InstanceOf<JsonException>());
     }
 
+    [Test]
+    public async Task Unset_optional_members_are_omitted()
+    {
+        using var response = await _host.PostJsonAsync("/json/holder", """{"state":"delivered","optionalState":null,"list":null}""");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("""{"state":"delivered"}"""));
+    }
+
+    [Test]
+    public void Reflection_based_serialization_omits_unset_optional_members()
+    {
+        var json = JsonSerializer.Serialize(new Holder { State = ShipmentState.Delivered }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.That(json, Is.EqualTo("""{"state":"delivered"}"""));
+    }
+
     private async Task<JsonNode> EchoAsync(string json)
     {
         using var response = await _host.PostJsonAsync("/json/holder", json);

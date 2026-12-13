@@ -25,3 +25,30 @@ paths:
               schema:
                 type: [string, "null"]
                 enum: [low, high, null]
+  /v31/presence/{mode}:
+    get:
+      operationId: getPresence31
+      parameters:
+        - name: mode
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: An inline object; optional members that do not permit null are absent when unset.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requiredName, requiredNote]
+                properties:
+                  requiredName: { type: string }
+                  requiredNote: { type: [string, "null"] }
+                  optionalName: { type: string }
+                  optionalNote: { type: [string, "null"] }
+                  optionalCount: { type: integer, format: int32 }
+                  optionalNullableCount: { type: [integer, "null"], format: int32 }
+                  optionalChild:
+                    type: object
+                    properties:
+                      size: { type: integer, format: int32 }

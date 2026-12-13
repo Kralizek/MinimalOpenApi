@@ -669,6 +669,23 @@ properties are never emitted with the C# `required` modifier. In generated JSON 
 `JsonRequired` enforces wire presence separately for required nullable properties,
 including in directional projections. An explicit JSON `null` satisfies presence.
 
+**Writing absent and `null` members**: generated JSON DTOs (component records and the nested
+inline records of handler bases) write each property according to its presence and nullability:
+
+| Property | Unset (`null`) CLR value is written as |
+|----------|----------------------------------------|
+| required, schema does not permit `null` | always written (C# `required`) |
+| required, schema permits `null` | `null` (`JsonRequired`) |
+| optional, schema does not permit `null` | omitted (`[JsonIgnore(Condition = WhenWritingNull)]`) |
+| optional, schema permits `null` | `null` |
+
+The condition is per property: no global `DefaultIgnoreCondition` is set, reading is unchanged,
+and it applies to every property type, including mapped `<MinimalOpenApiType>` types, whose own
+definition is not touched. An optional property whose schema permits `null` has a single `T?`
+value, so absence and an explicit `null` cannot be told apart; it is written as `null`, which the
+schema allows. Distinguishing them would need a presence representation (such as an
+`Optional<T>`) in the handler-facing contract, which is not generated.
+
 **Existing CLR types (`<MinimalOpenApiType>`)**: an item maps a named component schema of one
 document to an existing CLR type, given by its metadata name:
 

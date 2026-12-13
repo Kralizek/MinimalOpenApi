@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `$ref` aliases of enum components and nullable reference wrappers (`nullable` with a single `allOf` in OpenAPI 3.0, `anyOf` with `type: 'null'` in 3.1) use the referenced type. Handlers that used the generated alias or wrapper records must use the referenced type.
 - Response `$ref`s generate the same results and metadata as inline responses.
 - `application/problem+json` result wrappers (`NotFoundProblem`, ...) use the same payload type as endpoint and JSON metadata: mapped CLR types such as `ProblemDetails` and `HttpValidationProblemDetails`, the `Response` variant of directional schemas, named scalar, array and dictionary schemas, and nullable reference wrappers. They previously referenced a generated type that did not exist or ignored the mapping.
-- Required nullable properties accept `null` but can't be omitted.
+- Unset optional properties whose schema does not permit `null` are omitted from generated JSON instead of written as `null`. Required properties and optional properties whose schema permits `null` are still written, as `null` when unset. Required nullable properties accept `null` but can't be omitted.
 - Generated sources compile without implicit usings, in `Microsoft.NET.Sdk` class libraries, and when a namespace collides with a generated one.
 - Documents in referenced class libraries are registered and copied to the host's build and publish output.
 - Reflection-free JSON applications can serialize problem responses and validation problems.

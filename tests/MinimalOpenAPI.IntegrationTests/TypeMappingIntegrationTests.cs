@@ -194,7 +194,7 @@ namespace MinimalOpenAPI.IntegrationTests
 
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            Assert.That(json.RootElement.GetProperty("fallback").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(json.RootElement.TryGetProperty("fallback", out _), Is.False, "an unset optional member that does not permit null is omitted");
         }
 
         [TestCase("/type-mapping-test/unknown/tickets", "classic", TestName = "Unknown route value")]

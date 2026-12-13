@@ -130,6 +130,20 @@ public class PayloadTests
         Assert.That(response.StatusCode, Is.EqualTo(expected), Exception(response));
     }
 
+    // Unset optional members whose schema does not permit null are omitted; required members and members
+    // whose schema permits null are always written, as null when unset.
+    [TestCase("/presence/unset", """{"requiredName":"r","requiredNote":null,"requiredCount":0,"optionalNote":null,"optionalNullableCount":null,"optionalNullableStatus":null,"optionalNullableMoney":null}""")]
+    [TestCase("/presence/set", """{"requiredName":"r","requiredNote":"n","requiredCount":1,"optionalName":"o","optionalNote":"m","optionalCount":2,"optionalNullableCount":3,"optionalFlag":false,"optionalWhen":"1970-01-01T00:00:00+00:00","optionalId":"00000000-0000-0000-0000-000000000000","optionalStatus":"open","optionalNullableStatus":"closed","optionalDog":{"bark":"woof"},"optionalChild":{"size":4},"optionalTags":["t"],"optionalScores":{"a":1.5},"optionalMoney":{"amount":5},"optionalNullableMoney":{"amount":6}}""")]
+    [TestCase("/v31/presence/unset", """{"requiredName":"r","requiredNote":null,"optionalNote":null,"optionalNullableCount":null}""")]
+    [TestCase("/v31/presence/set", """{"requiredName":"r","requiredNote":"n","optionalName":"o","optionalNote":"m","optionalCount":0,"optionalNullableCount":1,"optionalChild":{}}""")]
+    public async Task Unset_optional_members_are_omitted_unless_their_schema_permits_null(string route, string expected)
+    {
+        var response = await _host.Client.GetAsync(route);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), Exception(response));
+        Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo(expected));
+    }
+
     [Test]
     public void EveryGeneratedContextIsRegisteredBeforeAnyOtherResolver()
     {

@@ -119,3 +119,49 @@ public sealed class GetLevel31Handler : ReflectionFree.Payloads31.Endpoints.GetL
 {
     public override Task<Ok<string?>> HandleAsync(CancellationToken cancellationToken) => Task.FromResult(TypedResults.Ok<string?>(null));
 }
+
+// Every optional member set when mode is "set"; only the required ones otherwise.
+public sealed class GetPresenceHandler : GetPresenceEndpointBase
+{
+    public override Task<Ok<Presence>> HandleAsync(string mode, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(mode == "set"
+            ? new Presence
+            {
+                RequiredName = "r",
+                RequiredNote = "n",
+                RequiredCount = 1,
+                OptionalName = "o",
+                OptionalNote = "m",
+                OptionalCount = 2,
+                OptionalNullableCount = 3,
+                OptionalFlag = false,
+                OptionalWhen = DateTimeOffset.UnixEpoch,
+                OptionalId = Guid.Empty,
+                OptionalStatus = Status.Open,
+                OptionalNullableStatus = OptionalStatus.Closed,
+                OptionalDog = new Dog { Bark = "woof" },
+                OptionalChild = new PresenceOptionalChild { Size = 4 },
+                OptionalTags = ["t"],
+                OptionalScores = new Dictionary<string, double> { ["a"] = 1.5 },
+                OptionalMoney = new Money(5m),
+                OptionalNullableMoney = new Money(6m),
+            }
+            : new Presence { RequiredName = "r", RequiredNote = null, RequiredCount = 0 }));
+}
+
+public sealed class GetPresence31Handler : ReflectionFree.Payloads31.Endpoints.GetPresence31EndpointBase
+{
+    public override Task<Ok<OkResponse>> HandleAsync(string mode, CancellationToken cancellationToken)
+        => Task.FromResult(TypedResults.Ok(mode == "set"
+            ? new OkResponse
+            {
+                RequiredName = "r",
+                RequiredNote = "n",
+                OptionalName = "o",
+                OptionalNote = "m",
+                OptionalCount = 0,
+                OptionalNullableCount = 1,
+                OptionalChild = new OkResponseOptionalChild(),
+            }
+            : new OkResponse { RequiredName = "r", RequiredNote = null }));
+}
