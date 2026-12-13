@@ -158,7 +158,7 @@ internal static class HandlerBaseGenerator
         {
             // Same resolver as the other response types, so a problem payload resolves an inline union
             // like any other response if unions are ever accepted there; inline records fall back to localResolver.
-            AppendProblemResultWrapper(sb, response, contractsNs, ResolverFor(SchemaGenerationScope.Response));
+            AppendProblemResultWrapper(sb, response, contractsNs, ResolverFor(SchemaGenerationScope.Response), directionality.References(SchemaGenerationScope.Response));
             sb.AppendLine();
         }
 
@@ -661,10 +661,12 @@ internal static class HandlerBaseGenerator
         StringBuilder sb,
         OpenApiResponse response,
         string contractsNamespace,
-        InlineSchemaResolver? resolveInline = null)
+        InlineSchemaResolver resolveInline,
+        SchemaReferenceResolver resolveReference)
     {
+        // The same reference resolution as success payloads, endpoint metadata and the JSON context (#201).
         var payloadType = response.Schema is not null
-            ? TypeMapper.MapSchema(response.Schema, contractsNamespace: contractsNamespace, resolveInline: resolveInline)
+            ? TypeMapper.MapSchema(response.Schema, contractsNamespace: contractsNamespace, resolveInline: resolveInline, resolveReference: resolveReference)
             : "global::Microsoft.AspNetCore.Mvc.ProblemDetails";
         var resultTypeName = TypeMapper.GetProblemResultTypeName(response.StatusCode);
         var statusCodeExpression = TypeMapper.GetStatusCodeExpression(response.StatusCode);

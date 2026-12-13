@@ -101,6 +101,103 @@ public class ProblemResponseGenerationTests
     }
 
     [Test]
+    public void MappedProblemComponents_UseTheMappedClrTypes_InWrappersMetadataAndJsonContext()
+    {
+        // #201: a problem payload resolves <MinimalOpenApiType> like every other response payload.
+        var (result, output) = GeneratorTestHelper.RunGenerator(
+            userSource: "",
+            additionalFiles: [("openapi.yaml", MappedProblemsYaml)],
+            additionalReferences: GeneratorTestHelper.FrameworkReferences,
+            typeMappings:
+            [
+                (null, "ProblemDetails", "Microsoft.AspNetCore.Mvc.ProblemDetails"),
+                (null, "ValidationProblem", "Microsoft.AspNetCore.Http.HttpValidationProblemDetails"),
+            ]);
+
+        var handler = GeneratorTestHelper.GetGeneratedSource(result, "GetItemEndpointBase.g.cs");
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+        var dtos = GeneratorTestHelper.GetGeneratedSource(result, "Dtos.g.cs");
+        var errors = GeneratorTestHelper.GetCompilationErrors(output);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error), Is.Empty, string.Join(Environment.NewLine, result.Diagnostics));
+            Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
+            Assert.That(dtos, Does.Not.Match(@"\brecord (ProblemDetails|ValidationProblem)\b"));
+            Assert.That(handler, Does.Contain("public NotFoundProblem(global::Microsoft.AspNetCore.Mvc.ProblemDetails value)"));
+            Assert.That(handler, Does.Contain("IValueHttpResult<global::Microsoft.AspNetCore.Mvc.ProblemDetails>"));
+            Assert.That(handler, Does.Contain("public BadRequestProblem(global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails value)"));
+            Assert.That(handler, Does.Contain("public ConflictProblem(global::Microsoft.AspNetCore.Mvc.ProblemDetails? value)"), "nullable reference wrapper");
+            Assert.That(handler, Does.Not.Contain("Contracts.ProblemDetails"));
+            Assert.That(handler, Does.Not.Contain("Contracts.ValidationProblem"));
+            Assert.That(mapping, Does.Contain(".Produces<global::Microsoft.AspNetCore.Mvc.ProblemDetails>(global::Microsoft.AspNetCore.Http.StatusCodes.Status404NotFound, \"application/problem+json\")"));
+            Assert.That(mapping, Does.Contain(".Produces<global::Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(global::Microsoft.AspNetCore.Http.StatusCodes.Status400BadRequest, \"application/problem+json\")"));
+        });
+    }
+
+    [TestCase("Auto")]
+    [TestCase("Split")]
+    public void DirectionalProblemComponents_UseTheResponseVariant(string readWriteSchemaHandling)
+    {
+        var (result, output) = GeneratorTestHelper.RunGenerator(
+            userSource: "",
+            additionalFiles: [("openapi.yaml", DirectionalProblemYaml)],
+            readWriteSchemaHandling: readWriteSchemaHandling);
+
+        var handler = GeneratorTestHelper.GetGeneratedSource(result, "SubmitReportEndpointBase.g.cs");
+        var mapping = GeneratorTestHelper.GetGeneratedSource(result, "EndpointMapping.g.cs");
+        var errors = GeneratorTestHelper.GetCompilationErrors(output);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
+            Assert.That(handler, Does.Contain("public ConflictProblem(global::TestProject.Openapi.Contracts.ReportResponse value)"));
+            Assert.That(mapping, Does.Contain(".Produces<global::TestProject.Openapi.Contracts.ReportResponse>(global::Microsoft.AspNetCore.Http.StatusCodes.Status409Conflict, \"application/problem+json\")"));
+        });
+    }
+
+    [Test]
+    public void ProblemPayloadsReferencingNamedScalarAndDictionarySchemas_UseTheirClrTypes()
+    {
+        const string yaml = """
+            openapi: "3.0.3"
+            info: { title: Problems, version: "1" }
+            paths:
+              /things:
+                get:
+                  operationId: getThing
+                  responses:
+                    "204": { description: Done. }
+                    "409":
+                      description: Conflict details.
+                      content:
+                        application/problem+json:
+                          schema: { $ref: "#/components/schemas/ProblemFields" }
+                    "422":
+                      description: A code.
+                      content:
+                        application/problem+json:
+                          schema: { $ref: "#/components/schemas/ProblemCode" }
+            components:
+              schemas:
+                ProblemFields:
+                  type: object
+                  additionalProperties: { type: string }
+                ProblemCode: { type: string }
+            """;
+        var (result, output) = GeneratorTestHelper.RunGenerator(userSource: "", additionalFiles: [("openapi.yaml", yaml)]);
+
+        var handler = GeneratorTestHelper.GetGeneratedSource(result, "GetThingEndpointBase.g.cs");
+        var errors = GeneratorTestHelper.GetCompilationErrors(output);
+        Assert.Multiple(() =>
+        {
+            Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
+            Assert.That(handler, Does.Contain("public ConflictProblem(global::System.Collections.Generic.Dictionary<string, string> value)"));
+            Assert.That(handler, Does.Contain("public UnprocessableEntityProblem(string value)"));
+        });
+    }
+
+    [Test]
     public void UnknownProblemStatus_UsesStatusCodeFallbackName()
     {
         var (result, _) = GeneratorTestHelper.RunGenerator(
@@ -221,6 +318,91 @@ public class ProblemResponseGenerationTests
                   nullable: true
                 lockOwner:
                   type: string
+        """;
+
+    // The DocDrop reproduction of #201, extended with a validation problem and a nullable reference wrapper.
+    private const string MappedProblemsYaml = """
+        openapi: "3.0.3"
+        info: { title: Repro, version: "1.0.0" }
+        paths:
+          /items/{id}:
+            get:
+              operationId: getItem
+              parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema: { type: string, format: uuid }
+              responses:
+                "204": { description: Found }
+                "400":
+                  description: Invalid
+                  content:
+                    application/problem+json:
+                      schema: { $ref: "#/components/schemas/ValidationProblem" }
+                "404":
+                  description: Not found
+                  content:
+                    application/problem+json:
+                      schema: { $ref: "#/components/schemas/ProblemDetails" }
+                "409":
+                  description: Conflict
+                  content:
+                    application/problem+json:
+                      schema:
+                        nullable: true
+                        allOf:
+                          - $ref: "#/components/schemas/ProblemDetails"
+        components:
+          schemas:
+            ProblemDetails:
+              type: object
+              properties:
+                type: { type: string }
+                title: { type: string }
+                status: { type: integer, format: int32 }
+                detail: { type: string }
+                instance: { type: string }
+            ValidationProblem:
+              allOf:
+                - $ref: "#/components/schemas/ProblemDetails"
+                - type: object
+                  properties:
+                    errors:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items: { type: string }
+        """;
+
+    private const string DirectionalProblemYaml = """
+        openapi: "3.0.3"
+        info: { title: Directional, version: "1.0.0" }
+        paths:
+          /reports:
+            post:
+              operationId: submitReport
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema: { $ref: "#/components/schemas/Report" }
+              responses:
+                "204": { description: Accepted }
+                "409":
+                  description: A conflicting report
+                  content:
+                    application/problem+json:
+                      schema: { $ref: "#/components/schemas/Report" }
+        components:
+          schemas:
+            Report:
+              type: object
+              required: [title]
+              properties:
+                id: { type: string, readOnly: true }
+                title: { type: string }
+                secret: { type: string, writeOnly: true }
         """;
 
     private const string UnknownProblemStatusYaml = """
