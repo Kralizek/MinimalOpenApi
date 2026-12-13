@@ -23,6 +23,7 @@ paths:
             type: array
             items: { $ref: '#/components/schemas/ShipmentState' }
         - { name: session-state, in: cookie, schema: { $ref: '#/components/schemas/ShipmentState' } }
+        - { name: session-code, in: cookie, schema: { $ref: '#/components/schemas/NumericCode' } }
         - { name: tag, in: query, schema: { type: string, default: none } }
         - { name: region, in: query, schema: { type: string, enum: [eu, us-east] } }
       responses:
@@ -166,6 +167,7 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ShipmentState' }
         cookie: { $ref: '#/components/schemas/ShipmentState' }
+        cookieCode: { $ref: '#/components/schemas/NumericCode' }
         text: { type: string }
         region: { type: string }
         optional: { $ref: '#/components/schemas/ShipmentState' }

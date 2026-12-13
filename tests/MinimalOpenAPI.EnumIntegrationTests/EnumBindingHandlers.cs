@@ -25,6 +25,7 @@ public sealed class BindParametersEndpoint : BindParametersEndpointBase
             HeaderCode = parameters.XCode,
             Headers = parameters.XStates,
             Cookie = parameters.SessionState,
+            CookieCode = parameters.SessionCode,
             Text = parameters.Tag,
             Region = parameters.Region,
         }));

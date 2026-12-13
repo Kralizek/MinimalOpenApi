@@ -159,6 +159,33 @@ public sealed class EnumBindingTests
         Assert.That(echo["cookie"]?.GetValue<string>(), Is.EqualTo(expected));
     }
 
+    [TestCase(null, "10")]
+    [TestCase("session-code=2", "2")]
+    // ASP.NET Core's cookie parser drops empty cookie values, so an empty cookie is a missing cookie.
+    [TestCase("session-code=", "10")]
+    public async Task Referenced_cookie_default_is_used_only_when_the_cookie_is_missing(string? cookie, string expected)
+    {
+        var echo = await GetEchoAsync("/binding/delivered?SessionCode=1", request =>
+        {
+            if (cookie is not null)
+                request.Headers.Add("Cookie", cookie);
+        });
+
+        Assert.That(echo["cookieCode"]!.GetValue<string>(), Is.EqualTo(expected));
+    }
+
+    [TestCase("session-code=0")]
+    [TestCase("session-code=Value3")]
+    public async Task Invalid_cookie_value_does_not_fall_back_to_its_referenced_default(string cookie)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/binding/delivered");
+        request.Headers.Add("Cookie", cookie);
+
+        using var response = await _host.Client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
     [Test]
     public async Task Invalid_cookie_is_bad_request_even_when_the_query_value_is_valid()
     {
