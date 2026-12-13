@@ -27,6 +27,10 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ValidationProblem' }
+        "403":
+          description: No schema, so the ASP.NET Core ProblemDetails.
+          content:
+            application/problem+json: {}
         "404":
           description: Mapped to ProblemDetails.
           content:

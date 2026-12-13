@@ -52,6 +52,15 @@ return new NotFoundProblem(new ProblemDetails { Title = "Document not found", St
 
 As for any mapped type, the CLR type owns the wire format: `ProblemDetails` writes its extension members at the top level and omits unset standard members.
 
+When the application registers the Problem Details service, payloads that are ASP.NET Core `ProblemDetails` (including the payload of a problem response without schema) are written by it, as ASP.NET Core's own `TypedResults.Problem(...)`:
+
+```csharp
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["region"] = "eu-north-1");
+```
+
+The service fills `type`, `title` and `status` when unset, adds `traceId`, applies `CustomizeProblemDetails` and runs any custom `IProblemDetailsWriter`. The wrapper still sets the declared status code. When no service is registered, or no writer accepts the request (for example an `Accept` header without JSON), the wrapper writes the payload unchanged as `application/problem+json`. These additions are the application's choice: if the document's problem schema does not allow them (`additionalProperties: false`), don't register the service or don't map the schema to `ProblemDetails`. A custom writer is responsible for writing the declared content type. Generated problem records are not `ProblemDetails` and are never passed to the service.
+
 **The type owns its wire format.** MinimalOpenAPI does not check that it matches the schema and emits no schema-derived validation for it:
 
 - **Route, query and header values** are bound by ASP.NET Core through the type's `TryParse` / `IParsable<T>`. Invalid values are rejected with 400 before the handler runs. A mapped enum is parsed by its case-sensitive member names, so if its wire values differ from its member names, map the parameter to a type with `TryParse` instead. (Generated enums read the document's values; see [Generated enums](enums.md).)

@@ -37,6 +37,11 @@ MinimalOpenAPI generates typed problem wrapper types from `application/problem+j
 | `NotFoundProblem` (in `getOrder`) | 404 | Schema-backed with `OrderId` field |
 | `NotFoundProblem` (in `cancelOrder`) | 404 | Schema-less (wraps `ProblemDetails`) |
 
+Schema-less wrappers carry an ASP.NET Core `ProblemDetails`. When the application calls
+`builder.Services.AddProblemDetails()`, they are written by its `IProblemDetailsService`,
+which adds the framework defaults (`type`, `title`, `traceId`) and applies
+`CustomizeProblemDetails`. Schema-backed wrappers write their generated payload as declared.
+
 Binary/file responses generate status-specific file wrapper types:
 
 | Generated type | Status | Media type |

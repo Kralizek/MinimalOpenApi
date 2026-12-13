@@ -6,7 +6,7 @@ public class ProblemResponseGenerationTests
     [Test]
     public void ApplicationProblemJsonResponses_GenerateStatusSpecificProblemWrappers_WithStronglyTypedPayloads()
     {
-        var (result, _) = GeneratorTestHelper.RunGenerator(
+        var (result, output) = GeneratorTestHelper.RunGenerator(
             userSource: "",
             additionalFiles: [("openapi.yaml", ProblemResponsesYaml)]);
 
@@ -43,6 +43,10 @@ public class ProblemResponseGenerationTests
         Assert.That(source, Does.Contain("GetJsonTypeInfo<NotFoundResponse>(options)"));
         Assert.That(source, Does.Not.Contain("options: null"));
         Assert.That(source, Does.Contain("contentType: \"application/problem+json\""));
+        // #202: ProblemDetails payloads go through the application's IProblemDetailsService first, as in ProblemHttpResult.
+        Assert.That(source, Does.Contain("(object?)Value is global::Microsoft.AspNetCore.Mvc.ProblemDetails problemDetails"));
+        Assert.That(source, Does.Contain("GetService<global::Microsoft.AspNetCore.Http.IProblemDetailsService>(httpContext.RequestServices)"));
+        Assert.That(GeneratorTestHelper.GetCompilationErrors(output), Is.Empty);
     }
 
     [Test]
