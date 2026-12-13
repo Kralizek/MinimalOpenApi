@@ -13,7 +13,8 @@ Upgrade one minor version at a time and rebuild after each step. Do not silently
 7. Supported `oneOf`/`anyOf` schemas generate native unions. They need the .NET 11 SDK and C# 15, and on `net10.0` an explicit `System.Text.Json` 11 package reference (MOA026). Fix MOA025 for unsupported shapes; do not replace the composition with `allOf`.
 8. Two-phase generation needs the .NET SDK 10.0.400 or later. MOA027 reports projects with `PublishAot` or `EnableRequestDelegateGenerator` that generate in one phase. Native AOT and trimming are not supported in 1.2.
 9. New error diagnostics (MOA019, MOA034, MOA035 and others) can fail builds that previously succeeded. Repair the contract or item metadata instead of suppressing them.
-10. Run the application's build and tests, then exercise enum, multipart, cookie and validation behavior over HTTP.
+10. Problem Details: `<MinimalOpenApiType>` mappings to `Microsoft.AspNetCore.Mvc.ProblemDetails` or `Microsoft.AspNetCore.Http.HttpValidationProblemDetails` now apply to every `application/problem+json` result wrapper. Replace generated problem records and adapters with the mapped type where the build reports it. When the application calls `AddProblemDetails()`, those wrappers are written through `IProblemDetailsService`: responses gain `type`/`title` defaults, `traceId` and `CustomizeProblemDetails` changes. Remove manual enrichment that duplicated them. Without `AddProblemDetails()`, nothing changes on the wire.
+11. Run the application's build and tests, then exercise enum, multipart, cookie, Problem Details and validation behavior over HTTP.
 
 Reference [1.2 release notes](https://github.com/Kralizek/MinimalOpenApi/blob/master/CHANGELOG.md#120).
 

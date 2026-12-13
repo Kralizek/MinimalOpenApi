@@ -26,6 +26,8 @@ builder.Services.AddMinimalOpenApi();
 
 `MapMinimalOpenApiEndpoints()` logs a warning when no document is registered at all. See [`sample/ClassLibrary`](../sample/ClassLibrary).
 
+A library that maps validated endpoints for .NET 11 hosts must also target `net11.0` (for example `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>`). Validation code compiled for `net10.0` fails to load on the .NET 11 runtime, and every request then returns 500. See [.NET 10 builds on the .NET 11 runtime](validation.md#net-10-builds-on-the-net-11-runtime).
+
 ## Handlers in other projects
 
 Handlers and endpoint configurations do not have to live where the document is declared. Any project that references the library may implement them: it only derives from the generated base class and needs no `<OpenApi>` item of its own.

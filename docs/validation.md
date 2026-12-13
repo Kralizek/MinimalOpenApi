@@ -39,4 +39,36 @@ Limitations:
 - `pattern` matches anywhere in the value, as in OpenAPI (anchor it with `^` and `$` to match the whole value). Integer `minimum` and `maximum` are exact, including `int64` values beyond 2^53. Fractional integer bounds are rounded inward; if no value of the CLR type satisfies both bounds, validation rejects every supplied value. Generated validation uses `Int64RangeAttribute` for `int64` bounds and empty integer ranges, `StringLengthAttribute` for string lengths, and `CollectionLengthAttribute` for item counts. HTTP validation messages for these constraints may differ from earlier versions.
 - Length and pattern constraints of `uuid`, `date`, `date-time` and enum strings are not enforced: these bind `Guid`, date and enum types, not the submitted text.
 
+## .NET 10 builds on the .NET 11 runtime
+
+The validation metadata that ASP.NET Core generates for a `net10.0` build that calls `AddValidation()` is bound to the .NET 10 validation types. .NET 11 changed those types, so on the .NET 11 runtime the metadata fails to load with a `TypeLoadException` (`Method 'TryGetValidatableTypeInfo' … does not have an implementation`). The error is raised when routing initializes. From then on, every routed request returns 500, including requests for the host's own endpoints. No build warning reports it. This is ASP.NET Core behaviour and occurs without MinimalOpenAPI ([#176](https://github.com/Kralizek/MinimalOpenApi/issues/176)).
+
+| Configuration | Affected |
+|---|---|
+| An application compiled for the framework it runs on (`net10.0` on .NET 10, `net11.0` on .NET 11), including generated endpoints from the package | No |
+| A `net10.0`-only class library or package that maps validated endpoints and calls `AddValidation()`, consumed by a `net11.0` host | Yes |
+| A `net10.0` application run on .NET 11 through roll-forward (`DOTNET_ROLL_FORWARD=LatestMajor`, `--roll-forward`, `rollForward` in `runtimeconfig.json`) | Yes |
+
+Libraries that map validated endpoints and support .NET 11 hosts must also target `net11.0`:
+
+```xml
+<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+```
+
+On .NET 11, `AddMinimalOpenApi()` registers the library's validation. The library's explicit call can therefore be limited to .NET 10; keeping it on both frameworks also works.
+
+```csharp
+public static IServiceCollection AddCatalogValidation(this IServiceCollection services)
+{
+#if NET10_0
+    services.AddValidation();
+#endif
+    return services;
+}
+```
+
+Do not avoid the error by skipping the library's `AddValidation()` call: the library's endpoints would then accept invalid requests. Retarget .NET 10 applications that use validation to `net11.0` instead of rolling them forward.
+
+## Binding models
+
 To implement validation, generated endpoints bind through binding models in `{Namespace}.Endpoints.MinimalOpenApiEndpointBindings`. They are public, so the validation generator sees them on every SDK, but hidden from IntelliSense and not meant to be used directly; handlers receive the generated `Parameters` and `Request` records as before.

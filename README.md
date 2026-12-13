@@ -165,6 +165,7 @@ See the [feature support matrix](docs/schema-feature-roadmap.md) for the exact O
 | [`MultipartNested`](sample/MultipartNested) | File uploads and nested form objects. |
 | [`TypeReuse`](sample/TypeReuse) | Strongly typed identifiers and existing contracts reused with `<MinimalOpenApiType>`, with their JSON converters. |
 | [`ClassLibrary`](sample/ClassLibrary) | Contracts and handlers in class libraries consumed by a separate host. |
+| [`AuthenticatedUser`](sample/AuthenticatedUser) | Reading the authenticated principal in handlers through `IHttpContextAccessor` and constructor injection, and unit-testing those handlers. |
 | [`UnionsAndEnums`](sample/UnionsAndEnums) | Native schema unions and generated enums in handler signatures, with handlers that are unit-tested directly. |
 | [`SmokeTest`](sample/SmokeTest) | Clean downstream consumption of the packed NuGet artifact. |
 | [`ClassLibrarySmokeTest`](sample/ClassLibrarySmokeTest) | The class-library layout consuming the packed NuGet artifact, published and run in CI. |
