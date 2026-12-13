@@ -5,6 +5,7 @@
     <Project Path="benchmarks/WithoutMinimalOpenApi/WithoutMinimalOpenApi.csproj" />
   </Folder>
   <Folder Name="/sample/">
+    <Project Path="sample/AuthenticatedUser/AuthenticatedUser.csproj" />
     <Project Path="sample/BasicTodo/BasicTodo.csproj" />
     <Project Path="sample/ClassLibrary/Billing/Billing.csproj" />
     <Project Path="sample/ClassLibrary/Catalog/Catalog.csproj" />
@@ -27,6 +28,7 @@
     <Project Path="src/MinimalOpenAPI.Parser.Json/MinimalOpenAPI.Parser.Json.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MinimalOpenAPI.AuthenticatedUser.IntegrationTests/MinimalOpenAPI.AuthenticatedUser.IntegrationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.ClassLibrary.IntegrationTests/MinimalOpenAPI.ClassLibrary.IntegrationTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.ConsumerTests/MinimalOpenAPI.ConsumerTests.csproj" />
     <Project Path="tests/MinimalOpenAPI.EnumIntegrationTests/MinimalOpenAPI.EnumIntegrationTests.csproj" />

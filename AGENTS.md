@@ -54,6 +54,7 @@ sample/
   MultipartNested/     ← multipart form fields and nested objects
   TypeReuse/           ← existing CLR types for component schemas (MinimalOpenApiType) and JSON converters
   UnionsAndEnums/      ← native schema unions and generated enums in handler signatures (net10.0 + net11.0)
+  AuthenticatedUser/   ← the authenticated principal in handlers via IHttpContextAccessor + constructor injection
   ResponseResults/     ← typed response handling and middleware-owned statuses
 docs/
   getting-started.md            ← consumer walkthrough from installation to a running endpoint

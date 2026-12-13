@@ -14,7 +14,7 @@ You author an OpenAPI 3.0 or 3.1 document in YAML or JSON. At build time, Minima
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="MinimalOpenAPI" Version="1.1.0" />
+  <PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
   <OpenApi Include="openapi.yaml" />
 </ItemGroup>
 ```

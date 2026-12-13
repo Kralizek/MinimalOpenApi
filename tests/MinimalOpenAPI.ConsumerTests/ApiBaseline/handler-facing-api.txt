@@ -1,3 +1,43 @@
+// assembly AuthenticatedUser
+
+public sealed record MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.Note : System.IEquatable<MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.Note>
+  public .ctor()
+  public required System.Guid Id { get; init; }
+  public required string Owner { get; init; }
+  public required string Text { get; init; }
+
+public sealed record MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.UserInfo : System.IEquatable<MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.UserInfo>
+  public .ctor()
+  public required string Name { get; init; }
+
+public class MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.CreateNoteEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Created<MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.Note>> HandleAsync(MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.CreateNoteEndpointBase.Request request, System.Threading.CancellationToken cancellationToken)
+
+public sealed record MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.CreateNoteEndpointBase.Request : System.IEquatable<MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.CreateNoteEndpointBase.Request>
+  public .ctor()
+  public required string Text { get; init; }
+
+public abstract class MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.CreateNoteEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.GetMeEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.UserInfo>> HandleAsync(System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.GetMeEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
+public class MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.ListMyNotesEndpointBase
+  public .ctor()
+  public virtual System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok<MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Contracts.Note[]>> HandleAsync(System.Threading.CancellationToken cancellationToken)
+
+public abstract class MinimalOpenAPI.Samples.AuthenticatedUser.Openapi.Endpoints.ListMyNotesEndpointConfigurationBase
+  protected .ctor()
+  public abstract void Configure(Microsoft.AspNetCore.Builder.RouteHandlerBuilder endpoint)
+
 // assembly BasicTodo
 
 public sealed record MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo : System.IEquatable<MinimalOpenAPI.Samples.BasicTodo.Openapi.Contracts.Todo>

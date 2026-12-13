@@ -15,19 +15,22 @@ Do not treat the generated C# as the primary contract and do not edit generated 
 
 ## Package selection
 
-Reference only the `MinimalOpenAPI` package. Version 1.1.0 below illustrates 1.1 features; for new projects verify the current stable package version, and preserve the installed version of existing applications unless upgrading:
+Reference only the `MinimalOpenAPI` package. This guide describes version 1.2. For new projects, use the current stable version listed on [NuGet](https://www.nuget.org/packages/MinimalOpenAPI) (1.2.0 or later for every feature described here). Never pick a prerelease (`-rc`, `-preview`) unless the user asks for it. For existing applications, keep the installed version unless you are upgrading; see the [MOA version migration guide](../skills/minimalopenapi/references/version-migration.md).
 
 ```xml
-<PackageReference Include="MinimalOpenAPI" Version="1.1.0" />
+<PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
 ```
 
 The package contains both the source generator and the required ASP.NET Core runtime services. `MinimalOpenAPI.Abstractions`, `MinimalOpenAPI.Parser.Yaml`, and `MinimalOpenAPI.Parser.Json` are bundled implementation assemblies, not separately published consumer packages.
 
 ## Requirements
 
-- .NET 10
-- ASP.NET Core
-- OpenAPI 3.0 or 3.1 in YAML or JSON
+- `net10.0` or `net11.0` ASP.NET Core projects (a web SDK project, or a class library with `<FrameworkReference Include="Microsoft.AspNetCore.App" />`).
+- OpenAPI 3.0 or 3.1 in YAML or JSON.
+- A .NET SDK 10.0.400 or later, or the .NET 11 SDK, for **two-phase generation**. Older compilers (including an IDE that bundles an older compiler) fall back to single-phase generation, which compiles the same handlers. However, it loses framework validation, the generated JSON contexts and Request Delegate Generator interception. See [Compiler support](compiler-support.md).
+- The .NET 11 SDK (C# 15) for native schema unions; on `net10.0` also reference System.Text.Json 11. See [Schema unions](unions.md).
+
+Trimming and Native AOT are not supported in 1.2.
 
 ## Minimal integration
 
@@ -35,7 +38,7 @@ The package contains both the source generator and the required ASP.NET Core run
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="MinimalOpenAPI" Version="1.1.0" />
+  <PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
   <OpenApi Include="openapi.yaml" />
 </ItemGroup>
 ```
@@ -55,6 +58,7 @@ using MinimalOpenAPI;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddMinimalOpenApi();
+builder.Services.AddValidation();      // .NET 10: enforce the contract's constraints (see Validation below)
 
 var app = builder.Build();
 app.MapMinimalOpenApiEndpoints();
@@ -62,6 +66,34 @@ app.Run();
 ```
 
 Call `AddMinimalOpenApi()` and `MapMinimalOpenApiEndpoints()` once per application.
+
+### Validation
+
+With two-phase generation, ASP.NET Core's validation enforces the contract's constraints (`required`, `minLength`, `maximum`, `pattern`, ...) on JSON bodies, query/header parameters and multipart fields, and answers 400 before the handler runs.
+
+- **.NET 10:** call `builder.Services.AddValidation()` exactly once in each project that generates endpoints. For a class library, call it from a registration method in the library that the host invokes. MOA031 reports a missing call, and MOA032 several call sites in one project.
+- **.NET 11:** `AddMinimalOpenApi()` registers each endpoint-generating project automatically. An explicit `AddValidation()` is harmless.
+- **Opt-out:** a project that validates with its own stack sets `<MinimalOpenApiValidationRegistration>false</MinimalOpenApiValidationRegistration>`. This disables the automatic .NET 11 registration and MOA031/MOA033; it does not remove explicit `AddValidation()` calls.
+- Single-phase generation does not validate generated endpoints (MOA033). Framework error keys use CLR names (`Details_Name` for `details.name`).
+- Do **not** add a hand-written validation layer for constraints the contract declares.
+
+See [Validation](validation.md).
+
+### Inspect the generated code
+
+Build, then read the generated signatures instead of guessing them. To write the generated files to disk:
+
+```xml
+<PropertyGroup>
+  <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  <CompilerGeneratedFilesOutputPath>Generated</CompilerGeneratedFilesOutputPath>
+</PropertyGroup>
+<ItemGroup>
+  <Compile Remove="Generated/**/*.cs" />
+</ItemGroup>
+```
+
+MinimalOpenAPI's files are under `Generated/MinimalOpenAPI/.../MinimalOpenApi/{SpecName}/` (`Operations/` holds the handler bases, `Infrastructure/` the contracts, mapping, registration and JSON context). Never edit them.
 
 ### 4. Implement each generated handler
 
@@ -116,6 +148,36 @@ Unit-test handlers directly: construct the handler with its dependencies, build 
 infrastructure (enum codecs, union classifiers, `EnumParameter` adapters) or reflection. See
 [Unit-testing handlers](testing-handlers.md).
 
+### Authenticated user and other request services
+
+Handlers are scoped services resolved per request and receive dependencies through their constructors. MinimalOpenAPI
+adds no request-context abstraction and no handler argument for the caller. To access the authenticated principal:
+
+```csharp
+builder.Services.AddHttpContextAccessor();
+
+public sealed class GetMeHandler(IHttpContextAccessor accessor) : GetMeEndpointBase
+{
+    public override Task<Ok<UserInfo>> HandleAsync(CancellationToken cancellationToken)
+    {
+        var user = accessor.HttpContext!.User;    // read during HandleAsync, never in the constructor
+        ...
+    }
+}
+```
+
+- Prefer an application-owned service (`ICurrentUser`) built on `IHttpContextAccessor` when several handlers need the
+  caller; it keeps HTTP out of the handlers and is replaced by a fake in tests.
+- `HttpContext` is `null` outside a request; an anonymous caller has an unauthenticated `User`, not `null`.
+- Take identity only from the authenticated principal, never from operation parameters or body fields.
+- Authentication and authorization are ASP.NET Core middleware. The document's `security` section does not configure
+  or enforce them; use `RequireAuthorization()` on the group returned by `MapMinimalOpenApiEndpoints()` or in an
+  endpoint configuration.
+- In handler unit tests, set `new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } }`.
+
+See the [`AuthenticatedUser` sample](../sample/AuthenticatedUser) and
+[Unit-testing handlers](testing-handlers.md#handlers-that-use-the-authenticated-user).
+
 ## Handler response ownership (1.1+)
 
 The authored OpenAPI contract lists **all** HTTP responses callers can observe. The generated handler only needs types for responses it actually produces; authentication, authorization or exception middleware may produce other statuses. Filtering changes handler signatures only, **never** the contract or endpoint response metadata.
@@ -149,6 +211,8 @@ Handlers and endpoint configurations may be implemented in the library or in any
 
 `<OpenApi Generate="...">` selects what an item generates: `Contracts` (DTOs only), `Endpoints` (handler and configuration bases, mapping, registration, entry point; the DTOs come from a referenced project generating `Contracts` for the same document), or both (the default). Point both items at the same file. MOA020 means no referenced project generates the contracts, and MOA021 means they were generated from a different version of the document or with a different `ReadWriteSchemaHandling`.
 
+A library that maps validated endpoints must target every framework its hosts run on. A `net10.0`-only library calling `AddValidation()` makes every request of a `net11.0` host return 500 (a `TypeLoadException` at routing startup, with no build warning). Multi-target it with `<TargetFrameworks>net10.0;net11.0</TargetFrameworks>`, optionally wrapping its `AddValidation()` call in `#if NET10_0`. Do not run .NET 10 builds that use validation on .NET 11 through roll-forward. See [.NET 10 builds on the .NET 11 runtime](validation.md#net-10-builds-on-the-net-11-runtime).
+
 ## Reusing existing CLR types
 
 Map a named component schema to an existing type with `<MinimalOpenApiType Include="SchemaName" ClrType="Namespace.Type" />` (add `OpenApiFile` when several documents are configured). Use it for strongly typed identifiers (a string schema mapped to a domain type) and to reuse existing DTOs, enums and value objects instead of generated duplicates.
@@ -159,6 +223,23 @@ Map a named component schema to an existing type with `<MinimalOpenApiType Inclu
 - Do not change the authored contract to match the CLR type; the contract stays authoritative and is published unchanged.
 - With `Generate="Contracts"` / `"Endpoints"`, declare mappings only in the Contracts project.
 - MOA023: fix the item (unknown schema or document, missing metadata, duplicate). MOA024: the `ClrType` is not found, inaccessible, ambiguous or generic.
+
+### Problem Details
+
+When a component schema describes standard RFC 9457 Problem Details, map it to ASP.NET Core's types instead of using a generated record. Map a validation problem schema with an `errors` map to `HttpValidationProblemDetails`:
+
+```xml
+<MinimalOpenApiType Include="ProblemDetails" ClrType="Microsoft.AspNetCore.Mvc.ProblemDetails" />
+<MinimalOpenApiType Include="ValidationProblem" ClrType="Microsoft.AspNetCore.Http.HttpValidationProblemDetails" />
+```
+
+- Every `application/problem+json` result wrapper using the schema then carries the mapped type. This includes referenced and inline responses and `readOnly`/`writeOnly` variants; it requires 1.2.0 or later.
+- When the application calls `builder.Services.AddProblemDetails()`, generated problem wrappers whose value is a `ProblemDetails` (or a subclass) are written through `IProblemDetailsService`, like ASP.NET Core's own `TypedResults.Problem`. This keeps the declared status and content type, applies `CustomizeProblemDetails` and adds the standard `type`, `title` and `traceId`.
+- If no writer accepts the request (for example `Accept: text/plain`), the wrapper writes the payload itself. Without `AddProblemDetails()`, the payload is written unchanged.
+- Generated records for custom problem schemas are never passed to the service and keep exactly their authored shape.
+- Do not enrich `ProblemDetails` (trace ids, extensions) by hand in handlers; use `AddProblemDetails(options => options.CustomizeProblemDetails = ...)`.
+
+See [Reusing existing CLR types](type-reuse.md#problem-details).
 
 ## Generated namespaces
 
@@ -199,7 +280,7 @@ General rules:
 - inline object array items produce generated item records rather than `object[]`;
 - `allOf` object branches are flattened into one contract shape.
 
-When exact generated source is needed, enable Roslyn generated-file emission as documented in the repository README.
+When exact generated source is needed, enable generated-file emission (see [Inspect the generated code](#inspect-the-generated-code)).
 
 ## Intentional schema sharing and independent endpoint evolution
 
@@ -352,23 +433,25 @@ Agents must preserve these rules:
 
 ## Supported surface to consider before designing workarounds
 
-MinimalOpenAPI 1.1 supports:
+MinimalOpenAPI 1.2 supports:
 
 - OpenAPI 3.0 and 3.1;
 - YAML and JSON;
-- multiple documents;
+- multiple documents, and documents in class libraries (including split `Contracts` / `Endpoints` projects);
 - nested inline objects and inline array item objects;
 - enums, dictionaries, validation metadata, and `allOf`;
 - `readOnly` and `writeOnly` splitting;
-- reusable and path-level parameters;
-- parameter defaults;
-- typed problem responses;
+- reusable and path-level parameters, including path, query, header and cookie parameters;
+- parameter defaults, including defaults on referenced enum schemas;
+- nullable schema references (`nullable: true` / `type: [..., "null"]` next to or around a `$ref`);
+- typed problem responses, ASP.NET Core `ProblemDetails` mappings and `IProblemDetailsService` integration;
 - multipart files and nested form objects;
 - schema publishing and viewer integration;
 - deterministic component-name normalization;
 - reuse of existing CLR types for named component schemas (`<MinimalOpenApiType>`);
 - handler response ownership/filtering and nested result unions;
-- native C# 15 unions for supported JSON `oneOf` and `anyOf` schemas.
+- native C# 15 unions for supported JSON `oneOf` and `anyOf` schemas;
+- two-phase generation: framework validation, generated JSON serializer contexts (reflection-free JSON) and Request Delegate Generator compatibility.
 
 Before adding manual models or endpoints, check the repository README, samples, and feature support matrix.
 
@@ -391,7 +474,8 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 
 ## Other runtime limitations
 
-- With two-phase generation, ASP.NET Core validates JSON bodies, query/header parameters and multipart fields before the handler runs. On .NET 10, call `AddValidation()` exactly once in each endpoint-owning project (and invoke that registration from the host). On .NET 11, each endpoint-generating project registers automatically through `AddMinimalOpenApi()` unless it sets `MinimalOpenApiValidationRegistration=false`. This does not disable explicit calls or another project's registration. A project that validates with its own stack sets that property on every framework: it also silences MOA031 and MOA033. Single-phase generated endpoints and path constraints are not validated. Framework error keys use CLR names (`Details_Name` for `details.name`); document limitations rather than adding a custom validation framework.
+- Framework validation needs two-phase generation and, on .NET 10, an `AddValidation()` call in each endpoint-owning project (see [Validation](#validation)). Path constraints are not validated. Framework error keys use CLR names; document limitations rather than adding a custom validation framework.
+- Trimming and Native AOT are not supported yet.
 - Cookie parameters must be scalars, generated string enums, or schemas mapped to a CLR type with `TryParse`; other cookie schemas report MOA035.
 - Multipart arrays of objects and dictionaries are not supported.
 - Non-JSON text response families are not yet generated.
@@ -423,6 +507,12 @@ See the [feature support reference](../skills/minimalopenapi/references/feature-
 | `MOA024` | The `ClrType` of a `MinimalOpenApiType` cannot be resolved (not found, inaccessible, ambiguous or generic) | Use the namespace-qualified metadata name of a public, non-generic type the project can see. |
 | `MOA025` | Unsupported schema union | Check the reported schema path and use a supported JSON shape with distinguishable cases. |
 | `MOA026` | Missing System.Text.Json union API | Reference System.Text.Json 11 or later on .NET 10, or target .NET 11 or later. |
+| `MOA027` | `PublishAot` or `EnableRequestDelegateGenerator` with single-phase generation | Build with the .NET SDK 10.0.400+ or the .NET 11 SDK, and don't set `MinimalOpenApiPreCompilation=false`. |
+| `MOA031` | .NET 10 two-phase project maps validated endpoints without a local `AddValidation()` call | Call `builder.Services.AddValidation()` once in that project, or set `MinimalOpenApiValidationRegistration=false` if it validates otherwise. |
+| `MOA032` | Several `AddValidation()` call sites in one project | Keep exactly one. |
+| `MOA033` | `AddValidation()` is called but single-phase generation hides the endpoints from validation | Use a compiler with two-phase generation; see [Compiler support](compiler-support.md). |
+| `MOA034` | A referenced parameter default violates its schema or cannot be represented | Fix the default or the schema in the contract. |
+| `MOA035` | Unsupported cookie parameter schema | Use a scalar, a generated enum, or a mapped type with `TryParse`. |
 | `NotImplementedException` at runtime | Missing override or call to base implementation | Override `HandleAsync` and remove the base call. |
 | `InvalidCastException` from `context.GetArgument<T>` in an endpoint filter | The operation has generated enum inputs or a multipart body, which are bound through adapters and binding models | Use `context.GetHandlerArgument<T>(index)` (namespace `MinimalOpenAPI`). |
 | A JSON enum value is rejected or written differently than expected | Generated enums read and write the authored values; an application-wide `JsonStringEnumConverter` replaces that converter | Send the authored value (or the C# name); remove the global converter to use the contract's rules. See `docs/enums.md`. |

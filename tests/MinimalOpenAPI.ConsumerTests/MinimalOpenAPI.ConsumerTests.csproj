@@ -31,6 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../sample/AuthenticatedUser/AuthenticatedUser.csproj" />
     <ProjectReference Include="../../sample/BasicTodo/BasicTodo.csproj" />
     <ProjectReference Include="../../sample/ClassLibrary/Host/Host.csproj" />
     <ProjectReference Include="../../sample/MultipartNested/MultipartNested.csproj" />

@@ -7,6 +7,7 @@ internal static class SampleAssemblies
 {
     public static IReadOnlyList<Assembly> All { get; } =
     [
+        typeof(global::MinimalOpenAPI.Samples.AuthenticatedUser.GetMeHandler).Assembly,
         typeof(global::MinimalOpenAPI.Samples.BasicTodo.CreateTodoHandler).Assembly,
         typeof(global::MinimalOpenAPI.Samples.MultipartNested.UploadDocumentHandler).Assembly,
         typeof(global::MinimalOpenAPI.Samples.Parameters.ListTenantItemsHandler).Assembly,

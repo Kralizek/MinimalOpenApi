@@ -1,0 +1,93 @@
+openapi: "3.0.3"
+info:
+  title: Authenticated User Notes
+  version: "1.0.0"
+  description: >
+    Every operation requires an authenticated caller. The caller's identity comes from the
+    authenticated principal, never from an operation parameter or body field.
+
+security:
+  - demoUser: []
+
+paths:
+  /me:
+    get:
+      operationId: getMe
+      summary: Describe the authenticated caller.
+      responses:
+        "200":
+          description: The authenticated caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+        "401":
+          description: The caller is not authenticated.
+
+  /notes:
+    get:
+      operationId: listMyNotes
+      summary: List the notes owned by the authenticated caller.
+      responses:
+        "200":
+          description: The caller's notes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Note"
+        "401":
+          description: The caller is not authenticated.
+    post:
+      operationId: createNote
+      summary: Create a note owned by the authenticated caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+      responses:
+        "201":
+          description: The created note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "401":
+          description: The caller is not authenticated.
+
+components:
+  securitySchemes:
+    demoUser:
+      type: apiKey
+      in: header
+      name: X-Demo-User
+      description: Demo only. Production applications use JWT bearer, cookies or OpenID Connect.
+
+  schemas:
+    UserInfo:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+
+    Note:
+      type: object
+      required: [id, owner, text]
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner:
+          type: string
+        text:
+          type: string

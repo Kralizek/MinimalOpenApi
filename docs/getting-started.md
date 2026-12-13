@@ -64,7 +64,7 @@ Register the document in the project file:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="MinimalOpenAPI" Version="1.1.0" />
+  <PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
   <OpenApi Include="openapi.yaml" />
 </ItemGroup>
 ```

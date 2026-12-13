@@ -141,6 +141,35 @@ public async Task UnknownPet_IsNotFound()
   typed payload) and `StatusCode`; file wrappers (`OkFile`) expose `ContentType`, `FileContents` and
   `FileStream`. All of them are public and can also be constructed by tests.
 
+## Handlers that use the authenticated user
+
+MinimalOpenAPI does not pass the caller's identity to handlers. A handler that needs it injects
+`IHttpContextAccessor` (registered with `builder.Services.AddHttpContextAccessor()`) or an application-owned service
+built on it, and reads `HttpContext.User` while `HandleAsync` runs. Handlers are scoped, so the accessor returns the
+context of the request being executed; don't read it in the constructor. Take the identity only from the authenticated
+principal, never from an operation parameter or body field, and enforce access with ASP.NET Core authentication and
+authorization (for example `app.MapMinimalOpenApiEndpoints().RequireAuthorization()`), not in the handler.
+
+In a test, supply the principal through a `DefaultHttpContext`:
+
+```csharp
+var accessor = new HttpContextAccessor
+{
+    HttpContext = new DefaultHttpContext
+    {
+        User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "ada")], authenticationType: "Test")),
+    },
+};
+
+Ok<UserInfo> result = await new GetMeHandler(accessor).HandleAsync(CancellationToken.None);
+Assert.That(result.Value!.Name, Is.EqualTo("ada"));
+```
+
+An application-owned abstraction (`ICurrentUser`) keeps HTTP types out of the handler and is replaced by a fake in
+tests. `new HttpContextAccessor()` without a context reproduces a call outside a request (`HttpContext` is `null`), and
+`new DefaultHttpContext()` an anonymous caller (`User.Identity.IsAuthenticated` is `false`). See the
+[`AuthenticatedUser`](../sample/AuthenticatedUser) sample.
+
 ## Test doubles for handlers
 
 Generated handler bases are public, non-sealed classes whose `HandleAsync` is `public virtual`. Code that
