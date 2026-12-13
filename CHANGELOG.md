@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `context.GetHandlerArgument<T>(index)` reads an endpoint filter argument as the handler receives it.
 - `MapMinimalOpenApiEndpoints()` logs a warning when no document is registered.
 - Diagnostics MOA018 (response with only unsupported media types) and MOA019 (unresolved response `$ref`).
+- **`const` validation (OpenAPI 3.1).** A string, boolean, integer or number `const` on a JSON property, multipart field or query, header or cookie parameter generates `[AllowedValues]`, so requests with another value return 400 once validation is enabled; previously these requests reached the handler, and such documents can now report MOA031 on .NET 10 without `AddValidation()`. Generated types are unchanged and no default or fixed value is generated. See [Validation](docs/validation.md).
 
 ### Changed
 

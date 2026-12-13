@@ -73,6 +73,10 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.PostForm("/orders", "reference=abc&lines[0].name=Ann"), "200 reference=abc;lines=[Ann]").SetName("Multipart body bound by the complex form mapper");
         yield return new TestCaseData(Request.PostForm("/badges", "note=abc&badge.label=gold"), "200 note=abc;badge=gold").SetName("Mapped multipart component bound by the complex form mapper");
         yield return new TestCaseData(Request.PostJson("/constrained", $$"""{"big":3000000000,"exact":9007199254740994,"level":"10","code":"abc","id":"{{Guid}}","numbers":[1,2]}"""), $"200 big=3000000000;code=abc;id={Guid};numbers=[1,2]").SetName("JSON constraints");
+        yield return new TestCaseData(Request.PostJson("/const/items?mode=fast", """{"kind":"item","flag":true,"version":3,"ratio":0.1}"""), "200 mode=fast;kind=item;flag=True;version=3;ratio=0.1").SetName("JSON and query const");
+        yield return new TestCaseData(Request.PostJson("/const/items", """{"kind":"item","flag":true}"""), "200 mode=null;kind=item;flag=True;version=null;ratio=null").SetName("Omitted optional const members are not defaulted");
+        yield return new TestCaseData(Request.PostForm("/const/uploads", "kind=item&level=2"), "200 kind=item;level=2").SetName("Multipart const");
+        yield return new TestCaseData(Request.PostForm("/const/uploads", "kind=item"), "200 kind=item;level=null").SetName("Multipart omitted optional const");
     }
 
     public static IEnumerable<TestCaseData> InvalidRequests()
@@ -94,6 +98,8 @@ public sealed class ValidationTests
         yield return new TestCaseData(Request.PostJson("/constrained", """{"big":-1,"code":"xyz","numbers":[1,2,3]}"""), "CreateConstrainedEndpoint", "400 errors:Big,Code,Numbers").SetName("JSON constraints");
         yield return new TestCaseData(Request.PostForm("/constraints", "exact=9007199254740992&empty=0"), "SubmitConstraintsEndpoint", "400 errors:Empty,Exact").SetName("Multipart exact integer boundaries");
         yield return new TestCaseData(Request.PostJson("/constrained", """{"exact":9007199254740995,"empty":1}"""), "CreateConstrainedEndpoint", "400 errors:Empty,Exact").SetName("JSON exact integer boundaries");
+        yield return new TestCaseData(Request.PostJson("/const/items?mode=slow", """{"kind":"other","flag":false,"version":4,"ratio":0.2}"""), "CreateConstItemEndpoint", "400 errors:Flag,Kind,Mode,Ratio,Version").SetName("JSON and query const");
+        yield return new TestCaseData(Request.PostForm("/const/uploads", "kind=other&level=3"), "UploadConstEndpoint", "400 errors:Kind,Level").SetName("Multipart const");
     }
 
     [TestCaseSource(nameof(ValidRequests))]
