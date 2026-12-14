@@ -1103,7 +1103,7 @@ and avoids version-branching inside its parsing logic.
 | `MinimalOpenAPI.FormBindingTests` / `.Rdg` | Multipart binding on `net10.0` and `net11.0`, with the runtime binder and (in `.Rdg`) the Request Delegate Generator: accepted and rejected forms (required, optional, empty, repeated and malformed fields, nested objects, files, file lists, enums, arrays), that rejected requests never reach the handler, antiforgery enforcement compared with a handwritten endpoint, and that the generator intercepts the generated mappings under two-phase generation. Build with `-p:MinimalOpenApiPreCompilation=false` to run them against single-phase generation. |
 
 The CI pipeline (`ci.yml`) builds with `--warnaserror` so no warning can be
-silently introduced.
+silently introduced, and `format.yml` runs `dotnet format --verify-no-changes` in parallel.
 
 ---
 

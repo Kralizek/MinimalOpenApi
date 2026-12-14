@@ -1,2 +1,6 @@
 # Shell scripts run under bash (CI, dev container, WSL); a CRLF checkout breaks them.
 *.sh text eol=lf
+
+# C# sources are LF on every platform (.editorconfig end_of_line = lf), so `dotnet format --verify-no-changes`
+# gives the same result on Windows, Linux and in CI.
+*.cs text eol=lf
