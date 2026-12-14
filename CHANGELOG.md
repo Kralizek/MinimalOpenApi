@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- A dotted `Namespace` item metadata value (`Namespace="Admin.OpenAPI"`) builds again. The generated code stays under `{RootNamespace}.Admin.OpenAPI`, and the entry point and JSON context class names drop the dots (`AdminOpenAPIMinimalOpenApi`).
+
 ## 1.2.0
 
 ### Added

@@ -118,8 +118,11 @@ internal static class DependencyInjectionRegistrationGenerator
         return sb.ToString();
     }
 
-    /// <summary>Name of the public entry-point class generated for an OpenAPI document.</summary>
-    public static string EntryPointClassName(string specName) => specName + "MinimalOpenApi";
+    /// <summary>
+    /// Name of the public entry-point class generated for an OpenAPI document, <c>{SpecName}MinimalOpenApi</c>
+    /// with the dots of a dotted spec name removed (<see cref="TypeMapper.SpecNameIdentifier"/>).
+    /// </summary>
+    public static string EntryPointClassName(string specName) => TypeMapper.SpecNameIdentifier(specName) + "MinimalOpenApi";
 
     /// <summary>
     /// Generates the public entry point of an OpenAPI document: a static class whose idempotent

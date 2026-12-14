@@ -564,6 +564,13 @@ internal static class TypeMapper
         return char.ToLowerInvariant(pascal[0]) + pascal.Substring(1);
     }
 
+    /// <summary>
+    /// The spec name as part of a generated class name. The spec name is a namespace segment and the
+    /// <c>Namespace</c> item metadata may contain dots (<c>Admin.OpenAPI</c>), so the dots are removed
+    /// (<c>AdminOpenAPI</c>). Namespaces, hint names and the contracts marker keep the authored value.
+    /// </summary>
+    public static string SpecNameIdentifier(string specName) => specName.Replace(".", string.Empty);
+
     /// <summary>Returns the handler base class name for an operation.</summary>
     public static string HandlerClassName(string operationId) =>
         ToPascalCase(operationId) + "EndpointBase";
