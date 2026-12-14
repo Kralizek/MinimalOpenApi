@@ -20,6 +20,8 @@ Use the `Namespace` item metadata when two documents would otherwise resolve to 
 </ItemGroup>
 ```
 
+`Namespace` may contain dots: `Namespace="Admin.OpenAPI"` generates `{RootNamespace}.Admin.OpenAPI.Contracts` and `{RootNamespace}.Admin.OpenAPI.Endpoints`. Class names built from the spec name drop the dots, so the document's entry point is `{RootNamespace}.Admin.OpenAPI.AdminOpenAPIMinimalOpenApi`.
+
 ## OpenAPI item metadata
 
 | Metadata | Purpose |

@@ -29,10 +29,11 @@ internal static class JsonContextGenerator
     /// names its files after the simple name, and a collision with any other context of the compilation (one the
     /// application declares, or one of another generator) fails it for every context. Spec names are unique among
     /// documents (MOA009); the suffix, eight hex digits of the SHA-256 of <c>{RootNamespace}.{SpecName}</c>, makes an
-    /// accidental collision with other contexts practically impossible while staying deterministic.
+    /// accidental collision with other contexts practically impossible while staying deterministic. The dots of a
+    /// dotted spec name are removed from the name (<see cref="TypeMapper.SpecNameIdentifier"/>), not from the hash.
     /// </summary>
     public static string ContextClassName(string rootNamespace, string specName)
-        => $"{specName}MinimalOpenApiJsonContext_{ShortHash(rootNamespace + "." + specName)}";
+        => $"{TypeMapper.SpecNameIdentifier(specName)}MinimalOpenApiJsonContext_{ShortHash(rootNamespace + "." + specName)}";
 
     /// <summary>The fully qualified (<c>global::</c>) name of a document's context.</summary>
     public static string ContextTypeName(string rootNamespace, string specName)

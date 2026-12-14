@@ -999,8 +999,8 @@ ASP.NET Core continues to own validation ordering and error serialization.
 
 ## 9. Runtime startup hook (ModuleInitializer)
 
-Every document generates a public entry point, `{RootNamespace}.{SpecName}.{SpecName}MinimalOpenApi`,
-whose idempotent `Register()` calls three methods on `ServiceCollectionExtensions`:
+Every document generates a public entry point, `{RootNamespace}.{SpecName}.{SpecName}MinimalOpenApi`
+(a dotted spec name loses its dots in the class name, `TypeMapper.SpecNameIdentifier`), whose idempotent `Register()` calls three methods on `ServiceCollectionExtensions`:
 
 1. `RegisterGeneratedServices` — stores the DI registration callback.
 2. `RegisterEndpointMapping` — stores the endpoint mapping callback.
