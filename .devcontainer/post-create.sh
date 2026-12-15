@@ -21,10 +21,6 @@ git config --system --get-all safe.directory | grep -qxF "$workspace" \
 git config --system --get core.autocrlf >/dev/null \
   || sudo git config --system core.autocrlf input
 
-# Export the host's GitHub token (written by initializeCommand) in every shell.
-grep -qsF github-token.sh ~/.bashrc \
-  || echo ". $devcontainer_dir/github-token.sh" >> ~/.bashrc
-
 # Lets the https launch profiles start.
 dotnet dev-certs https
 
