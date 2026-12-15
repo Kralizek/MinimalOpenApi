@@ -18,9 +18,9 @@
   "remoteUser": "vscode",
 
   // Runs on the host (in the workspace folder) before every container start: hands the host's
-  // GitHub CLI token to the container, where .devcontainer/github-token.sh exports it. The file is
-  // git-ignored; it is left empty when gh is missing or logged out, and the start still succeeds.
-  // Plain redirection and `|| exit 0` work in both sh (macOS/Linux) and cmd (Windows).
+  // GitHub CLI token to the container, where postStartCommand signs gh in with it and deletes the
+  // file. The file is git-ignored; it is left empty when gh is missing or logged out, and the start
+  // still succeeds. Plain redirection and `|| exit 0` work in both sh (macOS/Linux) and cmd (Windows).
   "initializeCommand": "gh auth token > .devcontainer/.gh-token || exit 0",
 
   "mounts": [
@@ -40,9 +40,16 @@
     "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1"
   },
 
-  // git setup, the GitHub token export, dev certs and restore; see the script for details. Invoked
-  // through bash because a Windows checkout does not keep the executable bit.
+  // git setup, dev certs and restore; see the script for details. Invoked through bash because a
+  // Windows checkout does not keep the executable bit.
   "postCreateCommand": "bash .devcontainer/post-create.sh",
+
+  // Signs gh in with the host's token on every start and exports it as GITHUB_TOKEN and
+  // GITHUB_PERSONAL_ACCESS_TOKEN (GitHub MCP server used by Claude Code); see the script.
+  "postStartCommand": "bash .devcontainer/github-auth.sh",
+  // VS Code reads the container's environment when it connects: wait until gh is signed in, so
+  // the token variables reach VS Code and the processes it starts.
+  "waitFor": "postStartCommand",
 
   // Samples have no launch profile and listen on ASPNETCORE_HTTP_PORTS (8080, set by the .NET base
   // image); the benchmark apps use their launch profiles.

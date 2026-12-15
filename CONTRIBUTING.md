@@ -13,6 +13,8 @@ Alternatively, open the repository in the dev container defined in `.devcontaine
 
 Claude Code in the container does not use the host's login: run `claude` and log in with whichever account you want. The login is kept in a Docker volume across rebuilds. To keep several accounts side by side, set `DEVCONTAINER_CLAUDE_PROFILE` (for example `personal` or `work`) on the host before opening the container. Each profile gets its own volume, and changing it requires rebuilding the container.
 
+The GitHub CLI in the container does use the host's login: each start signs it in with the token from `gh auth token` on the host, and shells and VS Code get the same token as `GITHUB_TOKEN` and `GITHUB_PERSONAL_ACCESS_TOKEN` (used by the GitHub MCP server). If the host has no GitHub CLI login, or the repository was cloned into a container volume, the container starts without one: sign in inside it with `env -u GITHUB_TOKEN gh auth login`. The container shares the host's token, so sign out inside it only with `gh auth logout --no-revoke`: a plain `gh auth logout` revokes the token and signs the host out too.
+
 On Windows, prefer **Dev Containers: Clone Repository in Container Volume**: file I/O in a bind-mounted Windows checkout is much slower. C# files are checked out with LF line endings on every platform (`.gitattributes`), which `dotnet format --verify-no-changes` requires; a clone made before that rule keeps CRLF files until you run `git rm --cached -r . && git reset --hard`.
 
 ## Building locally
