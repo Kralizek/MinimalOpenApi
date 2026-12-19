@@ -73,7 +73,9 @@ internal static class AllOfSchemaFlattener
                 AdditionalPropertiesAllowed = schema.AdditionalPropertiesAllowed,
                 Default = schema.Default,
                 DefaultKind = schema.DefaultKind,
-                HasNonScalarDefault = schema.HasNonScalarDefault
+                HasNonScalarDefault = schema.HasNonScalarDefault,
+                Const = schema.Const,
+                ConstKind = schema.ConstKind
             };
         }
 
@@ -223,7 +225,12 @@ internal static class AllOfSchemaFlattener
             }
 
             if (AreEquivalent(existing, property.Value))
+            {
+                // const does not affect the generated type; keep the one a later branch adds to an equivalent property.
+                if (existing.Const is null && property.Value.Const is not null)
+                    targetProperties[property.Key] = property.Value;
                 continue;
+            }
 
             targetProperties[property.Key] = CreateRawJsonFallbackSchema();
             var involvesUnion = ContainsUnion(existing, allSchemas) || ContainsUnion(property.Value, allSchemas);

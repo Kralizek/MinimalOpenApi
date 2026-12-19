@@ -37,6 +37,7 @@ The OpenAPI document is the source of truth. MinimalOpenAPI focuses on features 
 | String constraints | Supported | `minLength`, `maxLength`, and `pattern`. |
 | Numeric constraints | Supported | `minimum` and `maximum`. |
 | Array constraints | Supported | `minItems` and `maxItems`. |
+| `const` (OpenAPI 3.1) | Partial (1.2) | A string, boolean, integer or number `const` on a JSON property, multipart field or query/header/cookie parameter is validated with `[AllowedValues]`; see [Validation](validation.md). Generated types are unchanged and no default or fixed value is generated: handlers and responses are not constrained. Not translated: OpenAPI 3.0 documents, `const` with `enum`, `uuid`/`date`/`date-time`/`binary` strings, untyped schemas, path parameters, array items, object/array/null constants and `const` next to `$ref`. `const` does not select `oneOf`/`anyOf` cases (`MOA025` without a discriminator mapping). |
 | `format: email` | Supported | Emits `[EmailAddress]`. |
 | `format: uri` | Supported | Emits `[Url]`. |
 | `deprecated` | Deferred | Candidate mapping to `[Obsolete]`; operation behavior and messages need design. |

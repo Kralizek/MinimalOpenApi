@@ -50,7 +50,7 @@ internal static class ValidationAttributeEmitter
             schema = effective.Schema;
         }
 
-        return GetAttributes(schema, indent, SupportsCollectionLength(clrType), allowEmptyCollection);
+        return GetAttributes(schema, indent, SupportsCollectionLength(clrType), allowEmptyCollection, allowNull: clrType.EndsWith("?", StringComparison.Ordinal));
     }
 
     private static bool SupportsCollectionLength(string clrType)
@@ -66,7 +66,11 @@ internal static class ValidationAttributeEmitter
     /// </summary>
     /// <param name="schema">The OpenAPI schema whose constraints are to be emitted.</param>
     /// <param name="indent">Optional indentation prefix prepended to each attribute string.</param>
-    public static IEnumerable<string> GetAttributes(OpenApiSchema schema, string indent = "", bool supportsCollectionLength = true, bool allowEmptyCollection = false)
+    /// <param name="allowNull">
+    /// Whether the generated member is nullable: an omitted optional value binds <see langword="null"/>, which a
+    /// <c>const</c> constraint must accept.
+    /// </param>
+    public static IEnumerable<string> GetAttributes(OpenApiSchema schema, string indent = "", bool supportsCollectionLength = true, bool allowEmptyCollection = false, bool allowNull = true)
     {
         var type = schema.Type?.ToLowerInvariant();
 
@@ -149,6 +153,51 @@ internal static class ValidationAttributeEmitter
         {
             if (schema.MinItems.HasValue || schema.MaxItems.HasValue)
                 yield return $"{indent}[global::MinimalOpenAPI.CollectionLength({schema.MinItems?.ToString(CultureInfo.InvariantCulture) ?? "0"}, {schema.MaxItems?.ToString(CultureInfo.InvariantCulture) ?? "int.MaxValue"}{(allowEmptyCollection && schema.MinItems > 0 ? ", AllowEmpty = true" : "")})]";
+        }
+
+        // ── const ─────────────────────────────────────────────────────────
+        if (GetConstLiteral(schema) is { } constant)
+            yield return $"{indent}[global::System.ComponentModel.DataAnnotations.AllowedValues({constant}{(allowNull ? ", null" : "")})]";
+    }
+
+    /// <summary>
+    /// The C# literal of a scalar <c>const</c> whose authored JSON type matches the schema and whose generated CLR
+    /// type is <c>string</c>, <c>int</c>, <c>long</c>, <c>float</c>, <c>double</c> or <c>bool</c>, boxed as that type
+    /// so <c>AllowedValuesAttribute</c> compares it with <see cref="object.Equals(object)"/>; otherwise
+    /// <see langword="null"/>. Enums (their CLR values are not the wire values), <c>uuid</c>, date and binary strings
+    /// are not covered.
+    /// </summary>
+    internal static string? GetConstLiteral(OpenApiSchema schema)
+    {
+        if (schema.Const is not { } value || schema.Enum is not null)
+            return null;
+
+        var format = schema.Format?.ToLowerInvariant();
+        switch (schema.Type?.ToLowerInvariant())
+        {
+            case "string" when schema.ConstKind == SchemaDefaultKind.String && !IsNonStringFormat(format) && format != "binary":
+                return CSharpStringLiteral.Quote(value);
+            case "boolean" when schema.ConstKind == SchemaDefaultKind.Boolean:
+                return value.ToLowerInvariant() == "true" ? "true" : "false";
+            case "integer" when schema.ConstKind == SchemaDefaultKind.Number:
+                if (!decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var integer)
+                    || integer != decimal.Truncate(integer))
+                    return null;
+                if (format == "int64")
+                    return integer is >= long.MinValue and <= long.MaxValue ? ((long)integer).ToString(CultureInfo.InvariantCulture) + "L" : null;
+                return integer is >= int.MinValue and <= int.MaxValue ? ((int)integer).ToString(CultureInfo.InvariantCulture) : null;
+            case "number" when schema.ConstKind == SchemaDefaultKind.Number:
+                if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                    || double.IsNaN(number) || double.IsInfinity(number))
+                    return null;
+                if (format == "float")
+                {
+                    var single = (float)number;
+                    return float.IsInfinity(single) ? null : single.ToString("R", CultureInfo.InvariantCulture) + "f";
+                }
+                return number.ToString("R", CultureInfo.InvariantCulture) + "d";
+            default:
+                return null;
         }
     }
 

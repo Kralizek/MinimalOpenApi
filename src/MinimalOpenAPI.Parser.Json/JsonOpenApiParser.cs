@@ -176,9 +176,16 @@ public sealed class JsonOpenApiParser : IOpenApiParser
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
             Default = GetDefaultAsString(node),
             DefaultKind = GetDefaultKind(node),
-            HasNonScalarDefault = HasNonScalarDefault(node)
+            HasNonScalarDefault = HasNonScalarDefault(node),
+            // 'const' is a JSON Schema keyword that OpenAPI 3.0 schema objects do not define.
+            Const = SupportsConst(node) ? GetScalarAsString(node, "const") : null,
+            ConstKind = SupportsConst(node) ? GetScalarKind(node, "const") : null
         };
     }
+
+    private static bool SupportsConst(JsonObject node)
+        => node.ContainsKey("const") && node.Root is JsonObject root
+            && ParseVersion(GetString(root, "openapi")) is { } version && version >= new Version(3, 1);
 
     private static string? GetNullableReference(JsonObject node, Version? version)
     {
@@ -692,7 +699,9 @@ public sealed class JsonOpenApiParser : IOpenApiParser
     private static bool HasNonScalarDefault(JsonObject node)
         => node.TryGetPropertyValue("default", out var value) && value is null or JsonArray or JsonObject;
 
-    private static SchemaDefaultKind? GetDefaultKind(JsonObject node) => node["default"]?.GetValueKind() switch
+    private static SchemaDefaultKind? GetDefaultKind(JsonObject node) => GetScalarKind(node, "default");
+
+    private static SchemaDefaultKind? GetScalarKind(JsonObject node, string key) => node[key]?.GetValueKind() switch
     {
         JsonValueKind.String => SchemaDefaultKind.String,
         JsonValueKind.Number => SchemaDefaultKind.Number,
@@ -700,9 +709,11 @@ public sealed class JsonOpenApiParser : IOpenApiParser
         _ => null
     };
 
-    private static string? GetDefaultAsString(JsonObject node)
+    private static string? GetDefaultAsString(JsonObject node) => GetScalarAsString(node, "default");
+
+    private static string? GetScalarAsString(JsonObject node, string key)
     {
-        if (!node.TryGetPropertyValue("default", out var value) || value is null)
+        if (!node.TryGetPropertyValue(key, out var value) || value is null)
             return null;
 
         return value.GetValueKind() switch

@@ -47,9 +47,10 @@
 
   <ItemGroup>
     <OpenApi Include="validation.yaml" Namespace="Validation" />
-    <MinimalOpenApiType Include="Line" ClrType="MinimalOpenAPI.ValidationTests.LineCard" />
-    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.ValidationTests.BadgeCard" />
-    <MinimalOpenApiType Include="Profile" ClrType="MinimalOpenAPI.ValidationTests.ProfileCard" />
+    <OpenApi Include="const.yaml" Namespace="Const" />
+    <MinimalOpenApiType Include="Line" ClrType="MinimalOpenAPI.ValidationTests.LineCard" OpenApiFile="validation.yaml" />
+    <MinimalOpenApiType Include="Badge" ClrType="MinimalOpenAPI.ValidationTests.BadgeCard" OpenApiFile="validation.yaml" />
+    <MinimalOpenApiType Include="Profile" ClrType="MinimalOpenAPI.ValidationTests.ProfileCard" OpenApiFile="validation.yaml" />
   </ItemGroup>
 
 </Project>

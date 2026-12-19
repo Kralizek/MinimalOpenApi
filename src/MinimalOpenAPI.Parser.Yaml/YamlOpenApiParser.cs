@@ -169,9 +169,15 @@ public sealed class YamlOpenApiParser : IOpenApiParser
             AdditionalPropertiesAllowed = GetAdditionalPropertiesAllowed(node),
             Default = GetString(node, "default"),
             DefaultKind = GetDefaultKind(node),
-            HasNonScalarDefault = HasNonScalarDefault(node)
+            HasNonScalarDefault = HasNonScalarDefault(node),
+            // 'const' is a JSON Schema keyword that OpenAPI 3.0 schema objects do not define.
+            Const = SupportsConst(version) && GetScalarKind(node, "const") is not null ? GetString(node, "const") : null,
+            ConstKind = SupportsConst(version) ? GetScalarKind(node, "const") : null
         };
     }
+
+    private static bool SupportsConst(Version? version)
+        => version is not null && version >= new Version(3, 1);
 
     private static string? GetNullableReference(YamlMappingNode node, Version? version)
     {
@@ -642,9 +648,11 @@ public sealed class YamlOpenApiParser : IOpenApiParser
                     ? scalar.Style == YamlDotNet.Core.ScalarStyle.Plain && scalar.Value is null or "" or "~" or "null" or "Null" or "NULL"
                     : scalar.Tag.Value == "tag:yaml.org,2002:null"));
 
-    private static SchemaDefaultKind? GetDefaultKind(YamlMappingNode node)
+    private static SchemaDefaultKind? GetDefaultKind(YamlMappingNode node) => GetScalarKind(node, "default");
+
+    private static SchemaDefaultKind? GetScalarKind(YamlMappingNode node, string key)
     {
-        if (!node.Children.TryGetValue(new YamlScalarNode("default"), out var child) || child is not YamlScalarNode scalar)
+        if (!node.Children.TryGetValue(new YamlScalarNode(key), out var child) || child is not YamlScalarNode scalar)
             return null;
 
         if (!scalar.Tag.IsEmpty)
