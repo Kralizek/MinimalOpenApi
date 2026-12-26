@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A dotted `Namespace` item metadata value (`Namespace="Admin.OpenAPI"`) builds again. The generated code stays under `{RootNamespace}.Admin.OpenAPI`, and the entry point and JSON context class names drop the dots (`AdminOpenAPIMinimalOpenApi`).
 
+### Security
+
+- Updated the bundled YamlDotNet from 16.3.0 to 18.1.2, which fixes [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h).
+
 ## 1.2.0
 
 ### Added
