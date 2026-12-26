@@ -38,9 +38,14 @@ require_nuspec_text() {
   fi
 }
 
+# List the entries once. Piping unzip into `grep -q` is racy under pipefail: grep exits on the first match, unzip can
+# then be killed by SIGPIPE, and the pipeline reports an existing entry as missing.
+package_entries="$(unzip -Z1 "$package")"
+symbol_package_entries="$(unzip -Z1 "$symbol_package")"
+
 require_entry() {
   local entry="$1"
-  if ! unzip -Z1 "$package" | grep -Fxq "$entry"; then
+  if ! grep -Fxq -- "$entry" <<< "$package_entries"; then
     echo "Package is missing expected entry: $entry" >&2
     exit 1
   fi
@@ -92,7 +97,7 @@ cp "$(dirname "${BASH_SOURCE[0]}")/check-package-assemblies.cs" "$checker_dir/"
 package_path="$(cd "$(dirname "$package")" && pwd)/$(basename "$package")"
 (cd "$checker_dir" && dotnet run --file check-package-assemblies.cs -- "$package_path")
 
-if ! unzip -Z1 "$symbol_package" | grep -Eq '\.pdb$'; then
+if ! grep -Eq '\.pdb$' <<< "$symbol_package_entries"; then
   echo "Symbol package does not contain any PDB files." >&2
   exit 1
 fi
