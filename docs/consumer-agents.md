@@ -18,7 +18,7 @@ Do not treat the generated C# as the primary contract and do not edit generated 
 Reference only the `MinimalOpenAPI` package. This guide describes version 1.2. For new projects, use the current stable version listed on [NuGet](https://www.nuget.org/packages/MinimalOpenAPI) (1.2.0 or later for every feature described here). Never pick a prerelease (`-rc`, `-preview`) unless the user asks for it. For existing applications, keep the installed version unless you are upgrading; see the [MOA version migration guide](../skills/minimalopenapi/references/version-migration.md).
 
 ```xml
-<PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
+<PackageReference Include="MinimalOpenAPI" Version="1.2.1" />
 ```
 
 The package contains both the source generator and the required ASP.NET Core runtime services. `MinimalOpenAPI.Abstractions`, `MinimalOpenAPI.Parser.Yaml`, and `MinimalOpenAPI.Parser.Json` are bundled implementation assemblies, not separately published consumer packages.
@@ -38,7 +38,7 @@ Trimming and Native AOT are not supported in 1.2.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
+  <PackageReference Include="MinimalOpenAPI" Version="1.2.1" />
   <OpenApi Include="openapi.yaml" />
 </ItemGroup>
 ```

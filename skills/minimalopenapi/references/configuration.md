@@ -6,7 +6,7 @@ Two-phase generation (framework validation, generated JSON contexts, Request Del
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="MinimalOpenAPI" Version="1.2.0" />
+  <PackageReference Include="MinimalOpenAPI" Version="1.2.1" />
   <OpenApi Include="contracts/orders/openapi.yaml"
            Namespace="Orders"
            ReadWriteSchemaHandling="Auto"
